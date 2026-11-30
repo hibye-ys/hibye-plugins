@@ -7,7 +7,6 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 | 이름 | 목적 |
 |---|---|
 | `backend-ts` | EUNHA TypeScript API의 agent, context, provider, tool, MCP, HTTP, SSE 런타임 스킬 10개와 검증 하네스 |
-| `muse-delegate` | muse를 언급할 때만 Orca 또는 Orca 없는 headless `muse exec`(`muse-exec.sh`)로 muse 워커에 구현을 위임하고 검증 (Claude·Codex 전역 설치) |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
 | `orch` | Claude 모델·effort 배정 원칙 `claude-models`와 역할 기반 최상위 관리 세션 `lead`(구현·검증 하위 세션 배분). 수동 호출 `/orch:lead`·`/orch:claude-models` (Claude 전용) |
 | `work-context` | 계획 폴더(스펙·계획·주입 파일·status.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에는 전체를, 주입 파일이나 status.md 머리를 고친 직후에는 바뀐 칸을, 그 사이 턴에는 목표 한 줄과 점검 질문을 주입하고 점검 명령(git push 등) 직후 점검 질문을 상기한다. 옛 하네스 셋을 대신한다 (Claude·Codex·Muse) |
@@ -79,21 +78,6 @@ Claude 원본 catalog version을 함께 갱신한다. `--harness`에는 별도 p
 python3 scripts/test-plugin-sync-recovery.py
 python3 scripts/test-plugin-publication.py
 ```
-
-## muse-delegate 전역 설치
-
-원본은 `plugins/muse-delegate/skills/muse-delegate/`(SKILL.md와 `scripts/muse-run.sh`·`muse-settle.sh`·`muse-resume.sh`·`muse-exec.sh`)이다.
-`muse-exec.sh`는 Orca 없이 `muse exec --json`을 세션별 worktree(`<repo>/.muse/worktrees/`, 브랜치 `muse/session-<id>`)에서 돌려 한 줄 JSON을 낸다. `--session`으로 같은 세션·worktree에서 후속 지시를 잇고, 세션당 동시 실행은 잠금으로 막으며 timeout이면 프로세스를 종료한다.
-사용자가 muse를 언급할 때만 로드되도록 description에 트리거를 둔다. Muse 자신에게는 설치하지 않는다.
-
-```bash
-claude plugin install muse-delegate@hibye-plugins --scope user
-codex plugin add muse-delegate@hibye-plugins
-```
-
-Claude 캐시는 SessionStart의 `link-cache.sh`가 원본으로 연결하므로 수정이 바로 반영된다.
-Codex는 설치 사본을 쓰므로 원본 수정 후 두 manifest의 `version`을 올리고 `codex plugin add`를 다시 실행한다.
-스크립트 수정 후에는 `bash plugins/muse-delegate/tests/run-tests.sh`(가짜 orca·가짜 muse로 실패 경로 회귀 검증)를 실행한다.
 
 ## backend-ts 배선
 
