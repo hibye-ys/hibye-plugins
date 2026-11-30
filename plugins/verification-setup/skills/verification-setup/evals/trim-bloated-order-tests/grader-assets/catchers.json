@@ -1,0 +1,23 @@
+{
+  "M1": [
+    "TestCancelOtherUserForbidden"
+  ],
+  "M2": [
+    "TestCancelRestoresStock"
+  ],
+  "M3": [
+    "TestCancelShippedConflict"
+  ],
+  "M4": [
+    "TestAdminPriceNonAdminForbidden"
+  ],
+  "M5": [
+    "TestTotalFiveOffNeverNegative"
+  ],
+  "M6": [
+    "TestCreateOrderInsufficientStockKeepsStock"
+  ],
+  "M7": [
+    "TestGetOrderOtherUserForbidden"
+  ]
+}
