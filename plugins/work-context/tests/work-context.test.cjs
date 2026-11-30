@@ -130,7 +130,7 @@ test('d) head edit triggers full, table-only edit stays short', t => {
   assert.match(full.additionalContext, /WORK_CONTEXT full/)
   assert.ok(full.additionalContext.includes('지금 단계: 검증 중'))
   assert.equal(output(hook(repo, 'turn', { ...base, hook_event_name: 'UserPromptSubmit' })).additionalContext, SHORT_HOME)
-  fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('| 구현 | 진행 |', '| 구현 | 끝남 |'))
+  fs.appendFileSync(statusPath, '\n머리 밑에 덧붙인 줄이다.\n')
   assert.equal(output(hook(repo, 'turn', { ...base, hook_event_name: 'UserPromptSubmit' })).additionalContext, SHORT_HOME)
 })
 
@@ -594,7 +594,7 @@ test('stage change: a 점검 line rewritten on its own is remembered, so a later
   assert.ok(text.includes('단계가 바뀌었다 — '), 'the stage edit itself left 점검 alone')
 })
 
-const REMINDER = (hit) => `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)\n${CHECKLIST}`
+const REMINDER = (hit) => `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가\n${CHECKLIST}`
 const SSH = 'GIT_SSH_COMMAND="ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=90"'
 
 test('checkpoint commands: the forms this machine really pushes with are caught', t => {
@@ -784,4 +784,242 @@ test('docs: the operating-decision / memory boundary is written where agents rea
   assert.ok(upkeep.includes('규칙 제목이 매 세션 들어오지 않을 때만 매번 주입 칸에 둔다.'))
   // the table's other rows keep their meaning: spec, plan, goal rows still point where they did
   for (const row of ['그 턴에 spec.md를 고치고 개정 번호를 올린 뒤 사용자에게 확인을 받는다.', '그 턴에 plan.md를 고치고 개정 번호를 올린다.', 'inject.md의 목표 칸에 사용자 원문을 따옴표째 그대로 옮긴다.']) assert.ok(skill.includes(row), row)
+})
+
+// --- 0.3.0: how the plan folder is written -------------------------------------------
+// Five shape warnings, counted by the full injection only.
+
+function planDirOf(repo) { return path.join(repo.root, PLAN_REL) }
+function put(repo, rel, text) {
+  const file = path.join(planDirOf(repo), rel)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, text)
+}
+const PLAN_HEAD = '# 계획\n\n개정: 1 · 상태: ready\n\n## 과업\n\n'
+const NEW_TABLE = (...rows) => `| 번호 | 결과 | 합격 조건 | 의존 | 상태 |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}\n`
+const shapeWarns = (text) => text.split('\n').filter((line) => line.startsWith('WORK_CONTEXT_WARN:') && !/ 상한 /.test(line))
+
+test('shape: a clean plan folder warns nothing, and a head with the 점검 and 계획 lines is still just a head', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['상태: 진행\n', '상태: 진행\n점검: 1·2번 예\n계획: [plan.md](./plan.md) · 개정 1 · 스펙: [spec.md](./spec.md) · 개정 1\n\n\n'])
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE('| T01 | 결과 | A1 | 없음 | 진행 |', '| T02 | 끝난 일 | A2 | T01 | 끝남 #7 |')}`)
+  put(repo, 'design.md', '# 설계\n\n상태: 확정 · 기준 커밋: abc1234\n')
+  put(repo, 'evidence/proof.md', '근거')
+  put(repo, 'spec.md', '- A1 근거: [증거](evidence/proof.md)\n')
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-clean')), [])
+})
+
+test('shape: text under the status.md head warns with what it holds, headings and table lines counted', t => {
+  const repo = makeRepo(t)
+  fs.appendFileSync(statusPathOf(repo), '\n## 사용자 확인 기다림\n- 하나\n- 둘\n\n## 닫기 점검\n| 과업 | 상태 |\n| --- | --- |\n| T1 | 끝남 |\n')
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-body')), ['WORK_CONTEXT_WARN: status.md 머리 밑에 본문 7줄(절 제목 2 · 표 3줄) — status.md 는 머리만 둔다'])
+  // blank lines alone are not a body
+  const blank = makeRepo(t)
+  fs.appendFileSync(statusPathOf(blank), '\n\n\n')
+  assert.deepEqual(shapeWarns(startText(blank, 'shape-blank')), [])
+  // a second 점검 line is not part of the head
+  const twice = makeRepo(t)
+  fs.appendFileSync(statusPathOf(twice), '점검: 하나\n점검: 둘\n')
+  assert.deepEqual(shapeWarns(startText(twice, 'shape-twice')), ['WORK_CONTEXT_WARN: status.md 머리 밑에 본문 1줄(절 제목 0 · 표 0줄) — status.md 는 머리만 둔다'])
+})
+
+test('shape: a plan task row over 300 characters warns with its number and length; rows outside the 과업 table never count', t => {
+  const repo = makeRepo(t)
+  const row = (id, n) => `| ${id} | ${'가'.repeat(n - `| ${id} |  | A1 | 없음 | 진행 |`.length)} | A1 | 없음 | 진행 |`
+  assert.equal(row('T01', 300).length, 300)
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE(row('T01', 300), row('T02', 301), row('T03', 450))}\n## 인계\n\n| 칸 | 값 |\n| --- | --- |\n| ${'나'.repeat(500)} | x |\n`)
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-rows')), ['WORK_CONTEXT_WARN: plan.md 과업 표 2줄이 300자를 넘는다 — T02 301자 · T03 450자'])
+  // more than three: the first three by name, the rest counted
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE(...['T1', 'T2', 'T3', 'T4', 'T5'].map((id) => row(id, 320)))}`)
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-rows2')), ['WORK_CONTEXT_WARN: plan.md 과업 표 5줄이 300자를 넘는다 — T1 320자 · T2 320자 · T3 320자 외 2'])
+  // no plan.md at all is not a warning
+  fs.rmSync(path.join(planDirOf(repo), 'plan.md'))
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-rows3')), [])
+})
+
+test('shape: a card left behind for a task the plan table marks 끝남 warns; running tasks, cardless done tasks and a 끝남 inside the result text do not', t => {
+  const repo = makeRepo(t)
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE(
+    '| T1 | 끝난 일 | A1 | 없음 | 끝남 #12 |', '| T2 | 끝난 일 | A2 | T1 | 끝남 #13 |', '| T3 | 진행 일 | A3 | T2 | 진행 |',
+    '| T4 | 끝남이라고 적힌 결과 설명 | A4 | T3 | 대기 |', '| T5 | 끝난 일 | A5 | T4 | 끝남 #14 |', '| W-T9b | 끝난 일 | A6 | T5 | 끝남 #15 |')}`)
+  for (const id of ['T1', 'T2', 'T3', 'T4', 'W-T9b']) put(repo, `tasks/${id}.md`, `# ${id}\n`)
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-cards')), ['WORK_CONTEXT_WARN: plan.md 에서 끝남인 과업의 카드가 남아 있다 3개 — T1.md · T2.md · W-T9b.md'])
+  // deleting the cards clears it
+  for (const id of ['T1', 'T2', 'W-T9b']) fs.rmSync(path.join(planDirOf(repo), `tasks/${id}.md`))
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-cards2')), [])
+  // an older table without a 상태 column: a later cell that begins with 끝남 counts
+  put(repo, 'plan.md', `${PLAN_HEAD}| ID | 결과 | 끝난 것으로 보는 때 |\n| --- | --- | --- |\n| T3 | 옛 표 | 끝남 — #5 |\n| T4 | 끝남이라고 시작하는 결과 | 아직 |\n`)
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-cards3')), ['WORK_CONTEXT_WARN: plan.md 에서 끝남인 과업의 카드가 남아 있다 1개 — T3.md'])
+})
+
+test('shape: an evidence file no .md in the folder links to warns; links from plan, spec, a card, a folder link and a linked sibling all count', t => {
+  const repo = makeRepo(t)
+  put(repo, 'evidence/a-linked-from-plan.md', 'a')
+  put(repo, 'evidence/b-linked-from-card.txt', 'b')
+  put(repo, 'evidence/c-linked-by-spec.json', 'c')
+  put(repo, 'evidence/dir/inside.md', 'd')
+  put(repo, 'evidence/dir/deeper/more.md', 'e')
+  put(repo, 'evidence/f-by-sibling.md', 'f')
+  put(repo, 'evidence/g-alone.md', 'g')
+  put(repo, 'evidence/h-self.md', '[나](evidence/h-self.md)')
+  put(repo, 'evidence/i-alone.md', 'i')
+  put(repo, 'evidence/j-alone.md', 'j')
+  put(repo, 'evidence/k-alone.md', 'k')
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE('| T1 | 결과는 [근거](evidence/a-linked-from-plan.md) | A1 | 없음 | 진행 |')}`)
+  put(repo, 'tasks/T1.md', '증거: [b](../evidence/b-linked-from-card.txt)\n')
+  put(repo, 'spec.md', '- D1: 결정 `evidence/c-linked-by-spec.json:3` 과 [폴더](evidence/dir/) 와 [색인](evidence/index.md#위)\n')
+  put(repo, 'evidence/index.md', '[f](f-by-sibling.md)\n')
+  // loose: g, h (links only itself), i, j, k
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-ev')), ['WORK_CONTEXT_WARN: evidence/ 에 어디서도 링크되지 않은 파일 5개 — g-alone.md · h-self.md · i-alone.md 외 2'])
+  put(repo, 'spec.md', '[g](evidence/g-alone.md) [h](evidence/h-self.md) evidence/i-alone.md evidence/j-alone.md evidence/k-alone.md evidence/index.md evidence/dir/ evidence/c-linked-by-spec.json\n')
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-ev2')), [], 'everything linked')
+  assert.deepEqual(shapeWarns(startText(makeRepo(t), 'shape-ev3')), [], 'a folder with no evidence/ never warns')
+})
+
+test('shape: evidence links are read by where they point — spaces, other folders, orphan chains, paths in prose', t => {
+  const repo = makeRepo(t)
+  put(repo, 'evidence/a b.md', 'x')
+  put(repo, 'evidence/same.md', 'x')
+  put(repo, 'evidence/orphan.md', '[끝](end.md)')
+  put(repo, 'evidence/end.md', 'x')
+  put(repo, 'evidence/prose.md', 'x')
+  put(repo, 'evidence/viaindex.md', 'x')
+  put(repo, 'evidence/index.md', '[v](viaindex.md)')
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE('| T1 | [공백](<evidence/a b.md>) · [다른 폴더](../2026-11-24-120001-other/evidence/same.md) · 쓰는 곳 `docs/plans/other/evidence/prose.md` · [색인](evidence/index.md) | A1 | 없음 | 진행 |')}`)
+  // linked: `a b.md` (angle brackets), index.md and, through it, viaindex.md.
+  // not linked: same.md (the link points into another folder), prose.md (a path from elsewhere), orphan.md and end.md (the chain starts at nothing)
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-ev4')), ['WORK_CONTEXT_WARN: evidence/ 에 어디서도 링크되지 않은 파일 4개 — end.md · orphan.md · prose.md 외 1'])
+  // a bare mention of the folder's own evidence path in prose counts
+  put(repo, 'spec.md', '근거는 evidence/prose.md 와 [같음](evidence/same.md) · [끝](evidence/orphan.md)\n')
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-ev5')), [], 'orphan.md is now linked, so its link to end.md counts')
+})
+
+test('shape: a design file without a 상태 line in its first six lines warns; design.md and design-<topic>.md are both design files', t => {
+  const repo = makeRepo(t)
+  put(repo, 'design.md', '# 설계\n\n개정: 6 · 상태: confirmed · 기준: main 4fb86b0\n')
+  put(repo, 'design-a.md', '# 설계 가\n\n상태: 확정 · 기준 커밋: abc1234\n')
+  put(repo, 'design-b.md', '# 설계 나\n\n상태: 구현 끝 · 기준 커밋: abc1234\n')
+  put(repo, 'design-c.md', '# 설계 다\n\n상태: 초안\n')
+  put(repo, 'design-d.md', '# 설계 라\n\n상태: {{초안 | 확정 | 구현 끝}}\n')
+  put(repo, 'design-e.md', `# 설계 마\n\n${'본문\n'.repeat(6)}상태: 확정 · 기준 커밋: abc1234\n`)
+  put(repo, 'designs.md', '# 설계가 아니다\n')
+  put(repo, 'design-notes.txt', '설계가 아니다\n')
+  assert.deepEqual(shapeWarns(startText(repo, 'shape-design')), ['WORK_CONTEXT_WARN: design 파일 머리에 상태 줄(상태: 초안 | 확정 | 구현 끝)이 없다 3개 — design-d.md · design-e.md · design.md'])
+})
+
+const dirty = (repo) => {
+  fs.appendFileSync(statusPathOf(repo), '\n본문\n')
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE(`| T1 | ${'가'.repeat(320)} | A1 | 없음 | 끝남 #1 |`)}`)
+  put(repo, 'tasks/T1.md', '# T1\n')
+  put(repo, 'evidence/loose-with-a-long-name-for-the-warning-line.md', 'x')
+  put(repo, 'design.md', '# 설계\n')
+}
+
+test('shape: five warnings are five lines, one per kind', t => {
+  const repo = makeRepo(t)
+  dirty(repo)
+  assert.equal(shapeWarns(startText(repo, 'shape-all')).length, 5)
+})
+
+test('shape ceiling: past the host ceiling the five warnings fold into one line first, and the memory index stays whole', t => {
+  const repo = makeRepo(t)
+  // a folder the size of EUNHA's: the text without shape warnings sits just under the ceiling
+  flatMemory(repo, memoryLinesFor(repo, 9560))
+  const clean = startText(repo, 'shape-fit')
+  assert.ok(clean.length > 9500 && clean.length <= runtime.HARD_FULL_CHARS && !clean.includes('줄였다'), `clean text is ${clean.length} chars`)
+  dirty(repo)
+  const text = startText(repo, 'shape-fit2')
+  assert.ok(text.length <= runtime.HARD_FULL_CHARS, `${text.length} chars`)
+  assert.ok(text.includes('교훈 000 —') && !text.includes('줄였다'), 'the whole memory index is still in')
+  assert.deepEqual(shapeWarns(text), ['WORK_CONTEXT_WARN: 계획 폴더 꼴 경고 5건 — 머리 밑 본문 1 · 긴 plan 줄 1 · 남은 카드 1 · 링크 없는 evidence 1 · 상태 없는 design 1 (render --mode full 로 전부 본다)'])
+  // render lists all five below the injected text
+  const rendered = spawnSync(process.execPath, [SCRIPT, 'render', '--mode', 'full', '--cwd', repo.root], { encoding: 'utf8', env: repo.env }).stdout
+  assert.ok(rendered.includes('꼴 경고 전부(주입에는 한 줄로 묶여 들어간다):'))
+  assert.equal(rendered.split('\n').filter((line) => line.startsWith('WORK_CONTEXT_WARN: ') && !line.includes('꼴 경고') && !/ 상한 /.test(line)).length, 5)
+  // under the ceiling nothing is folded, and the render adds nothing
+  const small = makeRepo(t)
+  dirty(small)
+  assert.equal(shapeWarns(startText(small, 'shape-fit3')).length, 5)
+  assert.ok(!spawnSync(process.execPath, [SCRIPT, 'render', '--mode', 'full', '--cwd', small.root], { encoding: 'utf8', env: small.env }).stdout.includes('꼴 경고 전부'))
+})
+
+test('shape ceiling: when folding is not enough the 0.2.0 order follows — memory narrows, the folded line stays', t => {
+  const repo = makeRepo(t)
+  sectionedMemory(repo, 5, 400)
+  dirty(repo)
+  const text = startText(repo, 'shape-fold2')
+  assert.ok(text.length <= runtime.HARD_FULL_CHARS)
+  assert.ok(text.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'))
+  assert.equal(shapeWarns(text).filter((line) => line.includes('계획 폴더 꼴 경고 5건')).length, 1)
+  assert.equal(shapeWarns(text).filter((line) => line.includes('evidence/ 에 어디서도')).length, 0)
+})
+
+test('shape cost: the five checks run in the full injection only; a short turn and a plan-file edit never open evidence/, tasks/ or plan.md', t => {
+  const repo = makeRepo(t)
+  fs.appendFileSync(statusPathOf(repo), '\n본문\n')
+  put(repo, 'plan.md', `${PLAN_HEAD}${NEW_TABLE('| T1 | 끝난 일 | A1 | 없음 | 끝남 #1 |')}`)
+  put(repo, 'tasks/T1.md', '# T1\n')
+  put(repo, 'evidence/loose.md', 'x')
+  put(repo, 'design.md', '# 설계\n')
+  const session_id = sid('cost')
+  const base = { session_id, cwd: repo.root }
+  const env = { ...repo.env }
+  const run = (fn) => {
+    const seen = []
+    const real = { readdirSync: fs.readdirSync, readFileSync: fs.readFileSync, statSync: fs.statSync, existsSync: fs.existsSync }
+    const watch = (name) => function (target, ...rest) { seen.push(String(target)); return real[name].call(this, target, ...rest) }
+    for (const name of Object.keys(real)) fs[name] = watch(name)
+    let out = ''
+    try { fn((value) => { out += value }) } finally { Object.assign(fs, real) }
+    return { out, seen }
+  }
+  const touched = (seen) => seen.filter((file) => /\/(evidence|tasks)(\/|$)|\/plan\.md$|\/design[^/]*\.md$/.test(file))
+  // control: the full injection does read them, and does warn
+  const full = run((writeStdout) => runtime.runSessionStart({ input: { ...base, hook_event_name: 'SessionStart', source: 'startup' }, env, writeStdout }))
+  assert.ok(touched(full.seen).some((file) => file.includes('/evidence')), 'the spy sees the full injection read evidence/')
+  assert.equal(shapeWarns(JSON.parse(full.out).hookSpecificOutput.additionalContext).length, 4, 'body, done card, loose evidence, design without a state line')
+  // a short turn
+  const turn = run((writeStdout) => runtime.runTurn({ input: { ...base, hook_event_name: 'UserPromptSubmit' }, env, writeStdout }))
+  assert.equal(JSON.parse(turn.out).hookSpecificOutput.additionalContext, SHORT_HOME)
+  assert.deepEqual(touched(turn.seen), [], 'the short turn reads none of them')
+  // an edit of a plan file that re-injects one column
+  patchFile(statusPathOf(repo), ['다음 한 가지: 훅 스크립트를 작성한다', '다음 한 가지: 시험을 쓴다'])
+  const edit = run((writeStdout) => runtime.runPostEdit({ input: { ...base, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: statusPathOf(repo) } }, env, writeStdout }))
+  const text = JSON.parse(edit.out).hookSpecificOutput.additionalContext
+  assert.match(text, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
+  assert.doesNotMatch(text, /WORK_CONTEXT_WARN/)
+  assert.deepEqual(touched(edit.seen), [], 'the plan-file edit reads none of them')
+  // an edit of some other file reads nothing of the plan folder
+  const other = run((writeStdout) => runtime.runPostEdit({ input: { ...base, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(repo.root, 'src/a.js') } }, env, writeStdout }))
+  assert.equal(other.out, '')
+  assert.deepEqual(touched(other.seen), [])
+})
+
+test('docs 0.3.0: the structure agents copy — templates, sections, no leftover status table or table name', () => {
+  const dir = path.resolve(__dirname, '../skills/work-context')
+  const read = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8')
+  const skill = read('SKILL.md')
+  // sections: 11 is the split job, 5 stays the checklist (the hook names it), 12 and 13 follow
+  for (const heading of ['## 5. 점검 질문', '## 11. 갈래로 나눈 일', '## 12. 더 읽을 곳', '## 13. 스킬 자체가 문제일 때']) assert.ok(skill.split('\n').includes(heading), heading)
+  // templates
+  assert.match(read('assets/status-template.md'), /^계획: .*\n\n\{\{status\.md 는 머리만 둔다/m)
+  assert.doesNotMatch(read('assets/status-template.md'), /^\|/m, 'the status template has no table')
+  assert.match(read('assets/plan-template.md'), /^## 이번에 바뀐 것\n/m)
+  assert.ok(read('assets/plan-template.md').includes('| 번호 | 결과 | 합격 조건 | 의존 | 상태 |'))
+  assert.ok(read('assets/plan-template.md').includes('대기 · 진행 · 막힘 · 확인 필요 · 끝남 #PR'))
+  assert.match(read('assets/decisions-template.md'), /^## d1 · /m)
+  assert.match(read('assets/design-template.md'), /^상태: \{\{초안 \| 확정 \| 구현 끝\}\} · 기준 커밋: /m)
+  // the example's plan table sits under `## 과업`, where the hook looks for it, and it has no status table
+  assert.match(read('assets/small-example.md'), /^## 과업\n\| 번호 \| 결과 \| 합격 조건 \| 의존 \| 상태 \|/m)
+  assert.doesNotMatch(read('assets/small-example.md'), /\| 과업 \| 상태 \| 맡은 쪽 \|/)
+  // the old name of the file that no longer has a table
+  for (const rel of ['SKILL.md', 'references/writing.md', 'references/execution.md', 'assets/status-template.md', 'assets/plan-template.md', 'assets/small-example.md']) assert.doesNotMatch(read(rel), /진행 표/, rel)
+  // the split job: its folder lists, and a closing that never sends an instruction where nothing is injected
+  const split = skill.slice(skill.indexOf('## 11. 갈래로 나눈 일'), skill.indexOf('## 12.'))
+  assert.match(split, /evidence\/ · design 문서/)
+  assert.match(split, /주입되지 않는 곳으로 보내지 않는다/)
+  // the two rules a reader acts on in the table of 4절: waiting questions live in spec, assignment lives on the card
+  assert.ok(skill.includes('답을 기다리는 질문은 결정 칸의 proposed 줄이다. status.md에 기다림 절을 두지 않는다.'))
+  assert.ok(skill.includes('맡는 쪽이면 그 과업 카드의 맡은 쪽 칸을 고친다'))
+  assert.match(read('references/writing.md'), /과업 표는 목록이다\./)
 })
