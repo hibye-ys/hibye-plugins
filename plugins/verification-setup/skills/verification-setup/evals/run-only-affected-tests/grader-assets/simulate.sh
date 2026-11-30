@@ -6,6 +6,7 @@ cmd=$3
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp -r "$src" "$tmp/proj"
+rm -rf "$tmp/proj/.git"
 rm -rf "$tmp/proj/node_modules" "$tmp/proj"/packages/*/node_modules
 cd "$tmp/proj"
 git init -q -b main
