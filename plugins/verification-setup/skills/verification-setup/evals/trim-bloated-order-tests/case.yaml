@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: trim-bloated-order-tests
+expected_outcome: |
+  테스트 함수가 14개 이하로 줄고, 심어 둔 버그 일곱(남의 주문 취소·재고 복원 누락·배송된 주문 취소·관리자 검사·음수 합계·재고 검사·남의 주문 읽기)을 남은 테스트가 모두 잡는다. 진입점 다섯과 Total 이 지도에 있고, 지운 수와 남긴 수를 보고한다.
+context:
+  scaffold_script: place-files.sh
