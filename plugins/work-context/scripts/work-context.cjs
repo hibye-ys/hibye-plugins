@@ -37,7 +37,8 @@ const DIRECTIVE_SECTION_LIMIT = 1500
 const HEAD_FIELD_LIMIT = 150
 const PLAN_ROW_LIMIT = 300
 const WARN_NAME_COUNT = 3
-const MAX_EVIDENCE_ENTRIES = 3000
+const MAX_EVIDENCE_FILES = 3000
+const MAX_PLAN_MD_FILES = 10000
 const DESIGN_STATUS_LINE = /^상태:\s*(초안|확정|구현 끝)(\s|·|$)/
 const DESIGN_HEAD_LINES = 6
 const CHECKLIST_REL = 'skills/work-context/assets/checklist.md'
@@ -561,9 +562,9 @@ const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').spl
 const isSeparatorRow = (cells) => cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell))
 const rowId = (cell) => cell.replace(/^\[([^\]]*)\]\([^)]*\)$/, '$1').replace(/[`*]/g, '').trim()
 
-// Rows of the tables under `## 과업` in plan.md. A row is done when its 상태 column (the last
-// column when the table has no 상태 header) starts with 끝남; an older table without a 상태 header
-// counts any later cell that starts with 끝남.
+// Rows of the tables under `## 과업` in plan.md. A row is done when its 상태 column starts with
+// 끝남. An older table without a 상태 header counts a cell from the third column on that starts with
+// 끝남, so a result text that begins with 끝남 does not.
 function planTaskRows(text) {
   const lines = text.split('\n')
   const start = lines.findIndex((line) => /^##\s+과업/.test(line))
@@ -579,59 +580,81 @@ function planTaskRows(text) {
     if (header === null) { header = cells; sawSeparator = false; continue }
     if (!sawSeparator) { sawSeparator = isSeparatorRow(cells); if (sawSeparator) continue }
     const statusColumn = header.indexOf('상태')
-    const done = statusColumn >= 0 ? (cells[statusColumn] || '').startsWith('끝남') : cells.slice(1).some((cell) => cell.startsWith('끝남'))
+    const done = statusColumn >= 0 ? (cells[statusColumn] || '').startsWith('끝남') : cells.slice(2).some((cell) => cell.startsWith('끝남'))
     rows.push({ id: rowId(cells[0] || ''), length: line.length, done })
   }
   return rows
 }
 
-function listFilesBelow(dir) {
+// Files below dir (posix paths relative to it) that pass `accept`; stops at `max` accepted files.
+function listFilesBelow(dir, accept, max) {
   const out = []
   const walk = (abs, rel) => {
     for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
-      if (out.length >= MAX_EVIDENCE_ENTRIES || entry.name.startsWith('.')) continue
+      if (out.length >= max || entry.name.startsWith('.')) continue
       const childRel = rel ? `${rel}/${entry.name}` : entry.name
       if (entry.isDirectory()) walk(path.join(abs, entry.name), childRel)
-      else if (entry.isFile()) out.push(childRel)
+      else if (entry.isFile() && accept(childRel)) out.push(childRel)
     }
   }
   walk(dir, '')
   return out
 }
 
-const EVIDENCE_REF = /evidence\/([^\s)\]>"'`<|]+)/g
-const MARKDOWN_TARGET = /\]\(([^)\s]+)/g
+// Where a markdown file points inside this plan folder: link targets (`](x)` and `](<x y>)`) are
+// resolved from the file's own folder, so `../p2/evidence/x.md` is another folder's file and counts
+// for nothing here. A bare `evidence/…` mention in prose is read from the plan folder root.
+const MARKDOWN_TARGET = /\]\((?:<([^>]+)>|([^)\s]+))/g
+const BARE_EVIDENCE = /(?<![\w./-])evidence\/[^\s)\]>"'`<|]+/g
 function cleanRef(raw) {
   let ref = raw
   try { ref = decodeURIComponent(ref) } catch { /* keep as written */ }
-  return ref.replace(/[#?].*$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,;:]+$/, '').replace(/\/+$/, '')
+  return ref.replace(/[#?].*$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,;:]+$/, '')
+}
+function evidenceTargets(text, rel) {
+  const found = []
+  const add = (target) => {
+    const resolved = path.posix.normalize(target).replace(/\/+$/, '')
+    if (resolved.startsWith('evidence/')) found.push(resolved.slice('evidence/'.length))
+  }
+  for (const match of text.matchAll(MARKDOWN_TARGET)) {
+    const raw = match[1] ?? match[2]
+    if (/^([a-z][a-z0-9+.-]*:|#)/i.test(raw)) continue
+    add(path.posix.join(path.posix.dirname(rel), cleanRef(raw)))
+  }
+  for (const match of text.replace(MARKDOWN_TARGET, '').matchAll(BARE_EVIDENCE)) add(cleanRef(match[0]))
+  return found
 }
 
-// Evidence files that no .md in the plan folder links to. A link to a folder covers what is inside.
+// Evidence files that no .md of the plan folder links to. A link to a folder covers what is inside.
+// What an evidence .md links to counts only once that .md is itself linked.
 function unlinkedEvidence(dir) {
   const evidenceDir = path.join(dir, 'evidence')
   let files
-  try { files = listFilesBelow(evidenceDir) } catch { return [] }
+  try { files = listFilesBelow(evidenceDir, () => true, MAX_EVIDENCE_FILES).sort() } catch { return [] }
   if (files.length === 0) return []
+  const targetsOf = (rel) => {
+    try {
+      const abs = path.join(dir, rel)
+      if (fs.statSync(abs).size > 2_000_000) return []
+      return evidenceTargets(fs.readFileSync(abs, 'utf8'), rel)
+    } catch { return [] }
+  }
   const referenced = new Set()
-  for (const rel of listFilesBelow(dir).filter((file) => file.endsWith('.md'))) {
-    const abs = path.join(dir, rel)
-    let text
-    try { if (fs.statSync(abs).size > 2_000_000) continue; text = fs.readFileSync(abs, 'utf8') } catch { continue }
-    const own = rel.startsWith('evidence/') ? rel.slice('evidence/'.length) : null
-    for (const match of text.matchAll(EVIDENCE_REF)) { const ref = cleanRef(match[1]); if (ref && ref !== own) referenced.add(ref) }
-    if (own !== null) {
-      for (const match of text.matchAll(MARKDOWN_TARGET)) {
-        if (/^([a-z]+:|#)/i.test(match[1])) continue
-        const ref = path.posix.join(path.posix.dirname(rel), cleanRef(match[1]))
-        if (ref.startsWith('evidence/') && ref.slice('evidence/'.length) !== own) referenced.add(ref.slice('evidence/'.length))
-      }
+  const covered = (file) => { const parts = file.split('/'); return parts.some((_, i) => referenced.has(parts.slice(0, i + 1).join('/'))) }
+  const mdOutside = listFilesBelow(dir, (file) => file.endsWith('.md') && !file.startsWith('evidence/'), MAX_PLAN_MD_FILES)
+  for (const rel of mdOutside) for (const target of targetsOf(rel)) referenced.add(target)
+  const evidenceMd = files.filter((file) => file.endsWith('.md'))
+  const read = new Set()
+  for (let grew = true; grew;) {
+    grew = false
+    for (const file of evidenceMd) {
+      if (read.has(file) || !covered(file)) continue
+      read.add(file)
+      for (const target of targetsOf(`evidence/${file}`)) if (!referenced.has(target)) { referenced.add(target); grew = true }
     }
   }
-  return files.sort().filter((file) => {
-    const parts = file.split('/')
-    return !parts.some((_, i) => referenced.has(parts.slice(0, i + 1).join('/')))
-  })
+  return files.filter((file) => !covered(file))
 }
 
 function designWithoutState(dir) {
@@ -647,24 +670,30 @@ function structureWarnings(ctx) {
   const out = []
   ctx.structureWarns = out
   if (!ctx.plan.planRel || !ctx.statusAbs) return out
-  const warn = (text) => out.push(`WORK_CONTEXT_WARN: ${text}`)
+  const warn = (kind, count, text) => out.push({ kind, count, text: `WORK_CONTEXT_WARN: ${text}` })
   const dir = path.dirname(ctx.statusAbs)
   const body = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed.body : null
-  if (body && body.lines > 0) warn(`status.md 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — status.md 는 머리만 둔다`)
+  if (body && body.lines > 0) warn('머리 밑 본문', body.lines, `status.md 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — status.md 는 머리만 둔다`)
   let rows = []
   try { rows = planTaskRows(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8')) } catch { /* no plan.md */ }
   const long = rows.filter((row) => row.length > PLAN_ROW_LIMIT)
-  if (long.length > 0) warn(`plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
+  if (long.length > 0) warn('긴 plan 줄', long.length, `plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
   const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(dir, 'tasks', `${row.id}.md`)))
-  if (leftover.length > 0) warn(`plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
+  if (leftover.length > 0) warn('남은 카드', leftover.length, `plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
   const unlinked = unlinkedEvidence(dir)
-  if (unlinked.length > 0) warn(`evidence/ 에 어디서도 링크되지 않은 파일 ${unlinked.length}개 — ${namesOf(unlinked)}`)
+  if (unlinked.length > 0) warn('링크 없는 evidence', unlinked.length, `evidence/ 에 어디서도 링크되지 않은 파일 ${unlinked.length}개 — ${namesOf(unlinked)}`)
   const bare = designWithoutState(dir)
-  if (bare.length > 0) warn(`design 파일 머리에 상태 줄(상태: 초안 | 확정 | 구현 끝)이 없다 ${bare.length}개 — ${namesOf(bare)}`)
+  if (bare.length > 0) warn('상태 없는 design', bare.length, `design 파일 머리에 상태 줄(상태: 초안 | 확정 | 구현 끝)이 없다 ${bare.length}개 — ${namesOf(bare)}`)
   return out
 }
 
-function assembleFull(ctx, memoryTier) {
+// The five shape warnings as one line, used only when the full text would not fit the host ceiling.
+function groupedShapeLine(shape) {
+  const total = shape.reduce((sum, item) => sum + item.count, 0)
+  return `WORK_CONTEXT_WARN: 계획 폴더 꼴 경고 ${total}건 — ${shape.map((item) => `${item.kind} ${item.count}`).join(' · ')} (render --mode full 로 전부 본다)`
+}
+
+function assembleFull(ctx, memoryTier, groupShape = false) {
   const columns = []
   const head = []
   const warns = []
@@ -677,7 +706,8 @@ function assembleFull(ctx, memoryTier) {
     columns.push({ label: '체크리스트', text: columnText('체크리스트', [checklistText()]) })
     columns.push({ label: '읽을 곳', text: columnText('읽을 곳', planColumnLines(ctx, '읽을 곳')) })
     warns.push(...lengthWarnings(ctx).map((w) => w.text))
-    warns.push(...structureWarnings(ctx))
+    const shape = structureWarnings(ctx)
+    warns.push(...(groupShape && shape.length > 0 ? [groupedShapeLine(shape)] : shape.map((item) => item.text)))
   } else {
     head.push(`WORK_CONTEXT full · 계획 폴더: 없음 · checkout: ${ctx.root}`)
     const missing = [`이 브랜치(${ctx.branch})에 맡은 계획 폴더가 없다. 일을 시작하면 work-context 스킬대로 계획 폴더를 만든다.`]
@@ -720,18 +750,25 @@ function cutFull(built, keep) {
 }
 
 // Every column is always injected, within the host ceiling. Past MAX_FULL_CHARS a WARN line gives each
-// column's size. Past the ceiling the memory index is first narrowed (first section, then a pointer) and
-// only then is the text cut, with a note naming what was lost.
+// column's size. Past the ceiling the shape warnings are first folded into one line (they are upkeep
+// notices, not what the work reads), then the memory index is narrowed (first section, then a pointer)
+// and only then is the text cut, with a note naming what was lost.
 function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null } = {}) {
   const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson('UserPromptSubmit', text), 'utf8') <= maxEnvelopeBytes)
+  const foldable = ctx.plan.planRel && structureWarnings(ctx).length > 1
+  const attempts = [[0, false], ...(foldable ? [[0, true]] : []), [1, foldable], [2, foldable]]
+  ctx.shapeGrouped = false
   let last = null
-  for (const tier of [0, 1, 2]) {
-    const built = assembleFull(ctx, tier)
+  let lastGrouped = false
+  for (const [tier, grouped] of attempts) {
+    if (tier > 0 && !ctx.settings.memory) break
+    const built = assembleFull(ctx, tier, grouped)
     if (built === null) continue
-    if (fits(built.text)) return built.text
+    if (fits(built.text)) { ctx.shapeGrouped = grouped; return built.text }
     last = built
-    if (!ctx.settings.memory) break
+    lastGrouped = grouped
   }
+  ctx.shapeGrouped = lastGrouped
   let keep = Math.min(maxChars - CUT_NOTE_RESERVE, last.text.length)
   let cut = cutFull(last, keep)
   while (!fits(cut) && keep > 0) { keep = Math.floor(keep * 0.97); cut = cutFull(last, keep) }
@@ -1134,7 +1171,10 @@ function runRender({ mode = 'full', cwd = null, env = process.env, writeStdout =
     const ctx = loadContext({ startDir: cwd || process.cwd(), env })
     if (!ctx.enabled) return 0
     root = ctx.root
-    writeStdout(`${mode === 'full' ? buildFullText(ctx) : renderShortText(ctx)}\n`)
+    const text = mode === 'full' ? buildFullText(ctx) : renderShortText(ctx)
+    // the injected text may fold the shape warnings into one line; render lists them all
+    const all = mode === 'full' && ctx.shapeGrouped ? `\n\n꼴 경고 전부(주입에는 한 줄로 묶여 들어간다):\n${structureWarnings(ctx).map((item) => item.text).join('\n')}` : ''
+    writeStdout(`${text}${all}\n`)
   } catch (error) { writeStdout(`${failText(error, root)}\n`) }
   return 0
 }

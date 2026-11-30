@@ -17,6 +17,7 @@ plan.md
 ```md
 # README 설치 명령 고치기 — 계획
 개정: 1 · 상태: ready · 스펙: [spec.md](./spec.md) 개정 1
+## 과업
 | 번호 | 결과 | 합격 조건 | 의존 | 상태 |
 | --- | --- | --- | --- | --- |
 | T01 | 고칠 줄을 정해 고치고 설치를 돌린다 | A1 | 없음 | 진행 |
@@ -48,7 +49,7 @@ decisions.md (지시에 원문이 있을 때만 두는 파일)
 status.md
 
 ```md
-# README 설치 명령 고치기 — 진행 표
+# README 설치 명령 고치기 — 진행
 
 작업 id: readme-install
 맡은 쪽: Claude 세션(이 브랜치의 worktree)
