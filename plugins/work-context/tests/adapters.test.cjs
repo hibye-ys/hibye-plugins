@@ -190,7 +190,7 @@ test('e) Codex hooks: tool names are the documented Bash and apply_patch, the li
   const repo = makeRepo(t)
   const session_id = sid('e-shell')
   const shell = (tool_input) => hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input })
-  assert.equal(output(shell({ command: 'git push origin main' })).additionalContext, `WORK_CONTEXT checkpoint · git push 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)\n${CHECKLIST}`)
+  assert.equal(output(shell({ command: 'git push origin main' })).additionalContext, `WORK_CONTEXT checkpoint · git push 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가\n${CHECKLIST}`)
   assert.equal(shell({ command: 'git status' }).stdout, '')
   assert.equal(shell({}).stdout, '', 'a call without a command is not a checkpoint')
   const patch = { command: '*** Begin Patch\n*** Update File: src/a.js\n@@\n+git push\n*** End Patch' }

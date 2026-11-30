@@ -27,8 +27,9 @@
 
 ## 결정
 
-- D1 · {{settled | proposed}}: {{선택}} — {{이유}}
-- [decisions.md](./decisions.md) — 언제 읽는지: {{결정의 긴 원문을 확인할 때 — 없으면 이 줄을 지운다}}
+- D1 · {{settled | proposed}}: {{선택}} — {{이유}} ({{dN — 사용자 원문은 decisions.md 에만 둔다}})
+- {{proposed 는 답을 기다리는 질문이다. 답이 오면 그 줄을 settled 로 고쳐 쓴다.}}
+- [decisions.md](./decisions.md) — 언제 읽는지: {{사용자 원문(dN)을 확인할 때 — 없으면 이 줄을 지운다}}
 
 ## 상한과 멈춤 조건
 

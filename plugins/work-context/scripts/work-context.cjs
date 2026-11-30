@@ -35,6 +35,11 @@ const MAX_BROKEN_PLANS = 8
 const DIRECTIVE_LINE_LIMIT = 150
 const DIRECTIVE_SECTION_LIMIT = 1500
 const HEAD_FIELD_LIMIT = 150
+const PLAN_ROW_LIMIT = 300
+const WARN_NAME_COUNT = 3
+const MAX_EVIDENCE_ENTRIES = 3000
+const DESIGN_STATUS_LINE = /^상태:\s*(초안|확정|구현 끝)(\s|·|$)/
+const DESIGN_HEAD_LINES = 6
 const CHECKLIST_REL = 'skills/work-context/assets/checklist.md'
 const CUT_NOTE_RESERVE = 100
 const CHECKLIST_FILE = path.resolve(__dirname, '..', CHECKLIST_REL)
@@ -54,6 +59,7 @@ function checklistText() {
 const STATUS_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지', '브랜치', '상태'])
 const NOW_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지'])
 const CHECK_FIELD = '점검'
+const PLAN_LINK_FIELD = '계획'
 const DEFAULT_CHECKPOINT_COMMANDS = Object.freeze(['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start', 'muse-run.sh'])
 const STATUS_VALUES = Object.freeze(['진행', '멈춤', '끝남'])
 const STATUS_DONE = '끝남'
@@ -181,7 +187,23 @@ function parseStatusHead(text, fileRel) {
     if (!value) warnings.push(`${fileRel}: '${CHECK_FIELD}:' 줄이 비었다 — 줄을 지우거나 답 한 줄을 적는다`)
     else { headLines.push(checkLine); head[CHECK_FIELD] = value }
   }
-  return { head, headLines, errors, warnings }
+  return { head, headLines, errors, warnings, body: statusBody(lines) }
+}
+
+// status.md is the head and nothing else. The head is the six fields, then at most the optional
+// 점검 and 계획 lines in either order (an empty 점검 line is still a head line). Whatever
+// non-blank text follows is body: counted here, reported by the full injection only.
+function statusBody(lines) {
+  let at = 2 + STATUS_FIELDS.length
+  const seen = new Set()
+  while (lines[at] !== undefined) {
+    const field = [CHECK_FIELD, PLAN_LINK_FIELD].find((name) => lines[at].startsWith(`${name}:`))
+    if (!field || seen.has(field)) break
+    seen.add(field)
+    at++
+  }
+  const rest = lines.slice(at).filter((line) => line.trim() !== '')
+  return { lines: rest.length, headings: rest.filter((line) => /^#{1,6} /.test(line)).length, tableLines: rest.filter((line) => line.trimStart().startsWith('|')).length }
 }
 
 function parseInject(text, fileRel) {
@@ -526,6 +548,122 @@ function lengthWarnings(ctx) {
   return out
 }
 
+// --- plan folder shape ---------------------------------------------------------------
+// Five checks on how the folder is written. They read the plan folder's files (plan.md, tasks/,
+// evidence/, design*.md), so only the full injection runs them: never a short turn, never a
+// plan-file edit. Each kind is one WARN line with a count and the first few names. Nothing blocks.
+function namesOf(items) {
+  const shown = items.slice(0, WARN_NAME_COUNT).join(' · ')
+  return items.length > WARN_NAME_COUNT ? `${shown} 외 ${items.length - WARN_NAME_COUNT}` : shown
+}
+
+const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+const isSeparatorRow = (cells) => cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell))
+const rowId = (cell) => cell.replace(/^\[([^\]]*)\]\([^)]*\)$/, '$1').replace(/[`*]/g, '').trim()
+
+// Rows of the tables under `## 과업` in plan.md. A row is done when its 상태 column (the last
+// column when the table has no 상태 header) starts with 끝남; an older table without a 상태 header
+// counts any later cell that starts with 끝남.
+function planTaskRows(text) {
+  const lines = text.split('\n')
+  const start = lines.findIndex((line) => /^##\s+과업/.test(line))
+  if (start < 0) return []
+  const rows = []
+  let header = null
+  let sawSeparator = false
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i]
+    if (/^##\s/.test(line)) break
+    if (!line.trimStart().startsWith('|')) { header = null; sawSeparator = false; continue }
+    const cells = splitRow(line)
+    if (header === null) { header = cells; sawSeparator = false; continue }
+    if (!sawSeparator) { sawSeparator = isSeparatorRow(cells); if (sawSeparator) continue }
+    const statusColumn = header.indexOf('상태')
+    const done = statusColumn >= 0 ? (cells[statusColumn] || '').startsWith('끝남') : cells.slice(1).some((cell) => cell.startsWith('끝남'))
+    rows.push({ id: rowId(cells[0] || ''), length: line.length, done })
+  }
+  return rows
+}
+
+function listFilesBelow(dir) {
+  const out = []
+  const walk = (abs, rel) => {
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      if (out.length >= MAX_EVIDENCE_ENTRIES || entry.name.startsWith('.')) continue
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) walk(path.join(abs, entry.name), childRel)
+      else if (entry.isFile()) out.push(childRel)
+    }
+  }
+  walk(dir, '')
+  return out
+}
+
+const EVIDENCE_REF = /evidence\/([^\s)\]>"'`<|]+)/g
+const MARKDOWN_TARGET = /\]\(([^)\s]+)/g
+function cleanRef(raw) {
+  let ref = raw
+  try { ref = decodeURIComponent(ref) } catch { /* keep as written */ }
+  return ref.replace(/[#?].*$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,;:]+$/, '').replace(/\/+$/, '')
+}
+
+// Evidence files that no .md in the plan folder links to. A link to a folder covers what is inside.
+function unlinkedEvidence(dir) {
+  const evidenceDir = path.join(dir, 'evidence')
+  let files
+  try { files = listFilesBelow(evidenceDir) } catch { return [] }
+  if (files.length === 0) return []
+  const referenced = new Set()
+  for (const rel of listFilesBelow(dir).filter((file) => file.endsWith('.md'))) {
+    const abs = path.join(dir, rel)
+    let text
+    try { if (fs.statSync(abs).size > 2_000_000) continue; text = fs.readFileSync(abs, 'utf8') } catch { continue }
+    const own = rel.startsWith('evidence/') ? rel.slice('evidence/'.length) : null
+    for (const match of text.matchAll(EVIDENCE_REF)) { const ref = cleanRef(match[1]); if (ref && ref !== own) referenced.add(ref) }
+    if (own !== null) {
+      for (const match of text.matchAll(MARKDOWN_TARGET)) {
+        if (/^([a-z]+:|#)/i.test(match[1])) continue
+        const ref = path.posix.join(path.posix.dirname(rel), cleanRef(match[1]))
+        if (ref.startsWith('evidence/') && ref.slice('evidence/'.length) !== own) referenced.add(ref.slice('evidence/'.length))
+      }
+    }
+  }
+  return files.sort().filter((file) => {
+    const parts = file.split('/')
+    return !parts.some((_, i) => referenced.has(parts.slice(0, i + 1).join('/')))
+  })
+}
+
+function designWithoutState(dir) {
+  let names
+  try { names = fs.readdirSync(dir).filter((name) => /^design(-[^/]+)?\.md$/.test(name)).sort() } catch { return [] }
+  return names.filter((name) => {
+    try { return !fs.readFileSync(path.join(dir, name), 'utf8').split('\n').slice(0, DESIGN_HEAD_LINES).some((line) => DESIGN_STATUS_LINE.test(line)) } catch { return false }
+  })
+}
+
+function structureWarnings(ctx) {
+  if (ctx.structureWarns) return ctx.structureWarns
+  const out = []
+  ctx.structureWarns = out
+  if (!ctx.plan.planRel || !ctx.statusAbs) return out
+  const warn = (text) => out.push(`WORK_CONTEXT_WARN: ${text}`)
+  const dir = path.dirname(ctx.statusAbs)
+  const body = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed.body : null
+  if (body && body.lines > 0) warn(`status.md 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — status.md 는 머리만 둔다`)
+  let rows = []
+  try { rows = planTaskRows(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8')) } catch { /* no plan.md */ }
+  const long = rows.filter((row) => row.length > PLAN_ROW_LIMIT)
+  if (long.length > 0) warn(`plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
+  const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(dir, 'tasks', `${row.id}.md`)))
+  if (leftover.length > 0) warn(`plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
+  const unlinked = unlinkedEvidence(dir)
+  if (unlinked.length > 0) warn(`evidence/ 에 어디서도 링크되지 않은 파일 ${unlinked.length}개 — ${namesOf(unlinked)}`)
+  const bare = designWithoutState(dir)
+  if (bare.length > 0) warn(`design 파일 머리에 상태 줄(상태: 초안 | 확정 | 구현 끝)이 없다 ${bare.length}개 — ${namesOf(bare)}`)
+  return out
+}
+
 function assembleFull(ctx, memoryTier) {
   const columns = []
   const head = []
@@ -539,6 +677,7 @@ function assembleFull(ctx, memoryTier) {
     columns.push({ label: '체크리스트', text: columnText('체크리스트', [checklistText()]) })
     columns.push({ label: '읽을 곳', text: columnText('읽을 곳', planColumnLines(ctx, '읽을 곳')) })
     warns.push(...lengthWarnings(ctx).map((w) => w.text))
+    warns.push(...structureWarnings(ctx))
   } else {
     head.push(`WORK_CONTEXT full · 계획 폴더: 없음 · checkout: ${ctx.root}`)
     const missing = [`이 브랜치(${ctx.branch})에 맡은 계획 폴더가 없다. 일을 시작하면 work-context 스킬대로 계획 폴더를 만든다.`]
@@ -941,7 +1080,7 @@ function runCheckpoint({ input, env, commands, writeStdout }) {
     const hit = matchCommands(commands, settings.checkpointCommands)
     if (!hit) return
     if (!resolveActivePlan({ config: settings, env }).planRel) return
-    writeStdout(hookJson('PostToolUse', [`WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)`, checklistText()].join('\n')))
+    writeStdout(hookJson('PostToolUse', [`WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`, checklistText()].join('\n')))
   } catch { /* never block a shell call */ }
 }
 

@@ -17,7 +17,10 @@ plan.md
 ```md
 # README 설치 명령 고치기 — 계획
 개정: 1 · 상태: ready · 스펙: [spec.md](./spec.md) 개정 1
-순서: T01 → T02 · T01 고칠 줄 정하기 · T02 고치고 A1 확인하기
+| 번호 | 결과 | 합격 조건 | 의존 | 상태 |
+| --- | --- | --- | --- | --- |
+| T01 | 고칠 줄을 정해 고치고 설치를 돌린다 | A1 | 없음 | 진행 |
+순서: T01
 ```
 
 inject.md
@@ -49,13 +52,9 @@ status.md
 
 작업 id: readme-install
 맡은 쪽: Claude 세션(이 브랜치의 worktree)
-지금 단계: T01 고칠 줄 정하기
+지금 단계: T01 README 설치 명령 고치기
 다음 한 가지: README 를 읽는다
 브랜치: fix/readme-install
 상태: 진행
 계획: [plan.md](./plan.md) · 개정 1 · 스펙: [spec.md](./spec.md) · 개정 1
-
-| 과업 | 상태 | 맡은 쪽 | 과업 카드 · 근거 | 막힌 것 / 다음 |
-| --- | --- | --- | --- | --- |
-| T01 | 진행 | Claude 세션 | [T01](./tasks/T01.md) | 없음 |
 ```
