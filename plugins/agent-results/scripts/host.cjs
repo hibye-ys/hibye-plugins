@@ -137,7 +137,7 @@ function hook(host, payload, collectionFailure = null) {
   if (!result.enabled) return {};
   if (collectionFailure) return { systemMessage: '큰 입력 본문을 생략하고 실행 결과 수집 누락을 기록했습니다. agent-results에서 누락 범위를 확인해 주세요.' };
   if (payload.hook_event_name === 'SessionStart') return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext:
-    `AGENT_RESULTS_ENABLED: ${result.root}\n실행 결과를 로컬에 보존합니다. 스킬·훅·workflow를 실제 적용했다면 agent-results 전역 스킬의 record/declare로 출처·버전과 결과 근거를 연결하세요. 파일 열람만으로 적용/결함을 단정하지 않습니다. 개선 필요가 실제 근거로 확인되면 권고를 기록하고 사용자에게 알리세요. 사용자의 개선 지시 전에는 후보 실행·수정을 시작하지 않습니다.` } };
+    `AGENT_RESULTS_ENABLED: ${result.root} — 기록·권고 방법은 agent-results 스킬` } };
   if (payload.hook_event_name !== 'Stop') return {};
   const pending = store.listRecommendations(result.root).filter(item => !item.notified && ['noticed', 'reviewed'].includes(item.status));
   if (!pending.length) return {};

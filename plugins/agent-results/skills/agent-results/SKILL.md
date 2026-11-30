@@ -23,7 +23,7 @@ description: 실제 에이전트 실행 결과와 스킬·지침·훅·워크플
 
 ## 스킬·다른 하네스 구성 연결
 
-`declare --run <키> --file <스킬/지침/훅 파일> --kind <skill|instruction|hook|workflow|다른 종류> --usage declared`로 실제 적용을 선언한다. 새 스킬은 별도 등록 없이 파일 출처·해시 버전으로 기록된다. 단순 열람은 `read`다.
+`declare --run <키> --file <스킬/지침/훅 파일> --kind <skill|instruction|hook|workflow|다른 종류> --usage declared`로 실제 적용을 선언한다. 새 스킬은 별도 등록 없이 파일 출처·해시 버전으로 기록된다. 단순 열람은 `read`다. 파일을 열람했다는 것만으로 적용이나 결함을 단정하지 않는다.
 
 실제 결과와 적용 조건을 확인했다면 `--usage evidence_linked --artifact <결과 파일> --note <확인 근거>`로 연결한다. 설치본 스킬을 사용했다면 그 설치본을 지정한다. 바뀔 수 있는 원래 파일 경로 외에 당시 bytes가 저장되므로 나중에 버전별로 확인할 수 있다. 여러 구성요소가 같은 결과에 기여할 수 있으며 한 스킬에 전부 귀속하지 않는다. 종류·출처·버전이 불명확하면 unknown으로 둔다.
 
