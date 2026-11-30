@@ -8,6 +8,8 @@ const { execFileSync, spawnSync } = require('node:child_process')
 const runtime = require('../scripts/work-context.cjs')
 
 const SCRIPT = path.resolve(__dirname, '../scripts/work-context.cjs')
+const CHECKLIST_FILE = path.resolve(__dirname, '../skills/work-context/assets/checklist.md')
+const CHECKLIST = fs.readFileSync(CHECKLIST_FILE, 'utf8').trim()
 const FIXTURES = path.resolve(__dirname, 'fixtures')
 const SLUG = '2026-11-24-120000-fixture'
 const PLAN_REL = `docs/plans/${SLUG}`
@@ -62,7 +64,7 @@ function output(result) {
   return JSON.parse(result.stdout).hookSpecificOutput
 }
 
-const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', ...runtime.CHECKLIST].join('\n')
+const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', CHECKLIST].join('\n')
 
 test('a) session-start startup+compact inject the full text in order', t => {
   const repo = makeRepo(t)
@@ -79,11 +81,12 @@ test('a) session-start startup+compact inject the full text in order', t => {
       '작업 id: FIXTURE-T03', '맡은 쪽: claude', '지금 단계: 구현 중', '다음 한 가지: 훅 스크립트를 작성한다',
       `(source: ${PLAN_REL}/status.md)`,
       '픽스처 지시 본문이다.', '픽스처 읽을 곳 본문이다.',
-      ...runtime.CHECKLIST,
-      'intent/work.md', 'W1', '픽스처 운영 결정', '본문은 해당 작업 전에 그 파일을 열어 읽는다.',
+      CHECKLIST,
+      'intent/\n- work: W1 픽스처 결정\n본문은 해당 작업 전에 그 파일을 열어 읽는다.',
       'docs/memory/MEMORY.md', '- [픽스처 교훈](detail.md)', '- [다른 교훈](other.md)', '해당 줄의 상세 파일은 그 작업 전에 연다.',
     ]) assert.ok(text.includes(needle), `missing: ${needle}`)
     assert.doesNotMatch(text, /PRIVATE_/)
+    assert.doesNotMatch(text, /WORK_CONTEXT_WARN/, 'a fixture inside every limit warns nothing')
     const order = ['## 목표', '## 지금', '## 지시', '## 체크리스트', '## 읽을 곳', '## 운영 결정 인덱스', '## 메모리 인덱스']
     const idx = order.map((h) => text.indexOf(h))
     assert.ok(idx.every((i) => i >= 0), 'all sections present')
@@ -112,7 +115,7 @@ test('c) editing inject.md makes the next turn full, then short again', t => {
   assert.match(full.additionalContext, /WORK_CONTEXT full/)
   assert.ok(full.additionalContext.includes('바뀐 목표 첫 줄이다.'))
   const short = output(hook(repo, 'turn', { ...base, hook_event_name: 'UserPromptSubmit' }))
-  assert.equal(short.additionalContext, ['WORK_CONTEXT short · 목표: "바뀐 목표 첫 줄이다."', ...runtime.CHECKLIST].join('\n'))
+  assert.equal(short.additionalContext, ['WORK_CONTEXT short · 목표: "바뀐 목표 첫 줄이다."', CHECKLIST].join('\n'))
 })
 
 test('d) head edit triggers full, table-only edit stays short', t => {
@@ -131,7 +134,7 @@ test('d) head edit triggers full, table-only edit stays short', t => {
   assert.equal(output(hook(repo, 'turn', { ...base, hook_event_name: 'UserPromptSubmit' })).additionalContext, SHORT_HOME)
 })
 
-test('e) post-edit emits full only for changed plan files', t => {
+test('e) post-edit emits only the columns that changed since this session was last shown', t => {
   const repo = makeRepo(t)
   const session_id = sid('e')
   const base = { session_id, cwd: repo.root, hook_event_name: 'PostToolUse' }
@@ -140,12 +143,57 @@ test('e) post-edit emits full only for changed plan files', t => {
   const edit = (file_path) => hook(repo, 'post-edit', { ...base, tool_name: 'Edit', tool_input: { file_path } })
   assert.equal(edit(injectAbs).stdout, '', 'unchanged plan file prints nothing')
   fs.writeFileSync(injectAbs, fs.readFileSync(injectAbs, 'utf8').replace('픽스처 지시 본문이다.', '바뀐 지시 본문이다.'))
-  const full = output(edit(injectAbs))
-  assert.equal(full.hookEventName, 'PostToolUse')
-  assert.match(full.additionalContext, /WORK_CONTEXT full/)
-  assert.ok(full.additionalContext.includes('바뀐 지시 본문이다.'))
+  const update = output(edit(injectAbs))
+  assert.ok(fs.readdirSync(repo.records).length > 0 && fs.readdirSync(repo.records).every((name) => name.endsWith('.json')), `no half-written record is left behind: ${fs.readdirSync(repo.records)}`)
+  assert.equal(update.hookEventName, 'PostToolUse')
+  const text = update.additionalContext
+  assert.ok(text.startsWith('WORK_CONTEXT update · 바뀐 칸: 지시\n'), text.split('\n')[0])
+  assert.ok(text.includes('## 지시') && text.includes('바뀐 지시 본문이다.'))
+  for (const unchanged of ['## 목표', '## 지금', '## 읽을 곳', '## 체크리스트', '## 운영 결정 인덱스', '## 메모리 인덱스']) assert.ok(!text.includes(unchanged), `${unchanged} was not re-injected`)
   assert.equal(edit(path.join(repo.root, 'src/other.js')).stdout, '', 'unrelated file prints nothing')
   assert.equal(edit(injectAbs).stdout, '', 'no further change prints nothing')
+  const statusAbs = path.join(repo.root, PLAN_REL, 'status.md')
+  fs.writeFileSync(statusAbs, fs.readFileSync(statusAbs, 'utf8').replace('다음 한 가지: 훅 스크립트를 작성한다', '다음 한 가지: 시험을 쓴다'))
+  const head = output(edit(statusAbs)).additionalContext
+  assert.ok(head.startsWith('WORK_CONTEXT update · 바뀐 칸: 지금\n'))
+  assert.ok(head.includes('다음 한 가지: 시험을 쓴다') && !head.includes('## 지시'))
+  fs.writeFileSync(injectAbs, fs.readFileSync(injectAbs, 'utf8').replace('픽스처 목표 첫 줄이다.', '새 목표.').replace('바뀐 지시 본문이다.', '또 바뀐 지시.'))
+  assert.ok(output(edit(injectAbs)).additionalContext.startsWith('WORK_CONTEXT update · 바뀐 칸: 목표, 지시\n'), 'columns come in full-text order')
+})
+
+test('e2) two plan files edited one after the other never inject the same column twice', t => {
+  const repo = makeRepo(t)
+  const session_id = sid('e2')
+  const base = { session_id, cwd: repo.root, hook_event_name: 'PostToolUse' }
+  hook(repo, 'session-start', { session_id, cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })
+  const injectAbs = path.join(repo.root, PLAN_REL, 'inject.md')
+  const statusAbs = path.join(repo.root, PLAN_REL, 'status.md')
+  const edit = (file_path) => hook(repo, 'post-edit', { ...base, tool_name: 'Edit', tool_input: { file_path } })
+  // each hook runs right after its own edit
+  fs.writeFileSync(injectAbs, fs.readFileSync(injectAbs, 'utf8').replace('픽스처 지시 본문이다.', '바뀐 지시 본문이다.'))
+  const first = output(edit(injectAbs)).additionalContext
+  fs.writeFileSync(statusAbs, fs.readFileSync(statusAbs, 'utf8').replace('다음 한 가지: 훅 스크립트를 작성한다', '다음 한 가지: 시험을 쓴다'))
+  const second = output(edit(statusAbs)).additionalContext
+  assert.ok(first.startsWith('WORK_CONTEXT update · 바뀐 칸: 지시\n') && !first.includes('## 지금'))
+  assert.ok(second.startsWith('WORK_CONTEXT update · 바뀐 칸: 지금\n') && !second.includes('## 지시'))
+  // both edits already on disk when the first hook runs: the second hook has nothing left to say
+  fs.writeFileSync(injectAbs, fs.readFileSync(injectAbs, 'utf8').replace('바뀐 지시 본문이다.', '다시 바뀐 지시.'))
+  fs.writeFileSync(statusAbs, fs.readFileSync(statusAbs, 'utf8').replace('다음 한 가지: 시험을 쓴다', '다음 한 가지: 병합한다'))
+  const both = output(edit(injectAbs)).additionalContext
+  assert.ok(both.startsWith('WORK_CONTEXT update · 바뀐 칸: 지금, 지시\n'))
+  assert.equal(edit(statusAbs).stdout, '', 'the status.md hook finds nothing new')
+})
+
+test('e3) a record written by 0.1.x (no per-column prints) gets the full text on the next plan edit', t => {
+  const repo = makeRepo(t)
+  const session_id = sid('e3')
+  const file = runtime.recordPath(session_id, fs.realpathSync(repo.root), repo.env)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ version: 1, session_id, root: fs.realpathSync(repo.root), fingerprint: 'old', plan_folder: PLAN_REL, updated_at: '2026-11-29T00:00:00.000Z' }))
+  const injectAbs = path.join(repo.root, PLAN_REL, 'inject.md')
+  const text = output(hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: injectAbs } })).additionalContext
+  assert.match(text, /^WORK_CONTEXT full/)
+  assert.ok(text.includes('## 메모리 인덱스'))
 })
 
 test('f) missing config prints nothing', t => {
@@ -191,29 +239,78 @@ test('i) no plan folder keeps checklist, indexes and the missing-plan line', t =
   const repo = makeRepo(t, { plan: false })
   const out = output(hook(repo, 'session-start', { session_id: sid('i'), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' }))
   const text = out.additionalContext
-  for (const line of runtime.CHECKLIST) assert.ok(text.includes(line))
-  assert.ok(text.includes('intent/work.md'))
+  assert.ok(text.includes(CHECKLIST))
+  assert.ok(text.includes('intent/\n- work: W1 픽스처 결정'))
   assert.ok(text.includes('- [픽스처 교훈](detail.md)'))
   assert.ok(text.includes('이 브랜치(fixture-branch)에 맡은 계획 폴더가 없다. 일을 시작하면 work-context 스킬대로 계획 폴더를 만든다.'))
   assert.ok(!text.includes('## 목표'))
   assert.ok(!text.includes('## 지금'))
 })
 
-test('j) over-budget output shortens memory first, then intent', t => {
+const pad = (i) => String(i).padStart(3, '0')
+function memoryFile(repo, lines) { fs.writeFileSync(path.join(repo.root, 'docs/memory/MEMORY.md'), lines.join('\n')) }
+function flatMemory(repo, count) { memoryFile(repo, ['# 메모리 인덱스', '', ...Array.from({ length: count }, (_, i) => `- [교훈 ${pad(i)} — 설명이 조금 길다](detail-${pad(i)}.md)`)]) }
+function sectionedMemory(repo, always, topical) {
+  memoryFile(repo, ['# 메모리 인덱스', '', '## 매번 적용', '', ...Array.from({ length: always }, (_, i) => `- [항상 ${pad(i)} — 매번 읽는다](always-${pad(i)}.md)`), '', '## 작업별 인덱스', '', ...Array.from({ length: topical }, (_, i) => `- [작업 ${pad(i)} — 설명이 조금 길다](topic-${pad(i)}.md)`)])
+}
+function startText(repo, tag, extra = {}) {
+  return output(hook(repo, 'session-start', { session_id: sid(tag), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup', ...extra })).additionalContext
+}
+// how many 39-char memory lines make a full text of about `target` chars on this fixture
+function memoryLinesFor(repo, target) {
+  flatMemory(repo, 0)
+  const base = startText(repo, `base-${target}`).length
+  return Math.floor((target - base) / 38)
+}
+
+test('j) between the soft limit and the host ceiling nothing is dropped: one WARN line sizes every column', t => {
   const repo = makeRepo(t)
-  const lines = ['# 메모리 인덱스', '']
-  for (let i = 0; i < 600; i++) lines.push(`- [교훈 ${i} — 설명이 조금 길다](detail-${i}.md)`)
-  fs.writeFileSync(path.join(repo.root, 'docs/memory/MEMORY.md'), lines.join('\n'))
-  for (let i = 0; i < 30; i++) {
-    fs.writeFileSync(path.join(repo.root, `intent/area${i}.md`), `설명: 영역 ${i} — ${'가'.repeat(400)}\n\n## A${i} · 영역\n- 규칙: SECRET_BODY_${i}\n- 갱신: 2026-11-20\n`)
-  }
-  const out = output(hook(repo, 'session-start', { session_id: sid('j'), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' }))
-  const text = out.additionalContext
-  assert.ok(text.length <= 9000, `full text is ${text.length} chars`)
-  assert.ok(text.includes('메모리 인덱스가 길어 줄였다 — docs/memory/MEMORY.md 를 직접 연다'))
-  assert.ok(text.includes('운영 결정 인덱스가 길어 줄였다 — intent 를 직접 연다'))
-  assert.ok(!text.includes('교훈 599'))
+  for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(repo.root, `intent/area${i}.md`), `설명: 영역 ${i} — ${'가'.repeat(30)}\n\n## A${i} · 영역 ${i}\n- 규칙: SECRET_BODY_${i}\n- 갱신: 2026-11-20\n`)
+  const count = memoryLinesFor(repo, 9400)
+  flatMemory(repo, count)
+  const text = startText(repo, 'j')
+  assert.ok(text.length > runtime.MAX_FULL_CHARS && text.length <= runtime.HARD_FULL_CHARS, `full text is ${text.length} chars`)
+  assert.ok(text.includes('교훈 000 —') && text.includes(`교훈 ${pad(count - 1)} —`), 'the whole memory index is in')
+  assert.ok(text.includes('- area0: A0 영역 0') && text.includes('- area11: A11 영역 11'), 'every intent file keeps its line')
+  assert.doesNotMatch(text, /줄였다|잘림/)
+  const warn = text.split('\n').filter((line) => line.startsWith('WORK_CONTEXT_WARN: 전체'))
+  assert.equal(warn.length, 1)
+  assert.match(warn[0], /^WORK_CONTEXT_WARN: 전체 \d+자 — 상한 9000 · 목표 \d+ · 지금 \d+ · 지시 \d+ · 체크리스트 \d+ · 읽을 곳 \d+ · intent \d+ · 메모리 \d+$/)
+  const intentSize = Number(/intent (\d+)/.exec(warn[0])[1])
+  assert.equal(intentSize, text.slice(text.indexOf('## 운영 결정 인덱스'), text.indexOf('## 메모리 인덱스')).trimEnd().length, 'the intent column is counted in the budget')
   assert.doesNotMatch(text, /SECRET_BODY/)
+})
+
+test('j2) past the host ceiling the memory index narrows to its first section, and only then is the text cut', t => {
+  const repo = makeRepo(t)
+  sectionedMemory(repo, 5, 400)
+  const narrowed = startText(repo, 'j2')
+  assert.ok(narrowed.length <= runtime.HARD_FULL_CHARS, `narrowed text is ${narrowed.length} chars`)
+  assert.ok(narrowed.includes('### 매번 적용') && narrowed.includes('- [항상 004 — 매번 읽는다](always-004.md)'), 'the first section stays whole')
+  assert.ok(!narrowed.includes('### 작업별 인덱스') && !narrowed.includes('작업 000'))
+  assert.ok(narrowed.includes('나머지 절은 한도에 맞춰 줄였다 — docs/memory/MEMORY.md 를 직접 연다'))
+  assert.ok(narrowed.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'))
+  assert.doesNotMatch(narrowed, /잘림/)
+  // a first section that is itself too big: the pointer line, still visible
+  sectionedMemory(repo, 400, 5)
+  const pointer = startText(repo, 'j2b')
+  assert.ok(pointer.length <= runtime.HARD_FULL_CHARS)
+  assert.ok(pointer.includes('메모리 인덱스는 한도에 맞춰 줄였다 — docs/memory/MEMORY.md 를 직접 연다'))
+  assert.ok(pointer.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다'))
+})
+
+test('j3) a text still too big after narrowing is cut at the ceiling and the cut names what was lost', t => {
+  const repo = makeRepo(t)
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.', Array.from({ length: 160 }, (_, i) => `- 규칙 ${i} ${'나'.repeat(60)}`).join('\n')])
+  flatMemory(repo, 50)
+  const text = startText(repo, 'j3')
+  assert.ok(text.length <= runtime.HARD_FULL_CHARS && text.length > runtime.HARD_FULL_CHARS - 500, `cut text is ${text.length} chars: cut at the ceiling, not before it`)
+  assert.ok(text.split('\n').at(-1).startsWith('잘림: 지시(일부), 체크리스트, 읽을 곳, intent, 메모리'), text.split('\n').at(-1))
+  assert.ok(text.includes('픽스처 목표 첫 줄이다.'))
+  assert.match(text.split('\n').find((line) => line.startsWith('WORK_CONTEXT_WARN: 전체')), /메모리 \d+$/, 'the size line survives the cut')
+  flatMemory(repo, 20)
+  patchFile(injectPathOf(repo), [Array.from({ length: 160 }, (_, i) => `- 규칙 ${i} ${'나'.repeat(60)}`).join('\n'), '픽스처 지시 본문이다.'])
+  assert.doesNotMatch(startText(repo, 'j4'), /잘림|WORK_CONTEXT_WARN: 전체/, 'a small text is neither warned nor cut')
 })
 
 test('render prints text only and never touches records', t => {
@@ -259,7 +356,7 @@ test('short output lists 바뀜 lines right after the goal', t => {
   fs.writeFileSync(injectPath, ['# 주입 — 픽스처 작업', '', '## 목표', '> "원래 목표"', '> 바뀜: "그건 빼자"', '', '## 지시', '픽스처 지시 본문이다.', '', '## 읽을 곳', '픽스처 읽을 곳 본문이다.', ''].join('\n'))
   hook(repo, 'session-start', { session_id, cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })
   const out = output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' }))
-  assert.equal(out.additionalContext, ['WORK_CONTEXT short · 목표: "원래 목표"', '바뀜: "그건 빼자"', ...runtime.CHECKLIST].join('\n'))
+  assert.equal(out.additionalContext, ['WORK_CONTEXT short · 목표: "원래 목표"', '바뀜: "그건 빼자"', CHECKLIST].join('\n'))
 })
 
 test('missing session_id always yields full; invalid config fails visibly', t => {
@@ -326,10 +423,365 @@ test('missing plan lists resume candidates (newest first, max 8, done/legacy ski
   assert.ok(text.includes(ATTACH))
   assert.ok(text.indexOf(ATTACH) > text.indexOf('CAND-1'), 'attach line follows the list')
   const short = output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext
-  assert.equal(short, runtime.CHECKLIST.join('\n'), 'short injection unchanged')
+  assert.equal(short, CHECKLIST, 'short injection is the checklist alone')
 
   const empty = makeRepo(t, { plan: false })
   const emptyText = output(hook(empty, 'session-start', { session_id: sid('resume-empty'), cwd: empty.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
   assert.ok(!emptyText.includes(ATTACH), 'no candidates, no attach line')
   assert.ok(emptyText.includes('이 브랜치(fixture-branch)에 맡은 계획 폴더가 없다. 일을 시작하면 work-context 스킬대로 계획 폴더를 만든다.\n\n## 체크리스트'), 'no candidates, output unchanged')
+})
+
+// --- 0.2.0: checklist file, length warnings, head 점검 line, checkpoints --------
+
+function statusPathOf(repo) { return path.join(repo.root, PLAN_REL, 'status.md') }
+function injectPathOf(repo) { return path.join(repo.root, PLAN_REL, 'inject.md') }
+function patchFile(file, ...pairs) {
+  let text = fs.readFileSync(file, 'utf8')
+  for (const [from, to] of pairs) {
+    assert.ok(text.includes(from), `fixture lacks: ${from}`)
+    text = text.replace(from, to)
+  }
+  fs.writeFileSync(file, text)
+}
+function postEdit(repo, session_id, file_path) {
+  return hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path } })
+}
+function shell(repo, session_id, command, tool_name = 'Bash') {
+  return hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name, tool_input: { command } })
+}
+function started(repo, tag) {
+  const session_id = sid(tag)
+  hook(repo, 'session-start', { session_id, cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })
+  return session_id
+}
+
+test('checklist: the six questions live in one file and every turn carries that file as written', t => {
+  const questions = CHECKLIST.split('\n')
+  assert.equal(questions[0], '점검 — 답이 "아니오"면 멈추고 고친다')
+  assert.deepEqual(questions.slice(1).map((line) => /^(\d)\. (목표|효율|범위|증거|기억|기록):/.exec(line)?.slice(1, 3).join(' ')), ['1 목표', '2 효율', '3 범위', '4 증거', '5 기억', '6 기록'])
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'cl')
+  const turn = output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext
+  assert.ok(turn.endsWith(CHECKLIST), 'short turn ends with the file text')
+  const full = output(hook(repo, 'session-start', { session_id: sid('cl2'), cwd: repo.root, hook_event_name: 'SessionStart', source: 'compact' })).additionalContext
+  assert.ok(full.includes(`## 체크리스트\n${CHECKLIST}\n\n## 읽을 곳`), 'full text has the file in its checklist column')
+})
+
+function copiedPlugin(t, mutate) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-context-plugin-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'scripts'))
+  fs.mkdirSync(path.join(dir, 'skills/work-context/assets'), { recursive: true })
+  fs.copyFileSync(SCRIPT, path.join(dir, 'scripts/work-context.cjs'))
+  mutate(path.join(dir, 'skills/work-context/assets/checklist.md'))
+  return path.join(dir, 'scripts/work-context.cjs')
+}
+
+test('checklist: a missing or empty file shows up in the injected text instead of going blank', t => {
+  const repo = makeRepo(t)
+  const input = (session_id) => JSON.stringify({ session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })
+  const missing = copiedPlugin(t, () => {})
+  const gone = spawnSync(process.execPath, [missing, 'turn'], { input: input(sid('cl-missing')), encoding: 'utf8', env: repo.env })
+  const goneText = output(gone).additionalContext
+  assert.ok(goneText.includes('점검 질문 파일을 읽지 못했다: skills/work-context/assets/checklist.md (ENOENT)'), goneText)
+  assert.ok(goneText.includes('## 체크리스트\n점검 질문 파일을 읽지 못했다'), 'the full text puts the notice in the checklist column')
+  const empty = copiedPlugin(t, (file) => fs.writeFileSync(file, '\n'))
+  const blank = spawnSync(process.execPath, [empty, 'turn'], { input: input(sid('cl-empty')), encoding: 'utf8', env: repo.env })
+  assert.ok(output(blank).additionalContext.includes('점검 질문 파일이 비어 있다'))
+  const shortAgain = spawnSync(process.execPath, [missing, 'turn'], { input: input(sid('cl-missing')), encoding: 'utf8', env: repo.env })
+  assert.ok(output(shortAgain).additionalContext.endsWith('점검 질문 파일을 읽지 못했다: skills/work-context/assets/checklist.md (ENOENT) — 점검 질문 없이 진행하지 말고 스킬 5절을 연다'), 'the short turn shows it too')
+})
+
+test('length warnings: directive line, directive column, 지금 단계, 다음 한 가지 each warn once and never block', t => {
+  const repo = makeRepo(t)
+  const warns = (text) => text.split('\n').filter((line) => line.startsWith('WORK_CONTEXT_WARN:'))
+  // directive line: 150 chars is fine, 151 warns
+  const line = (n) => `- ${'가'.repeat(n - 2)}`
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.\n순서대로 진행한다.', `${line(150)}\n${line(151)}`])
+  assert.deepEqual(warns(startText(repo, 'w1')), ['WORK_CONTEXT_WARN: 지시 2번째 줄 151자 — 상한 150'])
+  // directive column: many short lines past 1,500 chars
+  patchFile(injectPathOf(repo), [`${line(150)}\n${line(151)}`, Array.from({ length: 12 }, () => line(140)).join('\n')])
+  const column = warns(startText(repo, 'w2'))
+  assert.equal(column.length, 1)
+  assert.match(column[0], /^WORK_CONTEXT_WARN: 지시 칸 1\d{3}자 — 상한 1500$/)
+  // head fields
+  patchFile(injectPathOf(repo), [Array.from({ length: 12 }, () => line(140)).join('\n'), '픽스처 지시 본문이다.'])
+  patchFile(statusPathOf(repo), ['지금 단계: 구현 중', `지금 단계: ${'나'.repeat(151)}`])
+  assert.deepEqual(warns(startText(repo, 'w3')), ['WORK_CONTEXT_WARN: 지금 단계 151자 — 상한 150'])
+  patchFile(statusPathOf(repo), [`지금 단계: ${'나'.repeat(151)}`, `지금 단계: ${'나'.repeat(150)}`], ['다음 한 가지: 훅 스크립트를 작성한다', `다음 한 가지: ${'다'.repeat(160)}`])
+  const next = startText(repo, 'w4')
+  assert.deepEqual(warns(next), ['WORK_CONTEXT_WARN: 다음 한 가지 160자 — 상한 150'])
+  assert.ok(next.includes('## 지시') && next.includes('## 메모리 인덱스'), 'a warning never removes anything')
+})
+
+test('length warnings reach post-edit only for the column that was edited', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'w5')
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.', `- ${'가'.repeat(200)}`])
+  const text = output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext
+  assert.ok(text.split('\n').includes('WORK_CONTEXT_WARN: 지시 1번째 줄 202자 — 상한 150'))
+  patchFile(statusPathOf(repo), ['다음 한 가지: 훅 스크립트를 작성한다', '다음 한 가지: 시험을 쓴다'])
+  assert.doesNotMatch(output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext, /WORK_CONTEXT_WARN/, '지금 was edited, the 지시 warning stays out')
+})
+
+test('head: six lines and seven lines both parse, a broken head still names the file and field', () => {
+  const six = ['# 진행', '', '작업 id: X', '맡은 쪽: claude', '지금 단계: 하나', '다음 한 가지: 둘', '브랜치: b', '상태: 진행', '', '자유 글'].join('\n')
+  const parsedSix = runtime.parseStatusHead(six, 'plan/status.md')
+  assert.deepEqual(parsedSix.errors, [])
+  assert.equal(parsedSix.head['점검'], undefined)
+  assert.equal(parsedSix.headLines.length, 6)
+  const seven = six.replace('상태: 진행', '상태: 진행\n점검: 1·2번 예, 3번 계획에 없던 일 하나 뺐다')
+  const parsedSeven = runtime.parseStatusHead(seven, 'plan/status.md')
+  assert.deepEqual(parsedSeven.errors, [])
+  assert.equal(parsedSeven.head['점검'], '1·2번 예, 3번 계획에 없던 일 하나 뺐다')
+  assert.equal(parsedSeven.headLines.length, 7)
+  const emptyCheck = runtime.parseStatusHead(six.replace('상태: 진행', '상태: 진행\n점검:'), 'plan/status.md')
+  assert.deepEqual(emptyCheck.errors, [], 'an empty optional line is not a head error')
+  assert.deepEqual(emptyCheck.warnings, ["plan/status.md: '점검:' 줄이 비었다 — 줄을 지우거나 답 한 줄을 적는다"])
+  assert.equal(emptyCheck.headLines.length, 6)
+  const missingLine = runtime.parseStatusHead(six.replace('다음 한 가지: 둘\n', ''), 'plan/status.md').errors
+  assert.ok(missingLine.length > 0 && missingLine[0].startsWith("plan/status.md: 6번째 줄이 '다음 한 가지:'로 시작하지 않는다"), 'a missing head line is still an error')
+  assert.deepEqual(runtime.parseStatusHead(six.replace('상태: 진행', '상태: 모름'), 'plan/status.md').errors, ["plan/status.md: '상태:' 값이 '진행|멈춤|끝남'이 아니다"])
+})
+
+test('head: the 점검 line shows in the 지금 column of the full text, and rewriting it re-injects nothing', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['상태: 진행\n', '상태: 진행\n점검: 처음 답\n'])
+  const session_id = started(repo, 'ck')
+  const full = output(hook(repo, 'session-start', { session_id: sid('ck-full'), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
+  assert.ok(full.includes('다음 한 가지: 훅 스크립트를 작성한다\n점검: 처음 답\n(source:'), 'the line sits in 지금 after the head fields')
+  patchFile(statusPathOf(repo), ['점검: 처음 답', '점검: 고쳐 쓴 답'])
+  assert.equal(postEdit(repo, session_id, statusPathOf(repo)).stdout, '', 'a 점검-only edit prints nothing')
+  const turn = output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext
+  assert.equal(turn, SHORT_HOME, 'and the next turn stays short')
+})
+
+test('stage change: a new 지금 단계 with the 점검 line untouched reminds; a rewritten 점검 line does not', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['상태: 진행\n', '상태: 진행\n점검: 처음 답\n'])
+  const session_id = started(repo, 'st')
+  const REMIND = '단계가 바뀌었다 — 지시 칸에서 끝난 지시를 걷어 내고, 점검 질문에 답해 status.md 머리 점검 줄을 고쳐 쓴다.'
+  patchFile(statusPathOf(repo), ['지금 단계: 구현 중', '지금 단계: 검증 중'])
+  const reminded = output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext
+  assert.ok(reminded.includes(`${REMIND}\n${CHECKLIST}`), 'reminder is followed by the checklist')
+  assert.ok(reminded.startsWith('WORK_CONTEXT update · 바뀐 칸: 지금\n'))
+  // same edit rewrites both: no reminder
+  patchFile(statusPathOf(repo), ['지금 단계: 검증 중', '지금 단계: 마무리 중'], ['점검: 처음 답', '점검: 검증 단계 답'])
+  const both = output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext
+  assert.ok(both.includes('지금 단계: 마무리 중') && !both.includes(REMIND))
+  // 점검 rewritten alone first, then the stage on its own: the earlier rewrite counts, so a stage edit now still reminds
+  patchFile(statusPathOf(repo), ['지금 단계: 마무리 중', '지금 단계: 병합 중'])
+  assert.ok(output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext.includes(REMIND))
+  // the seventh line is optional: a head with six lines reminds too
+  const six = makeRepo(t)
+  const sixSession = started(six, 'st6')
+  patchFile(statusPathOf(six), ['지금 단계: 구현 중', '지금 단계: 검증 중'])
+  assert.ok(output(postEdit(six, sixSession, statusPathOf(six))).additionalContext.includes(REMIND))
+  // an edit that leaves the stage alone never reminds
+  patchFile(statusPathOf(six), ['다음 한 가지: 훅 스크립트를 작성한다', '다음 한 가지: 다음 일'])
+  assert.ok(!output(postEdit(six, sixSession, statusPathOf(six))).additionalContext.includes(REMIND))
+})
+
+test('stage change: a 점검 line rewritten on its own is remembered, so a later stage-only edit still reminds', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['상태: 진행\n', '상태: 진행\n점검: 처음 답\n'])
+  const session_id = started(repo, 'st2')
+  patchFile(statusPathOf(repo), ['점검: 처음 답', '점검: 미리 쓴 답'])
+  assert.equal(postEdit(repo, session_id, statusPathOf(repo)).stdout, '')
+  patchFile(statusPathOf(repo), ['지금 단계: 구현 중', '지금 단계: 검증 중'])
+  const text = output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext
+  assert.ok(text.includes('지금 단계: 검증 중') && text.includes('점검: 미리 쓴 답'))
+  assert.ok(text.includes('단계가 바뀌었다 — '), 'the stage edit itself left 점검 alone')
+})
+
+const REMINDER = (hit) => `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)\n${CHECKLIST}`
+const SSH = 'GIT_SSH_COMMAND="ssh -o ServerAliveInterval=20 -o ServerAliveCountMax=90"'
+
+test('checkpoint commands: the forms this machine really pushes with are caught', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'cp')
+  const CATCH = [
+    // plain and piped
+    ['git push', 'git push'], ['git push origin main', 'git push'], ['git push -u origin claude/x 2>&1 | tail -3', 'git push'], ['git push -q origin x >/dev/null 2>&1', 'git push'],
+    ['git push https://github.com/o/r.git HEAD:claude/x', 'git push'], ['cat a | git push', 'git push'], ['cd /x && git push', 'git push'], ['npm test; git push -f', 'git push'], ['true || git push', 'git push'], ['echo hi\ngit push', 'git push'],
+    // env prefix with a quoted value, subshell, braces, timeout, time, nohup sh -c
+    [`${SSH} git push -u origin claude/x`, 'git push'], ['(PATH=$S/bin:$PATH git push -u origin x 2>&1)', 'git push'],
+    ['(timeout 3000 git push -u origin x > /tmp/push.log 2>&1)', 'git push'], [`{ (${SSH} git push origin x) ; }`, 'git push'], ['time git push -u origin x 2>&1', 'git push'],
+    [`nohup sh -c "GIT_SSH_COMMAND='ssh -o ServerAliveInterval=15' git push origin x" > /tmp/p.log 2>&1 &`, 'git push'],
+    // control flow
+    ['if ok; then git push; fi', 'git push'], ['for b in a b; do git push origin $b; done', 'git push'], ['while true; do git push; done', 'git push'],
+    // substitution and line continuation
+    ['echo "$(git push)"', 'git push'], ['echo $(git push origin x)', 'git push'], ['x=`git push`', 'git push'], ['git \\\n  push origin x', 'git push'],
+    // wrappers and global options
+    ['git -C /Users/me/repo push -u origin x', 'git push'], ['git -c http.extraheader=x push', 'git push'], ['git --no-pager push', 'git push'], ['sudo git push', 'git push'], ['sudo -u deploy git push', 'git push'], ['env FOO=1 git push', 'git push'], ['/usr/bin/git push', 'git push'],
+    // gh
+    ['gh pr create --repo hibye-ys/Eunha --draft --base main --head claude/x', 'gh pr create'], ['gh pr create -R hibye-ys/hibye-plugins --base main', 'gh pr create'], ['gh -R o/r pr merge 3', 'gh pr merge'], ['gh pr merge $1 --merge --match-head-commit $2 2>&1', 'gh pr merge'], ['gh pr --repo o/r merge 3', 'gh pr merge'],
+    // orca and muse
+    ['orca orchestration worker-start --spec "x" --json', 'orca orchestration worker-start'], ['./plugins/muse-delegate/scripts/muse-run.sh task.md', 'muse-run.sh'], ['bash scripts/muse-run.sh task.md', 'muse-run.sh'], ["sh -c 'cd w && ./muse-run.sh t.md'", 'muse-run.sh'],
+  ]
+  for (const [command, hit] of CATCH) assert.equal(output(shell(repo, session_id, command)).additionalContext, REMINDER(hit), command)
+})
+
+test('checkpoint commands: text that only mentions a checkpoint is left alone', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'cp2')
+  const QUIET = [
+    'git status', 'git pushed', 'git log --oneline', 'git stash push -q -- packages/ui/input.tsx', 'git -C /x stash push -m wip', 'git commit -m "fix; git push"', "git commit -m 'fix; git push'", 'git log --grep="git push"',
+    'echo "git push"', "echo 'gh pr merge 3'", 'rg "git push" docs', 'ps -eo pid,command | rg "gate-run|git push" | rg -v "rg "', 'grep git push file', '# git push', 'echo hi # git push', 'ls # done; git push',
+    "cat > a.sh <<'EOF'\ngit push origin main\nEOF", 'git commit -m "$(cat <<\'EOF\'\nfix\n\ngit push\nEOF\n)"', 'cat <<-EOF\n\tgh pr merge 3\n\tEOF',
+    'gh pr view 3', 'gh -R o/r pr list', 'orca orchestration worker-list', 'orca orchestration send --from x --body "git push"', 'ls muse-run.sh.bak', 'cat muse-run.sh', 'bash -c "echo git push"', 'sudo ls', 'env FOO=1 ls', '',
+  ]
+  for (const command of QUIET) assert.equal(shell(repo, session_id, command).stdout, '', `must not react to: ${command}`)
+  // and a real checkpoint right after a heredoc is still caught
+  assert.equal(output(shell(repo, session_id, "cat > a.sh <<'EOF'\ngit push origin main\nEOF\ngit push origin x")).additionalContext, REMINDER('git push'))
+})
+
+function gitSpy(t) {
+  const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-context-spy-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const log = path.join(dir, 'calls.log')
+  fs.writeFileSync(path.join(dir, 'git'), `#!/bin/sh\necho "$@" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 })
+  return { dir, calls: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []) }
+}
+
+test('checkpoint commands: a shell call that is no checkpoint never asks git', t => {
+  const repo = makeRepo(t)
+  const spy = gitSpy(t)
+  const env = { PATH: `${spy.dir}:${process.env.PATH}` }
+  const run = (command) => hook(repo, 'post-edit', { session_id: sid('cost'), cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command } }, env)
+  for (const command of ['ls -la', 'git status', 'echo "git push"', 'rg foo src | head']) assert.equal(run(command).stdout, '')
+  assert.deepEqual(spy.calls(), [], 'git was not run for ordinary commands')
+  assert.match(output(run('git push origin x')).additionalContext, /^WORK_CONTEXT checkpoint · git push/)
+  assert.ok(spy.calls().length > 0, 'git is asked once the command may be a checkpoint')
+})
+
+test('checkpoint commands: no plan folder, no config, or no command means silence', t => {
+  const noPlan = makeRepo(t, { plan: false })
+  assert.equal(shell(noPlan, sid('cp-noplan'), 'git push').stdout, '')
+  const noConfig = makeRepo(t, { config: null, plan: false })
+  assert.equal(shell(noConfig, sid('cp-noconfig'), 'git push').stdout, '')
+  const repo = makeRepo(t)
+  assert.equal(hook(repo, 'post-edit', { session_id: sid('cp-none'), cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {} }).stdout, '')
+  fs.writeFileSync(path.join(repo.root, '.work-context.json'), JSON.stringify({ ...CONFIG, checkpoints: { commands: 'git push' } }))
+  assert.equal(shell(repo, sid('cp-bad'), 'git push').stdout, '', 'a shell call stays silent about a broken config')
+  assert.match(startText(repo, 'cp-bad-start'), /WORK_CONTEXT_FAILED: checkpoints\.commands must be an array of non-empty strings/, 'session start says so')
+})
+
+test('checkpoint commands: .work-context.json checkpoints.commands replaces the default list', t => {
+  const repo = makeRepo(t, { config: { ...CONFIG, checkpoints: { commands: ['npm publish', 'deploy.sh'] } } })
+  const session_id = sid('cp-config')
+  assert.deepEqual(runtime.DEFAULT_CHECKPOINT_COMMANDS, ['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start', 'muse-run.sh'])
+  assert.match(output(shell(repo, session_id, 'npm publish --tag next')).additionalContext, /^WORK_CONTEXT checkpoint · npm publish 직후/)
+  assert.match(output(shell(repo, session_id, 'cd app && ./bin/deploy.sh prod')).additionalContext, /checkpoint · deploy\.sh 직후/)
+  assert.equal(shell(repo, session_id, 'git push').stdout, '', 'the default list no longer applies')
+  const spy = gitSpy(t)
+  const spied = (command) => hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command } }, { PATH: `${spy.dir}:${process.env.PATH}` })
+  assert.equal(spied('ls').stdout, '')
+  assert.deepEqual(spy.calls(), [], 'a command outside the configured list never asks git')
+  assert.match(output(spied('npm publish')).additionalContext, /checkpoint · npm publish/)
+  const none = makeRepo(t, { config: { ...CONFIG, checkpoints: { commands: [] } } })
+  assert.equal(shell(none, session_id, 'git push').stdout, '', 'an empty list turns reminders off')
+})
+
+// --- review fixes: a broken head never hides a plan folder; plan switches; subagents; records --
+
+test('head: an empty 점검 line keeps the plan folder and is reported as that one line', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['상태: 진행\n', '상태: 진행\n점검:\n'])
+  const text = startText(repo, 'empty-check')
+  assert.ok(text.includes(`계획 폴더: ${PLAN_REL}`), 'the plan folder is still the active one')
+  assert.ok(!text.includes('맡은 계획 폴더가 없다'))
+  assert.ok(text.includes('다음 한 가지: 훅 스크립트를 작성한다'))
+  assert.ok(text.split('\n').includes(`WORK_CONTEXT_WARN: ${PLAN_REL}/status.md: '점검:' 줄이 비었다 — 줄을 지우거나 답 한 줄을 적는다`))
+})
+
+test('head: a head that does not parse is listed by name, never silently treated as no plan', t => {
+  const repo = makeRepo(t, { plan: false })
+  const slug = '2026-11-25-100000-typo'
+  writePlan(repo.root, slug, { branch: 'fixture-branch', status: '모름' })
+  const text = startText(repo, 'broken')
+  assert.ok(text.includes('이 브랜치(fixture-branch)에 맡은 계획 폴더가 없다'))
+  assert.ok(text.includes(`머리를 읽을 수 없는 계획 폴더 — 새로 만들기 전에 그 status.md 머리를 고친다:\n- docs/plans/${slug} — docs/plans/${slug}/status.md: '상태:' 값이 '진행|멈춤|끝남'이 아니다`))
+  // a free-form old status.md without a head is not a broken head
+  const legacy = path.join(repo.root, 'docs/plans/2026-10-01-legacy')
+  fs.mkdirSync(legacy, { recursive: true })
+  fs.writeFileSync(path.join(legacy, 'status.md'), '# 옛 진행\n\n- 자유 형식\n')
+  assert.ok(!startText(repo, 'broken2').includes('2026-10-01-legacy'))
+})
+
+test('plan switch: a session that began with no plan gets the full text when a plan folder appears', t => {
+  const repo = makeRepo(t, { plan: false })
+  const session_id = started(repo, 'switch')
+  writePlan(repo.root, SLUG, { branch: 'fixture-branch' })
+  const text = output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext
+  assert.ok(text.startsWith(`WORK_CONTEXT full · 계획 폴더: ${PLAN_REL}`), text.split('\n')[0])
+  assert.ok(text.includes('## 메모리 인덱스'))
+  // moving to another folder (pointer) is a new plan again
+  const other = writePlan(repo.root, '2026-11-25-110000-other', { branch: 'elsewhere', id: 'OTHER-PLAN' })
+  fs.writeFileSync(path.join(git(repo.root, 'rev-parse', '--absolute-git-dir'), 'work-context-active'), 'docs/plans/2026-11-25-110000-other\n')
+  const moved = output(postEdit(repo, session_id, path.join(other, 'status.md'))).additionalContext
+  assert.ok(moved.startsWith('WORK_CONTEXT full · 계획 폴더: docs/plans/2026-11-25-110000-other') && moved.includes('OTHER-PLAN'))
+})
+
+test('subagents: a subagent sharing the session id is shown its own update, and the parent still gets the full text next turn', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'sub')
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.', '서브에이전트가 고친 지시.'])
+  const sub = output(hook(repo, 'post-edit', { session_id, agent_id: 'agent-1', cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: injectPathOf(repo) } })).additionalContext
+  assert.ok(sub.startsWith('WORK_CONTEXT full'), 'a subagent that was never shown the plan gets all of it')
+  assert.equal(hook(repo, 'post-edit', { session_id, agent_id: 'agent-1', cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: injectPathOf(repo) } }).stdout, '', 'and then only changes')
+  const parent = output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext
+  assert.ok(parent.startsWith('WORK_CONTEXT full') && parent.includes('서브에이전트가 고친 지시.'), 'the parent never saw that edit, so it is not short')
+})
+
+test('records: a record of another format is not trusted, even when it looks complete', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'ver')
+  const file = runtime.recordPath(session_id, fs.realpathSync(repo.root), repo.env)
+  const record = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(record.version, 2)
+  fs.writeFileSync(file, JSON.stringify({ ...record, version: 1 }))
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.', '바뀐 지시.'])
+  assert.ok(output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext.startsWith('WORK_CONTEXT full'))
+  fs.writeFileSync(file, JSON.stringify({ ...record, version: 1, fingerprint: record.fingerprint }))
+  assert.ok(output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext.startsWith('WORK_CONTEXT full'), 'turn does not trust it either')
+})
+
+// --- intent titles ---------------------------------------------------------------
+
+test('intent column: one line per file with its rule titles; a file without readable titles shows its description and warns', t => {
+  const repo = makeRepo(t)
+  fs.writeFileSync(path.join(repo.root, 'intent/collaboration.md'), '설명: 협업 규칙 — 매번 읽는다\n\n## C1 · 결론부터 짧고 쉽게\n- 규칙: PRIVATE_C1\n- 갱신: 2026-11-20\n\n## C2 · 결정은 하나씩, 대화로 같이\n- 규칙: PRIVATE_C2\n- 갱신: 2026-11-20\n')
+  fs.writeFileSync(path.join(repo.root, 'intent/empty.md'), '설명: 아직 규칙이 없는 영역 — 나중에 읽는다\n')
+  const text = startText(repo, 'intent')
+  const column = text.slice(text.indexOf('## 운영 결정 인덱스'), text.indexOf('## 메모리 인덱스')).trimEnd()
+  assert.equal(column, [
+    '## 운영 결정 인덱스', 'intent/',
+    '- collaboration: C1 결론부터 짧고 쉽게 · C2 결정은 하나씩, 대화로 같이',
+    '- empty: 아직 규칙이 없는 영역 — 나중에 읽는다',
+    '- work: W1 픽스처 결정',
+    '본문은 해당 작업 전에 그 파일을 열어 읽는다.',
+  ].join('\n'))
+  assert.ok(text.split('\n').includes('WORK_CONTEXT_WARN: intent intent/empty.md 규칙 제목을 읽지 못해 설명으로 대신했다'))
+  assert.doesNotMatch(text, /PRIVATE_/, 'rule bodies stay in the files')
+  assert.doesNotMatch(startText(makeRepo(t), 'intent-ok'), /규칙 제목을 읽지 못해/, 'a readable fixture warns nothing')
+})
+
+// --- docs: the boundary between operating decisions and memory ----------------------
+
+test('docs: the operating-decision / memory boundary is written where agents read it', () => {
+  const skill = fs.readFileSync(path.resolve(__dirname, '../skills/work-context/SKILL.md'), 'utf8')
+  const upkeep = fs.readFileSync(path.resolve(__dirname, '../skills/memory-upkeep/SKILL.md'), 'utf8')
+  for (const sentence of [
+    "\"어기면 사용자가 '내가 정했잖아'라고 할까?\" 하면 운영 결정이다.",
+    '"몰랐으면 실수할 사실·함정·판별법인가?" 하면 메모리다.',
+    '운영 결정은 사용자가 정한 규칙("해라/하지 마라")이고, 에이전트가 제안해 사용자가 확인한 것만 올린다.',
+    '메모리는 에이전트가 알아낸 것(함정·잘못 짚었던 원인·규칙을 실제로 어떻게 적용·판별하는지)이고, 규칙 문장만 다시 적지 않는다.',
+    '담겨 있으면 운영 결정에 넣자고 제안하고 사용자 확인을 받는다. 어떻게 틀렸는지와 판별법은 메모리 노트로 쓰고 그 규칙을 가리킨다.',
+  ]) assert.ok(skill.includes(sentence), `SKILL.md lacks: ${sentence}`)
+  assert.ok(upkeep.includes('규칙 제목이 매 세션 운영 결정 인덱스로 들어오므로, 같은 말을 하는 노트는 매번 주입 칸에 두지 않고 주제 인덱스(작업별)로 내린다.'))
+  assert.ok(upkeep.includes('규칙 제목이 매 세션 들어오지 않을 때만 매번 주입 칸에 둔다.'))
+  // the table's other rows keep their meaning: spec, plan, goal rows still point where they did
+  for (const row of ['그 턴에 spec.md를 고치고 개정 번호를 올린 뒤 사용자에게 확인을 받는다.', '그 턴에 plan.md를 고치고 개정 번호를 올린다.', 'inject.md의 목표 칸에 사용자 원문을 따옴표째 그대로 옮긴다.']) assert.ok(skill.includes(row), row)
 })

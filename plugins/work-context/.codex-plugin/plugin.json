@@ -1,12 +1,13 @@
 {
   "name": "work-context",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "계획 폴더(스펙·계획·주입 파일·진행 표)와 세션 시작·압축 뒤·매 턴 주입",
   "author": {
     "name": "hibye-ys"
   },
   "license": "MIT",
   "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "Work Context",
     "shortDescription": "계획 폴더로 목표·지시·진행을 이어 가고 세션 시작·압축 뒤·매 턴 주입",

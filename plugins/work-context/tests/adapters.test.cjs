@@ -13,6 +13,7 @@ const runtime = require('../scripts/work-context.cjs')
 const SCRIPT = path.resolve(__dirname, '../scripts/work-context.cjs')
 const MUSE_HOOK = path.resolve(__dirname, '../hooks/muse-hook.cjs')
 const FIXTURES = path.resolve(__dirname, 'fixtures')
+const CHECKLIST = fs.readFileSync(path.resolve(__dirname, '../skills/work-context/assets/checklist.md'), 'utf8').trim()
 const SLUG = '2026-11-24-120000-fixture'
 const PLAN_REL = `docs/plans/${SLUG}`
 const CONFIG = { schema_version: 1, plans: { directory: 'docs/plans' }, memory: { directory: 'docs/memory', index: 'MEMORY.md' }, intent: { directory: 'intent' } }
@@ -83,7 +84,7 @@ function output(result) {
   return JSON.parse(result.stdout).hookSpecificOutput
 }
 
-const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', ...runtime.CHECKLIST].join('\n')
+const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', CHECKLIST].join('\n')
 
 test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores CLAUDE_PROJECT_DIR', t => {
   const repo = makeRepo(t)
@@ -103,19 +104,39 @@ test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores
   assert.equal(short.additionalContext, SHORT_HOME)
 })
 
-test('b) muse-hook truncates an over-budget envelope to valid JSON ending with the TRUNCATED line', t => {
+test('b) muse-hook keeps the envelope inside its byte budget with a visible cut note, memory narrowed before anything is cut', t => {
   const repo = makeRepo(t)
-  // A huge inject.md forces the 9000-char hard slice even after both indexes
-  // shorten; Korean text then exceeds the 16000-byte Muse stdout ceiling.
   const injectPath = path.join(repo.root, PLAN_REL, 'inject.md')
   const big = Array.from({ length: 600 }, (_, i) => `목표 줄 ${i} — ${'가'.repeat(40)}`).join('\n')
   fs.writeFileSync(injectPath, fs.readFileSync(injectPath, 'utf8').replace('픽스처 목표 둘째 줄이다.', `픽스처 목표 둘째 줄이다.\n${big}`))
   const result = hookMuse('session-start', { sessionID: sid('muse-b'), workspacePaths: [repo.root], hook_event_name: 'SessionStart', source: 'startup' }, museEnv(t, repo))
-  assert.ok(result.stdout.length > 0, 'expected hook JSON on stdout')
   assert.ok(Buffer.byteLength(result.stdout, 'utf8') <= 16000, `envelope is ${Buffer.byteLength(result.stdout, 'utf8')} bytes`)
   const parsed = JSON.parse(result.stdout)
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'SessionStart')
-  assert.ok(parsed.hookSpecificOutput.additionalContext.endsWith(TRUNCATED_LINE), 'truncation marker is the last line')
+  const lines = parsed.hookSpecificOutput.additionalContext.split('\n')
+  assert.ok(lines.at(-1).startsWith('잘림: '), `last line: ${lines.at(-1)}`)
+  assert.ok(lines.at(-1).includes('메모리'), 'the note names the lost memory index')
+})
+
+test('b2) muse: a text that is too big for 16,000 bytes but fine for Claude narrows the memory index instead of cutting it', t => {
+  const repo = makeRepo(t)
+  const lines = ['# 메모리 인덱스', '', '## 매번 적용', '']
+  for (let i = 0; i < 6; i++) lines.push(`- [항상 ${i} — 매번 읽는 교훈](always-${i}.md)`)
+  lines.push('', '## 작업별 인덱스', '')
+  for (let i = 0; i < 190; i++) lines.push(`- [작업 ${i} — 설명이 조금 길다](topic-${i}.md)`)
+  fs.writeFileSync(path.join(repo.root, 'docs/memory/MEMORY.md'), lines.join('\n'))
+  const injectPath = path.join(repo.root, PLAN_REL, 'inject.md')
+  fs.writeFileSync(injectPath, fs.readFileSync(injectPath, 'utf8').replace('픽스처 지시 본문이다.', Array.from({ length: 12 }, (_, i) => `- 지시 ${i} ${'나'.repeat(120)}`).join('\n')))
+  const claude = output(hook(repo, 'session-start', { session_id: sid('b2-claude'), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
+  assert.ok(claude.includes('작업 189 —') && claude.length <= runtime.HARD_FULL_CHARS && Buffer.byteLength(claude, 'utf8') > 16000, 'fits Claude whole but not Muse')
+  const result = hookMuse('session-start', { sessionID: sid('b2'), workspacePaths: [repo.root], hook_event_name: 'SessionStart', source: 'startup' }, museEnv(t, repo))
+  assert.ok(Buffer.byteLength(result.stdout, 'utf8') <= 16000)
+  const text = output(result).additionalContext
+  assert.ok(text.includes('- [항상 5 — 매번 읽는 교훈](always-5.md)'), 'the always-apply section survives for Muse')
+  assert.ok(!text.includes('작업 0 —'))
+  assert.ok(text.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'))
+  assert.ok(!text.includes('WORK_CONTEXT_TRUNCATED'), 'the adapter fallback never had to run')
+  assert.ok(text.includes('픽스처 목표 첫 줄이다.') && text.includes('지시 11 '), 'goal and directives stay whole')
 })
 
 test('c) post-edit understands apply_patch tool_input', t => {
@@ -131,24 +152,57 @@ test('c) post-edit understands apply_patch tool_input', t => {
   fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('지금 단계: 구현 중', '지금 단계: 검증 중'))
   const full = output(postEdit(patchFor(`${PLAN_REL}/status.md`)))
   assert.equal(full.hookEventName, 'PostToolUse')
-  assert.match(full.additionalContext, /WORK_CONTEXT full/)
+  assert.match(full.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
   assert.ok(full.additionalContext.includes('지금 단계: 검증 중'))
   assert.equal(postEdit(patchFor('src/other.js')).stdout, '', 'patch touching another file prints nothing')
   // Remaining candidate shapes resolve the same way.
   fs.writeFileSync(injectAbs, `${fs.readFileSync(injectAbs, 'utf8')}\n추가 줄이다.\n`)
   const added = output(postEdit({ command: ['apply_patch', `*** Begin Patch\n*** Add File: ${PLAN_REL}/inject.md\n@@\n+추가 줄이다.\n*** End Patch`] }))
-  assert.match(added.additionalContext, /WORK_CONTEXT full/)
+  assert.match(added.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
   fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('지금 단계: 검증 중', '지금 단계: 마무리 중'))
   const moved = output(postEdit({ output: [`*** Begin Patch\n*** Move to: ${PLAN_REL}/status.md\n*** End Patch`] }))
-  assert.match(moved.additionalContext, /WORK_CONTEXT full/)
+  assert.match(moved.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
   fs.writeFileSync(injectAbs, `${fs.readFileSync(injectAbs, 'utf8')}\n둘째 추가 줄이다.\n`)
   const viaPath = output(postEdit({ path: injectAbs }))
-  assert.match(viaPath.additionalContext, /WORK_CONTEXT full/)
+  assert.match(viaPath.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
   assert.equal(postEdit({ notebook_path: path.join(repo.root, 'notebooks/other.ipynb') }).stdout, '', 'unrelated notebook prints nothing')
-  // hooks.json must route Codex apply_patch calls to post-edit.
-  const hooksJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../hooks/hooks.json'), 'utf8'))
-  const matcher = hooksJson.hooks.PostToolUse[0].matcher
-  assert.ok(matcher.split('|').includes('apply_patch'), `matcher lacks apply_patch: ${matcher}`)
+  // Codex hands apply_patch the patch as one string in tool_input.command; the plan edit must still be an edit
+  fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('지금 단계: 마무리 중', '지금 단계: 병합 중'))
+  const asString = output(postEdit({ command: `*** Begin Patch\n*** Update File: ${PLAN_REL}/status.md\n@@\n-지금 단계: 마무리 중\n+지금 단계: 병합 중\n*** End Patch` }))
+  assert.match(asString.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
+  assert.ok(asString.additionalContext.includes('단계가 바뀌었다'))
+  fs.writeFileSync(injectAbs, `${fs.readFileSync(injectAbs, 'utf8')}\n셋째 추가 줄이다.\n`)
+  const viaShell = output(hook(repo, 'post-edit', { ...base, tool_name: 'Bash', tool_input: { command: `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: ${PLAN_REL}/inject.md\n@@\n+셋째 추가 줄이다.\n*** End Patch\nEOF` } }))
+  assert.match(viaShell.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
+})
+
+test('e) Codex hooks: tool names are the documented Bash and apply_patch, the limit is raised, and Claude gets no Codex-only field', t => {
+  const hooksDir = path.resolve(__dirname, '../hooks')
+  const claude = JSON.parse(fs.readFileSync(path.join(hooksDir, 'hooks.json'), 'utf8'))
+  const codex = JSON.parse(fs.readFileSync(path.join(hooksDir, 'codex.json'), 'utf8'))
+  assert.deepEqual(claude.hooks.PostToolUse[0].matcher.split('|'), ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch', 'Bash'])
+  assert.deepEqual(codex.hooks.PostToolUse[0].matcher.split('|'), ['apply_patch', 'Bash'])
+  const handlers = (file) => Object.values(file.hooks).flatMap((groups) => groups.flatMap((group) => group.hooks))
+  for (const handler of handlers(claude)) assert.ok(!('additionalContextLimit' in handler), `Claude Code has no such field: ${handler.command}`)
+  for (const handler of handlers(codex)) assert.ok(handler.additionalContextLimit >= 10000, `Codex spills past 2,500 tokens unless raised: ${handler.command}`)
+  assert.deepEqual(handlers(codex).map((h) => h.command), handlers(claude).map((h) => h.command), 'same commands on both hosts')
+  // what Codex sends for a shell call: tool_name Bash, the command as one string
+  const repo = makeRepo(t)
+  const session_id = sid('e-shell')
+  const shell = (tool_input) => hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input })
+  assert.equal(output(shell({ command: 'git push origin main' })).additionalContext, `WORK_CONTEXT checkpoint · git push 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)\n${CHECKLIST}`)
+  assert.equal(shell({ command: 'git status' }).stdout, '')
+  assert.equal(shell({}).stdout, '', 'a call without a command is not a checkpoint')
+  const patch = { command: '*** Begin Patch\n*** Update File: src/a.js\n@@\n+git push\n*** End Patch' }
+  assert.equal(hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'apply_patch', tool_input: patch }).stdout, '', 'a patch that mentions git push is an edit, not a command')
+})
+
+test('f) muse post-edit hook carries the checkpoint reminder inside its envelope', t => {
+  const repo = makeRepo(t)
+  const out = output(hookMuse('post-edit', { sessionID: sid('muse-f'), workspacePaths: [repo.root], hook_event_name: 'PostToolUse', tool_name: 'bash', tool_input: { command: 'git push' } }, museEnv(t, repo)))
+  assert.equal(out.hookEventName, 'PostToolUse')
+  assert.ok(out.additionalContext.startsWith('WORK_CONTEXT checkpoint · git push 직후'))
+  assert.ok(out.additionalContext.endsWith(CHECKLIST))
 })
 
 test('d) codex and muse manifests parse with the claude plugin name and version', () => {
@@ -161,6 +215,11 @@ test('d) codex and muse manifests parse with the claude plugin name and version'
     assert.equal(manifest.version, claude.version)
   }
   assert.equal(codex.skills, './skills/')
+  assert.equal(codex.hooks, './hooks/codex.json')
+  // every file that carries the release number moves together
+  const market = JSON.parse(fs.readFileSync(path.join(dir, '../../.claude-plugin/marketplace.json'), 'utf8'))
+  assert.equal(market.plugins.find((plugin) => plugin.name === 'work-context').version, claude.version)
+  assert.match(fs.readFileSync(path.join(dir, 'skills/work-context/SKILL.md'), 'utf8'), new RegExp(`^  version: "${claude.version.replace(/\./g, '\\.')}"$`, 'm'))
   assert.deepEqual(muse.capabilities.hooks.map((h) => [h.event, h.id, h.timeoutMs]), [
     ['SessionStart', 'session-start', 30000],
     ['UserPromptSubmit', 'turn', 15000],
