@@ -1,0 +1,1 @@
+{"name":"@demo/worker","version":"1.0.0","type":"module","exports":"./src/jobs.js","scripts":{"test":"node --test test/"},"dependencies":{"@demo/core":"workspace:*"}}

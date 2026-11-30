@@ -1,0 +1,1 @@
+{"name":"@demo/api","version":"1.0.0","type":"module","exports":"./src/routes.js","scripts":{"test":"node --test test/"},"dependencies":{"@demo/core":"workspace:*"}}

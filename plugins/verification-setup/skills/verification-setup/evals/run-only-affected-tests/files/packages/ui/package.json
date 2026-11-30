@@ -1,0 +1,1 @@
+{"name":"@demo/ui","version":"1.0.0","type":"module","exports":"./src/view.js","scripts":{"test":"node --test test/"}}
