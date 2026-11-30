@@ -13,6 +13,7 @@ const runtime = require('../scripts/work-context.cjs')
 const SCRIPT = path.resolve(__dirname, '../scripts/work-context.cjs')
 const MUSE_HOOK = path.resolve(__dirname, '../hooks/muse-hook.cjs')
 const FIXTURES = path.resolve(__dirname, 'fixtures')
+const CHECKLIST = fs.readFileSync(path.resolve(__dirname, '../skills/work-context/assets/checklist.md'), 'utf8').trim()
 const SLUG = '2026-11-24-120000-fixture'
 const PLAN_REL = `docs/plans/${SLUG}`
 const CONFIG = { schema_version: 1, plans: { directory: 'docs/plans' }, memory: { directory: 'docs/memory', index: 'MEMORY.md' }, intent: { directory: 'intent' } }
@@ -83,7 +84,7 @@ function output(result) {
   return JSON.parse(result.stdout).hookSpecificOutput
 }
 
-const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', ...runtime.CHECKLIST].join('\n')
+const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', CHECKLIST].join('\n')
 
 test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores CLAUDE_PROJECT_DIR', t => {
   const repo = makeRepo(t)
@@ -105,8 +106,8 @@ test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores
 
 test('b) muse-hook truncates an over-budget envelope to valid JSON ending with the TRUNCATED line', t => {
   const repo = makeRepo(t)
-  // A huge inject.md forces the 9000-char hard slice even after both indexes
-  // shorten; Korean text then exceeds the 16000-byte Muse stdout ceiling.
+  // A huge inject.md forces the 16000-char hard cut; Korean text (3 bytes a
+  // char) then exceeds the 16000-byte Muse stdout ceiling.
   const injectPath = path.join(repo.root, PLAN_REL, 'inject.md')
   const big = Array.from({ length: 600 }, (_, i) => `목표 줄 ${i} — ${'가'.repeat(40)}`).join('\n')
   fs.writeFileSync(injectPath, fs.readFileSync(injectPath, 'utf8').replace('픽스처 목표 둘째 줄이다.', `픽스처 목표 둘째 줄이다.\n${big}`))
@@ -131,24 +132,50 @@ test('c) post-edit understands apply_patch tool_input', t => {
   fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('지금 단계: 구현 중', '지금 단계: 검증 중'))
   const full = output(postEdit(patchFor(`${PLAN_REL}/status.md`)))
   assert.equal(full.hookEventName, 'PostToolUse')
-  assert.match(full.additionalContext, /WORK_CONTEXT full/)
+  assert.match(full.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
   assert.ok(full.additionalContext.includes('지금 단계: 검증 중'))
   assert.equal(postEdit(patchFor('src/other.js')).stdout, '', 'patch touching another file prints nothing')
   // Remaining candidate shapes resolve the same way.
   fs.writeFileSync(injectAbs, `${fs.readFileSync(injectAbs, 'utf8')}\n추가 줄이다.\n`)
   const added = output(postEdit({ command: ['apply_patch', `*** Begin Patch\n*** Add File: ${PLAN_REL}/inject.md\n@@\n+추가 줄이다.\n*** End Patch`] }))
-  assert.match(added.additionalContext, /WORK_CONTEXT full/)
+  assert.match(added.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
   fs.writeFileSync(statusPath, fs.readFileSync(statusPath, 'utf8').replace('지금 단계: 검증 중', '지금 단계: 마무리 중'))
   const moved = output(postEdit({ output: [`*** Begin Patch\n*** Move to: ${PLAN_REL}/status.md\n*** End Patch`] }))
-  assert.match(moved.additionalContext, /WORK_CONTEXT full/)
+  assert.match(moved.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 지금\n/)
   fs.writeFileSync(injectAbs, `${fs.readFileSync(injectAbs, 'utf8')}\n둘째 추가 줄이다.\n`)
   const viaPath = output(postEdit({ path: injectAbs }))
-  assert.match(viaPath.additionalContext, /WORK_CONTEXT full/)
+  assert.match(viaPath.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
   assert.equal(postEdit({ notebook_path: path.join(repo.root, 'notebooks/other.ipynb') }).stdout, '', 'unrelated notebook prints nothing')
   // hooks.json must route Codex apply_patch calls to post-edit.
   const hooksJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../hooks/hooks.json'), 'utf8'))
   const matcher = hooksJson.hooks.PostToolUse[0].matcher
   assert.ok(matcher.split('|').includes('apply_patch'), `matcher lacks apply_patch: ${matcher}`)
+})
+
+test('e) Codex shell calls reach the checkpoint reminder; apply_patch text and other tools do not', t => {
+  const repo = makeRepo(t)
+  const session_id = sid('e-shell')
+  const shell = (tool_name, tool_input) => hook(repo, 'post-edit', { session_id, cwd: repo.root, hook_event_name: 'PostToolUse', tool_name, tool_input })
+  const REMINDER = `WORK_CONTEXT checkpoint · git push 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문)\n${CHECKLIST}`
+  assert.equal(output(shell('Bash', { command: 'git push origin main' })).additionalContext, REMINDER, 'command string')
+  assert.equal(output(shell('shell', { command: ['bash', '-lc', 'cd repo && git push'] })).additionalContext, REMINDER, 'argv wrapper with -lc')
+  assert.equal(output(shell('shell', { command: ['git', 'push'] })).additionalContext, REMINDER, 'plain argv')
+  assert.equal(output(shell('exec_command', { cmd: 'gh pr merge 3' })).additionalContext.split('\n')[0].startsWith('WORK_CONTEXT checkpoint · gh pr merge'), true, 'cmd field')
+  assert.equal(shell('shell', { command: ['git', 'commit', '-m', 'git push'] }).stdout, '', 'argv words are not re-split')
+  assert.equal(shell('shell', { command: ['echo', 'done; git push'] }).stdout, '', 'a separator inside one argv word is not a command boundary')
+  const patch = { command: ['apply_patch', '*** Begin Patch\n*** Update File: src/a.js\n@@\n+git push\n*** End Patch'] }
+  assert.equal(shell('apply_patch', patch).stdout, '', 'a patch that mentions git push is an edit, not a command')
+  const hooksJson = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../hooks/hooks.json'), 'utf8'))
+  const names = hooksJson.hooks.PostToolUse[0].matcher.split('|')
+  for (const tool of ['Bash', 'apply_patch']) assert.ok(names.includes(tool), `matcher lacks ${tool}`)
+})
+
+test('f) muse post-edit hook carries the checkpoint reminder inside its envelope', t => {
+  const repo = makeRepo(t)
+  const out = output(hookMuse('post-edit', { sessionID: sid('muse-f'), workspacePaths: [repo.root], hook_event_name: 'PostToolUse', tool_name: 'bash', tool_input: { command: 'git push' } }, museEnv(t, repo)))
+  assert.equal(out.hookEventName, 'PostToolUse')
+  assert.ok(out.additionalContext.startsWith('WORK_CONTEXT checkpoint · git push 직후'))
+  assert.ok(out.additionalContext.endsWith(CHECKLIST))
 })
 
 test('d) codex and muse manifests parse with the claude plugin name and version', () => {
@@ -161,6 +188,11 @@ test('d) codex and muse manifests parse with the claude plugin name and version'
     assert.equal(manifest.version, claude.version)
   }
   assert.equal(codex.skills, './skills/')
+  // every file that carries the release number moves together
+  const market = JSON.parse(fs.readFileSync(path.join(dir, '../../.claude-plugin/marketplace.json'), 'utf8'))
+  assert.equal(market.plugins.find((plugin) => plugin.name === 'work-context').version, claude.version)
+  assert.equal(runtime.WORK_CONTEXT_VERSION, claude.version)
+  assert.match(fs.readFileSync(path.join(dir, 'skills/work-context/SKILL.md'), 'utf8'), new RegExp(`^  version: "${claude.version.replace(/\./g, '\\.')}"$`, 'm'))
   assert.deepEqual(muse.capabilities.hooks.map((h) => [h.event, h.id, h.timeoutMs]), [
     ['SessionStart', 'session-start', 30000],
     ['UserPromptSubmit', 'turn', 15000],

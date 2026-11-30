@@ -27,11 +27,19 @@ inject.md
 ## 목표
 > "README 설치 명령 한 줄만 고쳐 줘"
 ## 지시
-- README 말고 다른 파일은 고치지 않는다 — 사용자 원문: "다른 건 손대지 마"
+- README 말고 다른 파일은 고치지 않는다 (d1)
 ## 읽을 곳
 - [spec.md](./spec.md) — 언제 읽는지: 고칠 한 줄을 정할 때
 - [plan.md](./plan.md) — 언제 읽는지: 순서를 볼 때
 - [status.md](./status.md) — 언제 읽는지: 지금 단계를 볼 때
+- [decisions.md](./decisions.md) — 언제 읽는지: 지시의 사용자 원문을 볼 때
+```
+
+decisions.md (지시에 원문이 있을 때만 두는 파일)
+
+```md
+## d1 · 2026-11-24
+"다른 건 손대지 마"
 ```
 
 status.md
