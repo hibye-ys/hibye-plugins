@@ -143,9 +143,10 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
   for (const name of ['memory', 'intent']) {
     if (config[name] === undefined || config[name] === false) { config[name] = false; continue }
     if (name === 'memory') {
-      keys(config.memory, ['directory', 'index'], 'memory')
+      keys(config.memory, ['directory', 'index', 'subindexes'], 'memory')
       relative(config.memory.directory, 'memory.directory')
       relative(config.memory.index, 'memory.index')
+      if (config.memory.subindexes !== undefined) relative(config.memory.subindexes, 'memory.subindexes')
     } else {
       keys(config.intent, ['directory'], 'intent')
       relative(config.intent.directory, 'intent.directory')
@@ -331,6 +332,78 @@ function loadMemoryIndex({ config }) {
   return { indexRel, indexAbs, listLines }
 }
 
+const MEMORY_LINK = /\[[^\]]*\]\(([^)]+)\)/gu
+
+function resolveMemoryCheck({ repoRoot = process.cwd(), config, ...options } = {}) {
+  const settings = config || loadWorkContextConfig({ repoRoot, ...options })
+  if (!settings.enabled || !settings.memory) throw new Error('project memory is not opted in')
+  const checkout = settings.repoRoot
+  const directory = confined(checkout, settings.memory.directory, 'memory.directory')
+  const indexPath = confined(checkout, `${settings.memory.directory}/${settings.memory.index}`, 'memory.index')
+  const resolved = { checkout, directory, indexPath, subindexDirectory: null }
+  if (settings.memory.subindexes !== undefined) {
+    const subindexPath = confined(checkout, `${settings.memory.directory}/${settings.memory.subindexes}`, 'memory.subindexes')
+    const subindexDirectory = path.relative(directory, subindexPath).split(path.sep).join('/')
+    if (!subindexDirectory || subindexDirectory.startsWith('..')) throw new Error('memory.subindexes must be a folder inside memory.directory')
+    resolved.subindexDirectory = subindexDirectory
+  }
+  return resolved
+}
+
+function inspectMemoryIndex({ repoRoot = process.cwd(), ...options } = {}) {
+  const { directory, indexPath, subindexDirectory } = resolveMemoryCheck({ repoRoot, ...options })
+  const counts = new Map()
+  const subindexCounts = new Map()
+  const invalid = []
+  const isSubindex = (name) => subindexDirectory !== null && name.startsWith(`${subindexDirectory}/`)
+  const bump = (map, name) => map.set(name, (map.get(name) || 0) + 1)
+  const scan = (file, fromSubindex) => {
+    const base = path.relative(directory, path.dirname(file)).split(path.sep).join('/')
+    for (const match of fs.readFileSync(file, 'utf8').matchAll(MEMORY_LINK)) {
+      const link = match[1].split('#', 1)[0].replace(/^\.\//, '')
+      const target = path.posix.join(base, link)
+      if (!link || /^[a-z][a-z0-9+.-]*:/i.test(link) || !link.endsWith('.md')) continue
+      if (path.resolve(directory, target) === indexPath) continue
+      try {
+        if (path.posix.isAbsolute(link)) throw new Error('absolute link')
+        confined(directory, target, 'memory link')
+      } catch { invalid.push(target); continue }
+      if (isSubindex(target)) {
+        if (fromSubindex) invalid.push(target)
+        else bump(subindexCounts, target)
+        continue
+      }
+      bump(counts, target)
+    }
+  }
+  const files = []
+  const subindexFiles = []
+  const walk = (dir, prefix = '') => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const rel = `${prefix}${entry.name}`
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), `${rel}/`)
+      else if ((entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.md') && path.join(directory, rel) !== indexPath) {
+        try {
+          confined(directory, rel, 'memory detail')
+          if (!fs.statSync(path.join(directory, rel)).isFile()) throw new Error('not file')
+          if (isSubindex(rel)) subindexFiles.push(rel)
+          else files.push(rel)
+        } catch { invalid.push(rel) }
+      }
+    }
+  }
+  scan(indexPath, false)
+  walk(directory)
+  files.sort()
+  subindexFiles.sort()
+  for (const name of subindexFiles) if (subindexCounts.has(name)) scan(path.join(directory, name), true)
+  const stable = (values) => [...new Set(values)].sort()
+  const dangling = stable([...invalid, ...[...counts.keys()].filter((name) => !files.includes(name)), ...[...subindexCounts.keys()].filter((name) => !subindexFiles.includes(name))])
+  const unindexed = [...files.filter((name) => !counts.has(name)), ...subindexFiles.filter((name) => !subindexCounts.has(name))].sort()
+  const duplicated = stable([...counts, ...subindexCounts].filter(([, count]) => count !== 1).map(([name]) => name))
+  return { ok: !dangling.length && !unindexed.length && !duplicated.length, dangling, unindexed, duplicated }
+}
+
 // --- active plan ----------------------------------------------------------------
 const NO_PLAN = Object.freeze({ planRel: null, planAbs: null, statusRel: null, injectRel: null, via: 'none', others: Object.freeze([]) })
 
@@ -481,6 +554,28 @@ function nowLines(ctx, { withCheck = true } = {}) {
   return [...verbatim, `(source: ${fileRel})`]
 }
 
+const PHASE_TITLE = /^([^:]+):\s*(.+)$/
+
+function intentAreaLine(stem, titles) {
+  const groups = []
+  for (const item of titles) {
+    const at = item.indexOf(' ')
+    const title = at < 0 ? '' : item.slice(at + 1)
+    const phase = PHASE_TITLE.exec(title)
+    if (!phase) {
+      groups.push({ phase: null, items: [item] })
+      continue
+    }
+    const short = `${item.slice(0, at)} ${phase[2].trim()}`
+    const found = groups.find((group) => group.phase === phase[1].trim())
+    if (found) found.items.push(short)
+    else groups.push({ phase: phase[1].trim(), items: [short] })
+  }
+  if (groups.every((group) => group.phase === null)) return `- ${stem}: ${titles.join(' · ')}`
+  const segments = groups.map((group) => group.phase === null ? group.items[0] : `${group.phase}: ${group.items.join(' · ')}`)
+  return `- ${stem} · ${segments.join(' ‖ ')}`
+}
+
 // One line per file: its rule titles. A file whose titles cannot be read falls back to its
 // description and the fallback is reported.
 function intentLines(ctx) {
@@ -489,7 +584,7 @@ function intentLines(ctx) {
   const warns = []
   const lines = ctx.ledger.areas.map((area) => {
     const stem = path.posix.basename(area.file, '.md')
-    if (area.titles.length > 0) return `- ${stem}: ${area.titles.join(' · ')}`
+    if (area.titles.length > 0) return intentAreaLine(stem, area.titles)
     warns.push(`WORK_CONTEXT_WARN: intent ${area.file} 규칙 제목을 읽지 못해 설명으로 대신했다`)
     return `- ${stem}: ${area.description ?? '설명 없음'}`
   })
@@ -1179,6 +1274,17 @@ function runRender({ mode = 'full', cwd = null, env = process.env, writeStdout =
   return 0
 }
 
+function runCheckMemory({ project = null, env = process.env, writeStdout = (value) => process.stdout.write(value), writeStderr = (value) => process.stderr.write(value) } = {}) {
+  try {
+    const report = inspectMemoryIndex({ repoRoot: project || process.cwd(), env })
+    writeStdout(`${JSON.stringify(report)}\n`)
+    return report.ok ? 0 : 1
+  } catch (error) {
+    writeStderr(`check-memory: ${error.message}\n`)
+    return 1
+  }
+}
+
 function readHookInput(input) {
   if (input !== undefined) return input
   let raw = ''
@@ -1192,7 +1298,7 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|render> [--mode full|short] [--cwd <dir>]\n'
+  const usage = 'usage: work-context <session-start|turn|post-edit|render|check-memory> [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
   try {
     if (command === 'render') {
       let mode = 'full'
@@ -1205,6 +1311,15 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
         else throw new Error(`invalid argument ${argv[i]}`)
       }
       return runRender({ mode, cwd, env, writeStdout: out, writeStderr: err })
+    }
+    if (command === 'check-memory') {
+      let project = null
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '--project' && argv[i + 1]) project = argv[++i]
+        else if (argv[i].startsWith('--project=')) project = argv[i].slice('--project='.length)
+        else throw new Error(`invalid argument ${argv[i]}`)
+      }
+      return runCheckMemory({ project, env, writeStdout: out, writeStderr: err })
     }
     if (command === 'session-start' || command === 'turn' || command === 'post-edit') {
       const payload = readHookInput(input)
@@ -1220,10 +1335,11 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
     if (command === 'session-start') { out(hookJson('SessionStart', failText(error))); return 0 }
     if (command === 'turn') { out(hookJson('UserPromptSubmit', failText(error))); return 0 }
     if (command === 'post-edit') { out(hookJson('PostToolUse', failText(error))); return 0 }
+    if (command === 'check-memory') { err(usage); return 2 }
     err(usage)
     return 0
   }
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, resolveActivePlan, loadContext, buildFullText, renderShortText, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runTurn, runPostEdit, runRender, runCli }
+module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, renderShortText, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
 if (require.main === module) process.exitCode = runCli()
