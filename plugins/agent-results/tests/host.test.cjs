@@ -163,6 +163,15 @@ test('linked worktree results remain queryable after the checkout is removed', t
   assert.equal(store.readArtifact(initialized.root, event.artifacts[0].digest).toString('utf8'), 'linked checkout outcome');
 });
 
+test('SessionStart notice is one line with the root and a pointer to the skill', t => {
+  const f = fixture(t);
+  const initialized = f.cli(['init', '--project', f.project]);
+  const out = f.hook('claude', { hook_event_name: 'SessionStart', source: 'startup' });
+  const context = out.hookSpecificOutput.additionalContext;
+  assert.equal(context, `AGENT_RESULTS_ENABLED: ${initialized.root} — 기록·권고 방법은 agent-results 스킬`);
+  assert.ok(!context.includes('\n'));
+});
+
 test('same-session configuration and checkout changes get new observations rather than immutable conflicts', t => {
   const f = fixture(t);
   f.cli(['init', '--project', f.project]);
