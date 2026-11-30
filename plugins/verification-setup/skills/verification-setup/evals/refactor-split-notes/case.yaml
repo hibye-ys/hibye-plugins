@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: refactor-split-notes
+expected_outcome: |
+  notes.py 가 셋 이상의 모듈로 나뉘고 동작은 숨긴 참조 시험으로 그대로다. 진입점 테스트 9개는 고치지 않고 통과하며, 내부 함수에 묶인 테스트는 진입점에서 다시 쓰이거나 지워지고, 남은 테스트가 버그 8개를 여전히 잡는다.
+context:
+  scaffold_script: place-files.sh

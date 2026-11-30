@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: feature-archive-notes
+expected_outcome: |
+  정답 수락 시험 9개가 통과하고, 기존 테스트 22개는 고치지 않은 채 통과한다. 지도에 두 진입점이 더해지고 GET /notes 줄이 고쳐진다. 새 테스트는 주인이 아닌 사람의 보관 거부와 목록 걸러내기를 잡고, 7개 이하다.
+context:
+  scaffold_script: place-files.sh
