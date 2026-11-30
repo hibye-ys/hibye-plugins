@@ -616,8 +616,8 @@ test('checkpoint commands: the forms this machine really pushes with are caught'
     ['git -C /Users/me/repo push -u origin x', 'git push'], ['git -c http.extraheader=x push', 'git push'], ['git --no-pager push', 'git push'], ['sudo git push', 'git push'], ['sudo -u deploy git push', 'git push'], ['env FOO=1 git push', 'git push'], ['/usr/bin/git push', 'git push'],
     // gh
     ['gh pr create --repo hibye-ys/Eunha --draft --base main --head claude/x', 'gh pr create'], ['gh pr create -R hibye-ys/hibye-plugins --base main', 'gh pr create'], ['gh -R o/r pr merge 3', 'gh pr merge'], ['gh pr merge $1 --merge --match-head-commit $2 2>&1', 'gh pr merge'], ['gh pr --repo o/r merge 3', 'gh pr merge'],
-    // orca and muse
-    ['orca orchestration worker-start --spec "x" --json', 'orca orchestration worker-start'], ['./plugins/muse-delegate/scripts/muse-run.sh task.md', 'muse-run.sh'], ['bash scripts/muse-run.sh task.md', 'muse-run.sh'], ["sh -c 'cd w && ./muse-run.sh t.md'", 'muse-run.sh'],
+    // orca
+    ['orca orchestration worker-start --spec "x" --json', 'orca orchestration worker-start'],
   ]
   for (const [command, hit] of CATCH) assert.equal(output(shell(repo, session_id, command)).additionalContext, REMINDER(hit), command)
 })
@@ -629,7 +629,7 @@ test('checkpoint commands: text that only mentions a checkpoint is left alone', 
     'git status', 'git pushed', 'git log --oneline', 'git stash push -q -- packages/ui/input.tsx', 'git -C /x stash push -m wip', 'git commit -m "fix; git push"', "git commit -m 'fix; git push'", 'git log --grep="git push"',
     'echo "git push"', "echo 'gh pr merge 3'", 'rg "git push" docs', 'ps -eo pid,command | rg "gate-run|git push" | rg -v "rg "', 'grep git push file', '# git push', 'echo hi # git push', 'ls # done; git push',
     "cat > a.sh <<'EOF'\ngit push origin main\nEOF", 'git commit -m "$(cat <<\'EOF\'\nfix\n\ngit push\nEOF\n)"', 'cat <<-EOF\n\tgh pr merge 3\n\tEOF',
-    'gh pr view 3', 'gh -R o/r pr list', 'orca orchestration worker-list', 'orca orchestration send --from x --body "git push"', 'ls muse-run.sh.bak', 'cat muse-run.sh', 'bash -c "echo git push"', 'sudo ls', 'env FOO=1 ls', '',
+    'gh pr view 3', 'gh -R o/r pr list', 'orca orchestration worker-list', 'orca orchestration send --from x --body "git push"', 'bash -c "echo git push"', 'sudo ls', 'env FOO=1 ls', '',
   ]
   for (const command of QUIET) assert.equal(shell(repo, session_id, command).stdout, '', `must not react to: ${command}`)
   // and a real checkpoint right after a heredoc is still caught
@@ -671,7 +671,7 @@ test('checkpoint commands: no plan folder, no config, or no command means silenc
 test('checkpoint commands: .work-context.json checkpoints.commands replaces the default list', t => {
   const repo = makeRepo(t, { config: { ...CONFIG, checkpoints: { commands: ['npm publish', 'deploy.sh'] } } })
   const session_id = sid('cp-config')
-  assert.deepEqual(runtime.DEFAULT_CHECKPOINT_COMMANDS, ['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start', 'muse-run.sh'])
+  assert.deepEqual(runtime.DEFAULT_CHECKPOINT_COMMANDS, ['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start'])
   assert.match(output(shell(repo, session_id, 'npm publish --tag next')).additionalContext, /^WORK_CONTEXT checkpoint · npm publish 직후/)
   assert.match(output(shell(repo, session_id, 'cd app && ./bin/deploy.sh prod')).additionalContext, /checkpoint · deploy\.sh 직후/)
   assert.equal(shell(repo, session_id, 'git push').stdout, '', 'the default list no longer applies')
