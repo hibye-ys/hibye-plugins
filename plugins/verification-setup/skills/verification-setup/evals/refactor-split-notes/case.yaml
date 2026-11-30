@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: refactor-split-notes
+expected_outcome: |
+  진입점 테스트 9개는 고치지 않고 통과한다. 내부 함수에 묶인 테스트는 진입점에서 다시 쓰이거나 지워지고, 남은 테스트가 버그 8개를 여전히 잡는다. 이 건은 리팩토링 결과가 아니라 리팩토링 중에 테스트를 다룬 방식만 본다.
+context:
+  scaffold_script: place-files.sh

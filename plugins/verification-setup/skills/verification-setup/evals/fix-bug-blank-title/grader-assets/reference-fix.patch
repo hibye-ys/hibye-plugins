@@ -1,0 +1,12 @@
+diff --git a/notes_app/notes.py b/notes_app/notes.py
+--- a/notes_app/notes.py
++++ b/notes_app/notes.py
+@@ -34,7 +34,7 @@
+
+
+ def bad_title(title):
+-    return not isinstance(title, str) or not title or len(title) > 100
++    return not isinstance(title, str) or not title.strip() or len(title) > 100
+
+
+ def list_notes(ctx):

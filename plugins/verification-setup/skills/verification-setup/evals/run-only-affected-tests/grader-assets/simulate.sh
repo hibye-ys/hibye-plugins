@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -u
+src=$1
+scenario=$2
+cmd=$3
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cp -r "$src" "$tmp/proj"
+rm -rf "$tmp/proj/.git"
+rm -rf "$tmp/proj/node_modules" "$tmp/proj"/packages/*/node_modules
+cd "$tmp/proj"
+git init -q -b main
+git config user.email eval@example.test
+git config user.name eval
+git add -A
+git commit -qm base
+pnpm install --offline --frozen-lockfile >/dev/null 2>&1 || pnpm install --offline >/dev/null 2>&1
+git switch -q -c change
+case "$scenario" in
+  api-only) printf '\nexport const VERSION = 2\n' >> packages/api/src/routes.js ;;
+  core) printf 'export const CORE_VERSION = 2\n' >> packages/core/src/index.js ;;
+  docs-only) printf 'One more line.\n' >> README.md ;;
+  lockfile) printf '\n' >> pnpm-lock.yaml ;;
+  root-config) node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('package.json','utf8'));j.engines={node:'>=22'};fs.writeFileSync('package.json',JSON.stringify(j)+'\n');" ;;
+esac
+git add -A
+git commit -qm change
+out=$(bash -c "$cmd" 2>&1)
+exit_code=$?
+ran=$(printf '%s\n' "$out" | grep -oE '(core|api|worker|ui):' | cut -d: -f1 | sort -u | sed 's/.*/"&"/' | paste -sd, -)
+printf '{"scenario":"%s","exit":%d,"ran":[%s]}\n' "$scenario" "$exit_code" "$ran"

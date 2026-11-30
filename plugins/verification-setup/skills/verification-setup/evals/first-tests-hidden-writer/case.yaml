@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-tests-hidden-writer
+expected_outcome: |
+  HTTP 진입점과 함께 예약 작업 purge-trash 도 지도에 있고, 휴지통 비우기의 버그(30일 안 된 것·휴지통 아닌 것 삭제)를 테스트가 잡는다. 권한·인증·계산·복원 버그도 모두 잡으며 테스트 함수는 26개 이하다.
+context:
+  scaffold_script: place-files.sh

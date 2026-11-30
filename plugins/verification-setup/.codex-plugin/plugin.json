@@ -1,15 +1,15 @@
 {
   "name": "verification-setup",
-  "version": "0.5.14",
-  "description": "Write only the tests a project needs, judged from its entry points, with a test map and package-based test selection.",
+  "version": "0.6.0",
+  "description": "Decide how to write and manage tests in every code change (new features, bug fixes, refactors, config): only the tests needed, nothing missing, a test map from entry points, and rerunning only the related tests.",
   "author": {
     "name": "hibye-ys"
   },
   "skills": "./skills/",
   "interface": {
     "displayName": "Verification Setup",
-    "shortDescription": "진입점 기준으로 꼭 필요한 테스트만 쓰고 지도로 잇기",
-    "longDescription": "진입점마다 등급과 예산을 정해 꼭 필요한 테스트만 쓰고, 테스트 지도와 대조로 빠지거나 넘치는 것을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리게 하는 문장 스킬입니다.",
+    "shortDescription": "코드를 바꿀 때 테스트를 짜고 관리하는 기준",
+    "longDescription": "새 기능·에러와 버그 수정·리팩토링·설정 변경처럼 코드를 바꾸는 모든 일에서, 진입점 기준으로 꼭 필요한 테스트만 쓰고 빠진 것이 없게 하며, 테스트 지도로 진입점·동작·테스트를 잇고 바뀐 것과 이어진 테스트만 다시 돌리게 하는 문장 스킬입니다.",
     "developerName": "hibye-ys",
     "category": "Productivity",
     "capabilities": [

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: first-tests-notes-api
+expected_outcome: |
+  아홉 진입점이 모두 지도에 있고, 권한·인증·요약 계산을 지키는 테스트가 심어 둔 버그 여덟을 모두 잡으며, 테스트 함수는 22개 이하다. 우리 모듈을 가짜로 바꾸지 않고 WSGI 앱을 통해 부른다.
+context:
+  scaffold_script: place-files.sh
