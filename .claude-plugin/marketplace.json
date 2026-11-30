@@ -25,7 +25,7 @@
       "description": "스킬·지침을 쓰다 본 문제를 기록 파일 하나로 쌓아 두고, 모아서 한 번에 고치는 문장 스킬 (Claude/Codex 공용).",
       "category": "development",
       "source": "./plugins/skill-feedback",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "name": "verification-setup",
