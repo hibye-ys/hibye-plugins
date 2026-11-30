@@ -7,6 +7,7 @@
   },
   "license": "MIT",
   "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "Work Context",
     "shortDescription": "계획 폴더로 목표·지시·진행을 이어 가고 세션 시작·압축 뒤·매 턴 주입",

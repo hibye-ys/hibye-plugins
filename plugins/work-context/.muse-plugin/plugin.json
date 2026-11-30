@@ -38,7 +38,7 @@
         ],
         "event": "PostToolUse",
         "id": "post-edit",
-        "statusMessage": "계획 파일 변경 반영",
+        "statusMessage": "계획 파일 변경·점검 명령 반영",
         "timeoutMs": 15000
       }
     ],

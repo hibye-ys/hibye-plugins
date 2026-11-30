@@ -1,0 +1,45 @@
+{
+  "description": "작업 맥락 주입(Codex): 세션 시작·매 턴·계획 파일 편집 뒤·점검 명령 직후. 주입 한도는 additionalContextLimit(토큰).",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start",
+            "statusMessage": "작업 맥락 주입",
+            "timeout": 30,
+            "additionalContextLimit": 12000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn",
+            "statusMessage": "작업 맥락 확인",
+            "timeout": 15,
+            "additionalContextLimit": 12000
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit",
+            "timeout": 15,
+            "additionalContextLimit": 12000
+          }
+        ]
+      }
+    ]
+  }
+}

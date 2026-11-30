@@ -9,8 +9,7 @@
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start",
             "statusMessage": "작업 맥락 주입",
-            "timeout": 30,
-            "additionalContextLimit": 16000
+            "timeout": 30
           }
         ]
       }
@@ -22,22 +21,19 @@
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn",
             "statusMessage": "작업 맥락 확인",
-            "timeout": 15,
-            "additionalContextLimit": 16000
+            "timeout": 15
           }
         ]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch|Bash|shell_command|exec_command|local_shell",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch|Bash",
         "hooks": [
           {
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit",
-            "statusMessage": "계획 파일 변경·점검 명령 반영",
-            "timeout": 15,
-            "additionalContextLimit": 16000
+            "timeout": 15
           }
         ]
       }

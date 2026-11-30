@@ -60,7 +60,7 @@ function main() {
     // runtime default (XDG cache or ~/.cache/work-context).
     const runtime = require('../scripts/work-context.cjs')
     let captured = ''
-    runtime.runCli({ argv: [mode], input, writeStdout: (value) => { captured += value } })
+    runtime.runCli({ argv: [mode], input, writeStdout: (value) => { captured += value }, maxEnvelopeBytes: MUSE_STDOUT_BUDGET })
     if (!captured.trim()) return 0
     let parsed = null
     try {
