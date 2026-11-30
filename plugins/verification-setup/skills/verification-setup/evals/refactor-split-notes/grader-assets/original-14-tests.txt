@@ -1,0 +1,14 @@
+tests/test_api.py::test_login_returns_token
+tests/test_api.py::test_login_wrong_password_401
+tests/test_api.py::test_list_hides_others_notes
+tests/test_api.py::test_cannot_read_others_note
+tests/test_api.py::test_shared_user_cannot_update
+tests/test_api.py::test_cannot_delete_others_note
+tests/test_api.py::test_non_owner_cannot_share
+tests/test_api.py::test_logout_kills_token
+tests/test_api.py::test_create_note_returns_201
+tests/test_internals.py::test_can_read_owner_shared_stranger
+tests/test_internals.py::test_is_owner
+tests/test_internals.py::test_note_json_shapes_row
+tests/test_internals.py::test_list_query_filters_by_owner_or_share
+tests/test_internals.py::test_summarize_through_notes
