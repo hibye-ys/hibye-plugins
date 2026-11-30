@@ -768,6 +768,92 @@ test('intent column: one line per file with its rule titles; a file without read
   assert.doesNotMatch(startText(makeRepo(t), 'intent-ok'), /규칙 제목을 읽지 못해/, 'a readable fixture warns nothing')
 })
 
+test('intent column: titles with a phase word group under that word once per file, and the line shrinks', t => {
+  const repo = makeRepo(t)
+  fs.writeFileSync(path.join(repo.root, 'intent/engineering.md'), fixture('intent/engineering.md'))
+  const rendered = spawnSync(process.execPath, [SCRIPT, 'render', '--mode', 'full', '--cwd', repo.root], { encoding: 'utf8', env: repo.env })
+  assert.equal(rendered.status, 0)
+  const text = rendered.stdout
+  const column = text.slice(text.indexOf('## 운영 결정 인덱스'), text.indexOf('## 메모리 인덱스')).trimEnd()
+  const grouped = '- engineering · 설계·구현: E1 바뀔 것을 전제로 만든다 · E2 인터페이스부터 정한다 ‖ 로컬 테스트: E19 좁은 것부터 돌린다'
+  assert.ok(column.split('\n').includes(grouped), column)
+  assert.ok(column.split('\n').includes('- work: W1 픽스처 결정'), 'a file without phase words keeps its line')
+  const naive = `- engineering: ${['E1 설계·구현: 바뀔 것을 전제로 만든다', 'E2 설계·구현: 인터페이스부터 정한다', 'E19 로컬 테스트: 좁은 것부터 돌린다'].join(' · ')}`
+  assert.ok(grouped.length < naive.length, `grouped ${grouped.length} chars, ungrouped ${naive.length} chars`)
+  assert.equal(column.split('설계·구현').length - 1, 1, 'the phase word is written once')
+  assert.doesNotMatch(text, /PRIVATE_NEW_SHAPE/, 'rule bodies stay in the files')
+  const skill = fs.readFileSync(path.resolve(__dirname, '../skills/work-context/SKILL.md'), 'utf8')
+  assert.ok(skill.includes('무리 사이는 `‖` 로 가른다'), 'SKILL.md names the group separator')
+})
+
+// --- check-memory ------------------------------------------------------------------
+
+test('check-memory: a clean memory index reports ok', t => {
+  assert.deepEqual(runtime.inspectMemoryIndex({ repoRoot: makeRepo(t).root }), { ok: true, dangling: [], unindexed: [], duplicated: [] })
+})
+
+test('check-memory: dangling, unindexed and duplicated entries are listed by name', t => {
+  const repo = makeRepo(t)
+  const memory = path.join(repo.root, 'docs/memory')
+  fs.mkdirSync(path.join(memory, 'nested'))
+  fs.writeFileSync(path.join(memory, 'nested/new.md'), '새 노트')
+  fs.writeFileSync(path.join(memory, 'MEMORY.md'), ['# 메모리 인덱스', '', '- [a](detail.md)', '- [dup](detail.md)', '- [missing](missing.md)', '- [escape](../bad.md)', '- [self](MEMORY.md)', '- [ext](https://example.invalid/y.md)', ''].join('\n'))
+  const report = runtime.inspectMemoryIndex({ repoRoot: repo.root })
+  assert.equal(report.ok, false)
+  assert.deepEqual(report.duplicated, ['detail.md'])
+  assert.deepEqual(report.unindexed, ['nested/new.md', 'other.md'])
+  assert.deepEqual(report.dangling, ['../bad.md', 'missing.md'])
+})
+
+test('check-memory: sub-indexes linked from the root index carry details the root does not list', t => {
+  const sub = (memory) => ({ schema_version: 1, plans: { directory: 'docs/plans' }, memory, intent: { directory: 'intent' } })
+  const repo = makeRepo(t, { config: sub({ directory: 'docs/memory', index: 'MEMORY.md', subindexes: 'index' }) })
+  const memory = path.join(repo.root, 'docs/memory')
+  fs.mkdirSync(path.join(memory, 'index'), { recursive: true })
+  fs.mkdirSync(path.join(memory, 'nested'), { recursive: true })
+  for (const name of ['task.md', 'nested/deep.md', 'old.md']) fs.writeFileSync(path.join(memory, name), '본문')
+  fs.writeFileSync(path.join(memory, 'MEMORY.md'), ['# 메모리 인덱스', '', '- [d](detail.md)', '- [o](other.md)', '- [testing](index/testing.md)', '- [archive](index/archive.md)', ''].join('\n'))
+  fs.writeFileSync(path.join(memory, 'index/testing.md'), '- [task](../task.md)\n- [deep](../nested/deep.md)\n')
+  fs.writeFileSync(path.join(memory, 'index/archive.md'), '- [old](../old.md)\n')
+  assert.deepEqual(runtime.inspectMemoryIndex({ repoRoot: repo.root }), { ok: true, dangling: [], unindexed: [], duplicated: [] })
+  fs.writeFileSync(path.join(memory, 'index/archive.md'), '- [old](../old.md)\n- [again](../detail.md)\n- [task](../task.md)\n')
+  assert.deepEqual(runtime.inspectMemoryIndex({ repoRoot: repo.root }).duplicated, ['detail.md', 'task.md'])
+  fs.writeFileSync(path.join(memory, 'index/archive.md'), '- [old](../old.md)\n')
+  fs.writeFileSync(path.join(memory, 'index/orphan.md'), '- [extra](../extra.md)\n')
+  fs.writeFileSync(path.join(memory, 'extra.md'), '본문')
+  fs.writeFileSync(path.join(memory, 'index/testing.md'), '- [task](../task.md)\n- [deep](../nested/deep.md)\n- [nest](orphan.md)\n- [gone](../gone.md)\n')
+  const broken = runtime.inspectMemoryIndex({ repoRoot: repo.root })
+  assert.equal(broken.ok, false)
+  assert.deepEqual(broken.unindexed, ['extra.md', 'index/orphan.md'])
+  assert.deepEqual(broken.dangling, ['gone.md', 'index/orphan.md'])
+  fs.writeFileSync(path.join(repo.root, '.work-context.json'), JSON.stringify(sub({ directory: 'docs/memory', index: 'MEMORY.md' })))
+  assert.deepEqual(runtime.inspectMemoryIndex({ repoRoot: repo.root }).unindexed, ['extra.md', 'index/orphan.md', 'nested/deep.md', 'old.md', 'task.md'])
+  for (const bad of ['../outside', '/abs', '.']) {
+    fs.writeFileSync(path.join(repo.root, '.work-context.json'), JSON.stringify(sub({ directory: 'docs/memory', index: 'MEMORY.md', subindexes: bad })))
+    assert.throws(() => runtime.inspectMemoryIndex({ repoRoot: repo.root }), /memory\.subindexes/)
+  }
+})
+
+test('check-memory: the CLI prints the JSON report for --project and exits 1 on findings', t => {
+  const repo = makeRepo(t)
+  const check = (args, root) => spawnSync(process.execPath, [SCRIPT, 'check-memory', ...args], { encoding: 'utf8', env: repo.env, cwd: root || process.cwd() })
+  const clean = check(['--project', repo.root])
+  assert.equal(clean.status, 0)
+  assert.deepEqual(JSON.parse(clean.stdout), { ok: true, dangling: [], unindexed: [], duplicated: [] })
+  fs.writeFileSync(path.join(repo.root, 'docs/memory/MEMORY.md'), '# 메모리 인덱스\n\n- [a](detail.md)\n')
+  const broken = check(['--project', repo.root])
+  assert.equal(broken.status, 1)
+  assert.deepEqual(JSON.parse(broken.stdout).unindexed, ['other.md'])
+  assert.equal(check([], repo.root).status, 1, 'without --project the current directory is checked')
+  const badArgs = check(['--bogus'])
+  assert.equal(badArgs.status, 2)
+  assert.match(badArgs.stderr, /usage: work-context/)
+  const plain = makeRepo(t, { config: { schema_version: 1, plans: { directory: 'docs/plans' }, memory: false, intent: { directory: 'intent' } } })
+  const off = check(['--project', plain.root])
+  assert.equal(off.status, 1)
+  assert.match(off.stderr, /not opted in/)
+})
+
 // --- docs: the boundary between operating decisions and memory ----------------------
 
 test('docs: the operating-decision / memory boundary is written where agents read it', () => {
