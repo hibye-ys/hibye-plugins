@@ -7,7 +7,6 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 | 이름 | 목적 |
 |---|---|
 | `backend-ts` | EUNHA TypeScript API의 agent, context, provider, tool, MCP, HTTP, SSE 런타임 스킬 10개와 검증 하네스 |
-| `agent-results` | 실제 실행 결과·하네스 버전 보존, 근거 있는 개선 권고와 사용자 지시 후 개선 (Codex·Claude 공통) |
 | `muse-delegate` | muse를 언급할 때만 Orca 또는 Orca 없는 headless `muse exec`(`muse-exec.sh`)로 muse 워커에 구현을 위임하고 검증 (Claude·Codex 전역 설치) |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
 | `orch` | Claude 모델·effort 배정 원칙 `claude-models`와 역할 기반 최상위 관리 세션 `lead`(구현·검증 하위 세션 배분). 수동 호출 `/orch:lead`·`/orch:claude-models` (Claude 전용) |
@@ -15,7 +14,7 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 
 ## 공통 하네스 설치·업데이트
 
-공통 하네스 `work-context`·`agent-results`는 Codex와 Claude 모두 설치 스냅샷을
+공통 하네스 `work-context`는 Codex와 Claude 모두 설치 스냅샷을
 실행한다. macOS/Linux의 Python **3.11 이상**과 두 native CLI가 필요하며, Codex에는 로컬 `hibye-plugins`
 marketplace를 먼저 등록한다. 이 저장소에서 다음 명령 하나로 두 호스트를 함께 갱신한다.
 
@@ -48,7 +47,7 @@ Claude native CLI가 만드는 shallow clone의 `.git`은 설치 메타데이터
 promisor·실행형 Git 설정·활성 Git hook·symlink는 거부한다. 소스와 배포 payload의 `.git` 금지는 유지한다.
 Claude의 목록 조회에는 `--json`을 사용하고 marketplace·plugin 설치/갱신에는 해당 CLI의 native 옵션만 쓴다.
 선택하지 않은 catalog entry는 원래 필드를 보존하고, 기존 상대경로는 개발 원본으로 연결해
-그 plugin의 기존 개발 흐름을 유지한다. 공통 하네스 두 plugin에는 이 연결을 만들지 않는다.
+그 plugin의 기존 개발 흐름을 유지한다. 공통 하네스 plugin(`work-context`)에는 이 연결을 만들지 않는다.
 
 `--check`는 실제 marketplace 배포 source, 선택 entry의 고정 Git 경로·revision, 유효한 기존
 설치 scope, 전체 설치 파일과 원본의 동일성을 함께 확인한다. 개발 원본을 실행하는 등록이나
@@ -73,7 +72,7 @@ python3 scripts/sync-plugins.py --plugin work-context --host codex --host claude
 명시 선택 모드에서는 필요할 때 `--build-marker`로 선택 plugin의 양 manifest·Muse manifest·
 Claude 원본 catalog version을 함께 갱신한다. `--harness`에는 별도 plugin/host 선택을 섞지 않는다.
 
-`link-cache.sh`와 `--codex-dev-links`는 위 두 하네스를 개발 원본 링크로 바꾸지 않는다.
+`link-cache.sh`와 `--codex-dev-links`는 위 하네스(`work-context`)를 개발 원본 링크로 바꾸지 않는다.
 다른 plugin의 기존 개발 링크 흐름은 별도이며, 배포 경계 회귀는 다음으로 확인한다.
 
 ```bash
@@ -118,7 +117,7 @@ node plugins/backend-ts/skills/backend-audit/scripts/audit.mjs --project /path/t
 
 ## Scripts
 
-- `scripts/link-cache.sh`: 기존 플러그인의 개발용 Claude cache 연결 (native snapshot 두 플러그인은 제외).
-- `scripts/setup-project.sh`: 기존 asset 배선. native snapshot 두 플러그인(`work-context`·`agent-results`)은 `--plugin` 으로 받지 않고 거부한다.
+- `scripts/link-cache.sh`: 기존 플러그인의 개발용 Claude cache 연결 (native snapshot 플러그인 `work-context`는 제외).
+- `scripts/setup-project.sh`: 기존 asset 배선. native snapshot 플러그인(`work-context`)은 `--plugin` 으로 받지 않고 거부한다.
 - `scripts/sync-plugins.py`: 명시한 plugin/host만 native 설치하고 전체 payload·version·activation을 검증.
 - `scripts/merge-project-hooks.py`: 기존 asset setup의 같은 이벤트 배열을 보존하며 hook 등록을 합친다.

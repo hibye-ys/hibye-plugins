@@ -29,6 +29,8 @@ def load(name, filename):
 
 
 sync = load('sync_plugins', 'sync-plugins.py')
+# 실제 하네스는 work-context 하나뿐이지만, 여러 플러그인에 걸친 복구 트랜잭션을 계속 검증하려고 가짜 둘째 하네스를 붙인다.
+sync.HARNESS = (*sync.HARNESS, 'fixture-harness')
 transaction = sync.transaction
 
 
@@ -80,7 +82,7 @@ class FakeNativeHosts:
                     record['projectPath'] = project
                 records.append(record)
                 key = (name, scope, project)
-                self.active[key] = not (scope == 'local' or name == 'agent-results')
+                self.active[key] = not (scope == 'local' or name == 'fixture-harness')
                 normalized = {'scope': scope, 'projectPath': project}
                 settings = self.settings_path(normalized)
                 settings.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +238,7 @@ class RecoveryTests(unittest.TestCase):
         hit = []
 
         def fail(path, *args, **kwargs):
-            if not hit and path == self.root / 'plugins/agent-results/.codex-plugin/plugin.json':
+            if not hit and path == self.root / 'plugins/fixture-harness/.codex-plugin/plugin.json':
                 hit.append(path)
                 raise OSError(errno.ENOSPC, 'fixture source staging failure')
             return original(path, *args, **kwargs)
@@ -288,7 +290,7 @@ class RecoveryTests(unittest.TestCase):
         marketplace = json.loads((self.root / '.claude-plugin/marketplace.json').read_bytes())
         self.assertNotEqual(marketplace['plugins'][0]['version'], '1.0.0')
         with self.assertRaisesRegex(RuntimeError, 'Marketplace path/version mismatch'):
-            sync.manifests('agent-results')
+            sync.manifests('fixture-harness')
         self.success_and_repeat()
 
     def test_pending_recovery_rejects_external_source_edit_without_replaying_other_files(self):
@@ -306,12 +308,12 @@ class RecoveryTests(unittest.TestCase):
 
     def test_parsed_bytes_are_the_cas_baseline_and_edit_survives_retry(self):
         original = sync.manifests
-        target = self.root / 'plugins/agent-results/.codex-plugin/plugin.json'
+        target = self.root / 'plugins/fixture-harness/.codex-plugin/plugin.json'
         edited = []
 
         def manifests(name, snapshots=None):
             result = original(name, snapshots)
-            if snapshots is not None and name == 'agent-results' and not edited:
+            if snapshots is not None and name == 'fixture-harness' and not edited:
                 data = json.loads(target.read_bytes())
                 data['description'] = 'concurrent metadata must survive'
                 target.write_text(json.dumps(data))
@@ -429,7 +431,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(os.WTERMSIG(status), signal.SIGKILL)
         self.assertTrue(sync.manifest_journal().exists())
         with self.assertRaisesRegex(RuntimeError, 'Marketplace path/version mismatch'):
-            sync.manifests('agent-results')
+            sync.manifests('fixture-harness')
         self.success_and_repeat()
 
     def test_updaters_serialize_source_and_shared_catalog_without_lost_journal(self):
@@ -440,7 +442,7 @@ class RecoveryTests(unittest.TestCase):
         self.fake.root = baseline_root
         sync.ROOT = baseline_root
         (baseline_root / 'plugins/work-context/runtime.cjs').write_text('first updater source edit')
-        (second_root / 'plugins/agent-results/runtime.cjs').write_text('second updater source edit')
+        (second_root / 'plugins/fixture-harness/runtime.cjs').write_text('second updater source edit')
         state_path = baseline_root / 'fake-native-state.json'
 
         def save_state():

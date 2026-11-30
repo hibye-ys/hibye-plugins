@@ -80,8 +80,8 @@ link_versioned_cache() {
 for plugin_dir in "$MARKETPLACE_ROOT/plugins/"*/; do
     plugin_name="$(basename "$plugin_dir")"
 
-    # Native snapshot 플러그인은 정식 CLI와 full-payload 검증으로만 갱신한다.
-    if [ "$plugin_name" = "work-context" ] || [ "$plugin_name" = "agent-results" ]; then
+    # Native snapshot 플러그인(work-context)은 정식 CLI와 full-payload 검증으로만 갱신한다.
+    if [ "$plugin_name" = "work-context" ]; then
         echo "SKIP: $plugin_name (native snapshots; use scripts/sync-plugins.py --plugin $plugin_name --host <host>)"
         continue
     fi
