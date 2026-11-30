@@ -1,0 +1,22 @@
+{
+  "name": "skill-feedback",
+  "version": "0.1.0",
+  "description": "Record problems found while using skills and instructions as one file each, then gather and fix them in batches.",
+  "author": {
+    "name": "hibye-ys"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Skill Feedback",
+    "shortDescription": "스킬 개선 기록을 쌓아 두고 모아서 고치기",
+    "longDescription": "스킬·지침을 쓰다 본 문제를 바로 고치지 않고 기록 파일 하나로 남기며, 쌓인 기록을 모아 한 번에 고치는 방식을 문장 스킬로 안내합니다.",
+    "developerName": "hibye-ys",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "이 스킬의 개선 기록을 남기거나, 쌓인 기록을 모아서 스킬을 고쳐줘."
+  }
+}
