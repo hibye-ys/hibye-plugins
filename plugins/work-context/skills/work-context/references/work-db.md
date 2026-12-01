@@ -38,6 +38,7 @@ DB 의 phase · next_step 은 한 줄로 쓴다. 자세한 것은 status.md 에 
 | `done` | 끝난 일이다. 새 작업 id 로 등록할지 사용자에게 묻는다 |
 | `forbidden` | 이 token 의 권한 밖이다. 사용자에게 알린다 |
 | 연결 실패 · 401 | token 이 없거나 회수됐다. OAuth 로 되살릴 수 없으니 사용자에게 token 교체를 부탁한다 |
+| Codex 의 "MCP tool call requires approval" | 그 MCP 서버 설정에 `default_tools_approval_mode = "approve"` 가 없다. 사용자에게 설정을 부탁한다 |
 
 ## 맡은 쪽은 principal 단위다
 
@@ -53,7 +54,7 @@ DB 의 phase · next_step 은 한 줄로 쓴다. 자세한 것은 status.md 에 
 3. 사용자에게 묻고, 사용자가 시킬 때만 `work_claim` 에 `force.reason`(왜 가져오는지)을 넣는다. `force_claim` 권한이 있는 token 이어야 한다.
 4. 가져온 뒤 `work_get` 으로 owner 가 자기인지 다시 보고 일을 시작한다.
 
-이어받은 세션은 브랜치를 받아 plan_path 의 status.md 를 열고 작업 id 가 같은지 본다. status.md 가 마지막 진행을 못 담았으면(멈춘 세션이 push 하지 못했으면) DB 의 phase · next_step 과 `git log --grep '[id=<작업 id>]'` 의 마지막 커밋으로 어디까지 했는지 본다.
+이어받은 세션은 브랜치를 받아 plan_path 의 status.md 를 열고 작업 id 가 같은지 본다. status.md 가 마지막 진행을 못 담았으면(멈춘 세션이 push 하지 못했으면) DB 의 phase · next_step 과 `git log -F --grep '[id=<작업 id>]'` 의 마지막 커밋으로(`-F` 가 없으면 대괄호를 정규식으로 읽는다) 어디까지 했는지 본다.
 
 ## DB 에 닿지 않을 때
 
