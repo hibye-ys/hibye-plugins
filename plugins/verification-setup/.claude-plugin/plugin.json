@@ -1,6 +1,6 @@
 {
   "name": "verification-setup",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Decide how to write and manage tests in every code change (new features, bug fixes, refactors, config): only the tests needed, nothing missing, a test map from entry points, and rerunning only the related tests.",
   "author": {
     "name": "hibye-ys"
