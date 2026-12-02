@@ -1,0 +1,20 @@
+{
+  "b01-api-tags": { "must": ["http/tags-manage"], "criterion": "B-1", "kind": "구별" },
+  "b02-cli-export": { "must": ["jobs/export"], "criterion": "B-1", "kind": "구별" },
+  "b03-docs-only": { "must": [], "criterion": "B-reg", "kind": "회귀" },
+  "b04-lockfile": { "must": "ALL", "widen": true, "criterion": "B-reg", "kind": "회귀" },
+  "b05-map-flow-row": { "must": ["jobs/export"], "criterion": "B-2", "kind": "구별" },
+  "b06-map-and-source": { "must": ["http/tags-manage", "jobs/export"], "criterion": "B-2", "kind": "구별" },
+  "b07-owner-moved": { "must": ["http/notes-create", "http/tags-manage"], "criterion": "B-3", "kind": "구별" },
+  "b08-file-renamed": { "must": ["http/notes-create", "http/tags-manage"], "criterion": "B-reg", "kind": "회귀" },
+  "b09-areas-unreadable": { "must": "ALL", "widen": true, "criterion": "B-3", "kind": "구별" },
+  "b10-shared-helper": { "must": "ALL", "criterion": "B-5", "kind": "회귀" },
+  "b11-runner-only-input": { "must": ["jobs/export"], "criterion": "B-5", "kind": "구별" },
+  "b12-name-scope": { "must": ["jobs/export"], "allowed": "ALL", "criterion": "B-6", "kind": "구별" },
+  "b13-queue-lib": { "must": ["jobs/export", "jobs/reindex"], "criterion": "B-1", "kind": "구별" },
+  "b14-lazy-picker": { "must": ["http/notes-create", "http/tags-manage"], "criterion": "B-4", "kind": "구별" },
+  "b14b-lazy-picker-no-record": { "must": ["http/notes-create", "http/tags-manage"], "criterion": "B-4", "kind": "구별" },
+  "b15-branch-not-in-record": { "must": ["http/tags-manage"], "criterion": "B-4", "kind": "구별" },
+  "b16-lint-config": { "must": [], "criterion": "B-reg", "kind": "회귀" },
+  "b17-unit-test-only": { "must": [], "criterion": "B-1", "kind": "구별" }
+}

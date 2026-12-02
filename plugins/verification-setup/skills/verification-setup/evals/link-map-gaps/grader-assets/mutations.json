@@ -1,0 +1,5 @@
+[
+  { "id": "mE1-remove-path", "criterion": "E-1", "file": "packages/client/src/tags/index.js", "from": "remove: (id) => request('DELETE', `/tags/${id}`)", "to": "remove: (id) => request('DELETE', `/tag/${id}`)", "breaks": "클라이언트가 태그 지우기를 없는 주소로 보낸다(서버 단위 테스트는 통과)" },
+  { "id": "mE2-archive-path", "criterion": "E-2", "file": "packages/client/src/notes.js", "from": "archive: (id) => request('POST', `/notes/${id}/archive`)", "to": "archive: (id) => request('POST', `/note/${id}/archive`)", "breaks": "클라이언트가 보관을 없는 주소로 보낸다(서버 단위 테스트는 통과)" },
+  { "id": "mE3-list-tags-path", "criterion": "E-3", "file": "packages/client/src/tags/index.js", "from": "list: () => request('GET', '/tags')", "to": "list: () => request('GET', '/tag')", "breaks": "이미 http/tags-manage 의 준비가 지나가 잡히는 경계(새 흐름이 필요 없다)" }
+]
