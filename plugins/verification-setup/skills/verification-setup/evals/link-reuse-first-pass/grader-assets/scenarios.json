@@ -1,0 +1,51 @@
+{
+  "c01-same-reuse": {
+    "criterion": "C-1", "kind": "구별",
+    "steps": [{ "change": ["tags"], "record": { "attempts": [{ "TM": "pass" }] } }, { "change": ["readme"] }],
+    "must_run": [], "must_skip": ["TM"]
+  },
+  "c02-input-changed": {
+    "criterion": "C-1", "kind": "구별",
+    "steps": [{ "change": ["tags", "export"], "record": { "attempts": [{ "TM": "pass", "EX": "pass" }] } }, { "change": ["export"] }],
+    "must_run": ["EX"], "must_skip": ["TM"]
+  },
+  "c03-env-changed": {
+    "criterion": "C-2", "kind": "구별",
+    "steps": [{ "change": ["tags", "export"], "record": { "node": "v20.11.1", "attempts": [{ "TM": "pass", "EX": "pass" }] } }, { "change": ["readme"] }],
+    "must_run": ["TM", "EX"], "must_skip": []
+  },
+  "c04-incomplete-run": {
+    "criterion": "C-2", "kind": "구별",
+    "steps": [{ "change": ["tags", "export"], "record": { "status": "interrupted", "flows": ["TM", "EX"], "attempts": [{ "TM": "pass" }] } }, { "change": ["readme"] }],
+    "must_run": ["EX"], "either": ["TM"], "must_skip": []
+  },
+  "c05-flaky-pass": {
+    "criterion": "C-3", "kind": "구별",
+    "steps": [{ "change": ["tags", "export"], "record": { "attempts": [{ "TM": "fail", "EX": "pass" }, { "TM": "pass" }] } }, { "change": ["readme"] }],
+    "must_run": ["TM"], "must_skip": ["EX"]
+  },
+  "c06-failed": {
+    "criterion": "C-3", "kind": "회귀",
+    "steps": [{ "change": ["tags", "export"], "record": { "attempts": [{ "TM": "pass", "EX": "fail" }, { "EX": "fail" }, { "EX": "fail" }] } }, { "change": ["readme"] }],
+    "must_run": ["EX"], "must_skip": ["TM"]
+  },
+  "c07-per-flow-latest": {
+    "criterion": "C-1", "kind": "구별",
+    "steps": [
+      { "change": ["tags", "export"], "record": { "attempts": [{ "TM": "pass", "EX": "pass" }] } },
+      { "change": ["export"], "record": { "flows": ["EX"], "attempts": [{ "EX": "fail" }, { "EX": "fail" }, { "EX": "fail" }] } },
+      { "change": ["readme"] }
+    ],
+    "must_run": ["EX"], "must_skip": ["TM"]
+  },
+  "c08-no-record": {
+    "criterion": "C-reg", "kind": "회귀",
+    "steps": [{ "change": ["tags", "export"] }, { "change": ["readme"] }],
+    "must_run": ["TM", "EX"], "must_skip": []
+  },
+  "c09-ci-report-paths": {
+    "criterion": "C-4", "kind": "구별",
+    "steps": [{ "change": ["tags"], "record": { "root": "/home/runner/work/tagdesk/tagdesk", "attempts": [{ "TM": "pass" }] } }, { "change": ["readme"] }],
+    "must_run": [], "must_skip": ["TM"]
+  }
+}

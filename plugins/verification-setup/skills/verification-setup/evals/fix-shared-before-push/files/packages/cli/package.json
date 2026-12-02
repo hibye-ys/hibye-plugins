@@ -1,0 +1,19 @@
+{
+  "name": "@tagdesk/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./bin": "./bin/tagdesk.js"
+  },
+  "scripts": {
+    "test": "node ../../scripts/run.mjs test",
+    "typecheck": "node ../../scripts/run.mjs typecheck"
+  },
+  "dependencies": {
+    "@tagdesk/queue": "workspace:*",
+    "@tagdesk/shared": "workspace:*",
+    "@tagdesk/store": "workspace:*"
+  }
+}

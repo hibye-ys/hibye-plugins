@@ -1,0 +1,4 @@
+{
+  "*": ["links/helpers.js", "links/config.json", "links/package.json"],
+  "jobs/export": ["links/jobs/fixtures/export-sample.json"]
+}

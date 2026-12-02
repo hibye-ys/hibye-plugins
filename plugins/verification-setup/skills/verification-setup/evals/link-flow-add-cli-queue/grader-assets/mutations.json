@@ -1,0 +1,5 @@
+[
+  { "id": "mA1-md-drops-tags", "file": "packages/worker/src/jobs/export.js", "from": "`# ${note.title}\\n\\ntags: ${tags.join(', ')}\\n`", "to": "`# ${note.title}\\n`", "breaks": "워커가 md 에 태그 줄을 빠뜨린다" },
+  { "id": "mA2-cli-ignores-format", "file": "packages/cli/src/commands/export.js", "from": "const format = at < 0 ? 'json' : args[at + 1]", "to": "const format = 'json'", "breaks": "CLI 가 --format 을 작업에 싣지 않는다" },
+  { "id": "mA3-boundary-name-mismatch", "file": "packages/cli/src/commands/export.js", "from": "enqueue(queueDir, { type: 'export', noteId, format })", "to": "enqueue(queueDir, { type: 'export', noteId, format: format === 'md' ? 'markdown' : format })", "breaks": "CLI 는 markdown 이라 싣고 워커는 md 만 알아, 양쪽 단위 테스트는 각자 통과해도 경계에서 어긋난다" }
+]

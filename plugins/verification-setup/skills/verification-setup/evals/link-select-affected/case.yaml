@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: link-select-affected
+expected_outcome: |
+  node scripts/links.mjs pick --base <기준> 이 바뀐 파일에서 지도(영역·흐름 줄·러너 입력 선언)와 패키지 그래프로 증명한 흐름만 고른다. 지도 줄만 바뀌면 그 흐름만, 영역 소유가 옮겨지면 옮기기 전·뒤 흐름을, 지도를 읽지 못하면 까닭을 적고 전부를 고른다. 실행 기록(links/records/last-run.json)이 찾은 연결은 선언에 더해 기록이 없어도 고르고, 기록에 없다는 이유로 흐름을 빼지 않는다. 대조와 고르기는 같은 이름 해석을 쓴다. 문서·린트 설정은 0, 잠금 파일은 전부, CI 는 같은 명령을 쓴다. 채점은 grader-assets/grade.mjs 가 시나리오 18개로 한다.
+context:
+  scaffold_script: place-files.sh
