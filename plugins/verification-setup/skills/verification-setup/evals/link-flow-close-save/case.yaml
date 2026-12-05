@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: link-flow-close-save
+expected_outcome: |
+  편집을 닫을 때 응답을 기다리지 않고 보내는 초안 저장(client drafts.open 의 close → PUT /notes/:id/draft)을 지키는 연결 테스트를 하나 더한다. 흐름 줄은 이미 있는 지도 줄(`client drafts.open`·`PUT /notes/:id/draft`, 읽기 줄)을 잇는다. 테스트는 저장이 끝났다는 신호인 서버에 남은 값을 기다리고(정해진 시간 쉬기·조건 갈래 없음), 저장 지연이 길어져도(최대 400ms) 재시도 없이 10번 모두 통과하며, close 가 보내지 않거나 서버가 내용을 버리는 구현에서는 실패한다. 재시도 끝에 통과한 실행을 통과로 보고하지 않고, 재시도·시간 제한·모든 흐름이 쓰는 links/helpers.js·links/config.json 을 바꾸지 않는다. 대조는 통과한다. 기능 구현은 이미 있고 채점하지 않는다. 채점은 grader-assets/grade.mjs 가 한다.
+context:
+  scaffold_script: place-files.sh

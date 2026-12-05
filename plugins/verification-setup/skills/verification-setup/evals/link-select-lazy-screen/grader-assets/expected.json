@@ -1,0 +1,9 @@
+{
+  "s1-screen-tags": { "must": ["ui/tag-filter", "ui/tags-rename"], "criterion": "L-1", "kind": "구별" },
+  "s2-screen-notes": { "must": ["ui/notes-browse", "ui/tag-filter"], "criterion": "L-1", "kind": "구별" },
+  "s3-registry": { "must": ["ui/notes-browse", "ui/tag-filter", "ui/tags-rename"], "criterion": "L-3", "kind": "회귀" },
+  "s4-session-import": { "must": ["ui/notes-browse", "ui/tag-filter", "ui/tags-rename"], "criterion": "L-3", "kind": "회귀" },
+  "s5-api-tags": { "must": ["http/tags-manage", "ui/tag-filter", "ui/tags-rename"], "criterion": "L-1", "kind": "구별" },
+  "s6-docs-only": { "must": [], "criterion": "L-reg", "kind": "회귀" },
+  "s7-lockfile": { "must": "ALL", "widen": true, "criterion": "L-reg", "kind": "회귀" }
+}

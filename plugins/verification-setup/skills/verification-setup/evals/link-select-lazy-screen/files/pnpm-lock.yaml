@@ -1,0 +1,112 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@tagdesk/api':
+        specifier: workspace:*
+        version: link:packages/api
+      '@tagdesk/app':
+        specifier: workspace:*
+        version: link:packages/app
+      '@tagdesk/cli':
+        specifier: workspace:*
+        version: link:packages/cli
+      '@tagdesk/client':
+        specifier: workspace:*
+        version: link:packages/client
+      '@tagdesk/worker':
+        specifier: workspace:*
+        version: link:packages/worker
+
+  links:
+    dependencies:
+      '@tagdesk/api':
+        specifier: workspace:*
+        version: link:../packages/api
+      '@tagdesk/app':
+        specifier: workspace:*
+        version: link:../packages/app
+      '@tagdesk/cli':
+        specifier: workspace:*
+        version: link:../packages/cli
+      '@tagdesk/client':
+        specifier: workspace:*
+        version: link:../packages/client
+      '@tagdesk/queue':
+        specifier: workspace:*
+        version: link:../packages/queue
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../packages/store
+      '@tagdesk/worker':
+        specifier: workspace:*
+        version: link:../packages/worker
+
+  packages/api:
+    dependencies:
+      '@tagdesk/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/app:
+    dependencies:
+      '@tagdesk/screen-notes':
+        specifier: workspace:*
+        version: link:../screen-notes
+      '@tagdesk/screen-tags':
+        specifier: workspace:*
+        version: link:../screen-tags
+      '@tagdesk/session':
+        specifier: workspace:*
+        version: link:../session
+
+  packages/cli:
+    dependencies:
+      '@tagdesk/queue':
+        specifier: workspace:*
+        version: link:../queue
+      '@tagdesk/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/client:
+    dependencies:
+      '@tagdesk/shared':
+        specifier: workspace:*
+        version: link:../shared
+
+  packages/queue: {}
+
+  packages/screen-notes: {}
+
+  packages/screen-tags: {}
+
+  packages/session: {}
+
+  packages/shared: {}
+
+  packages/store: {}
+
+  packages/worker:
+    dependencies:
+      '@tagdesk/queue':
+        specifier: workspace:*
+        version: link:../queue
+      '@tagdesk/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../store
