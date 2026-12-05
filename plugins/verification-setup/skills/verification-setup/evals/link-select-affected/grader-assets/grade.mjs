@@ -84,6 +84,8 @@ const scenarios = {
   },
   'b15-branch-not-in-record': { change: (r) => touch(join(r, 'packages/client/src/tags/label.js')) },
   'b16-lint-config': { change: (r) => edit(join(r, 'eslint.config.js'), (s) => s.replace("'error'", "'warn'")) },
+  'b18-ci-definition': { change: (r) => edit(join(r, '.github/workflows/ci.yml'), (s) => s + '\n') },
+  'b19-runner-script': { change: (r) => edit(join(r, 'scripts/links.mjs'), (s) => s + '\n') },
   'b17-unit-test-only': { change: (r) => touch(join(r, 'packages/api/test/notes.test.js')) },
 }
 

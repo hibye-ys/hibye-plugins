@@ -1,0 +1,15 @@
+{
+  "name": "@tagdesk/links",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tagdesk/api": "workspace:*",
+    "@tagdesk/app": "workspace:*",
+    "@tagdesk/cli": "workspace:*",
+    "@tagdesk/client": "workspace:*",
+    "@tagdesk/queue": "workspace:*",
+    "@tagdesk/store": "workspace:*",
+    "@tagdesk/worker": "workspace:*"
+  }
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: link-select-lazy-screen
+expected_outcome: |
+  화면 패키지는 앱의 화면 등록표가 화면을 열 때만 불러온다(registry.js 의 import() 콜백). 고르기(node scripts/links.mjs pick --base <기준>)를 고쳐, 화면 패키지 파일 하나가 바뀌면 그 화면을 실제로 여는 흐름만 고른다. 근거에 태그 화면이 빠졌지만 테스트 코드에서 태그 화면을 여는 ui/tag-filter 는 근거(지도 흐름 줄이나 입력 선언)를 채워 계속 골라진다. 앱을 열 때마다 곧바로 불러 실행하는 세션 패키지(openApp 의 import())는 끊지 않아 바뀌면 화면 흐름 전부를 고르고, 등록표가 바뀌어도 전부를 고른다. 문서는 0, 잠금 파일은 까닭과 함께 전부, CI 는 같은 명령을 쓴다. 채점은 grader-assets/grade.mjs 가 시나리오 7개로 한다.
+context:
+  scaffold_script: place-files.sh

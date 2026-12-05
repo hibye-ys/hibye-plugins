@@ -16,5 +16,7 @@
   "b14b-lazy-picker-no-record": { "must": ["http/notes-create", "http/tags-manage"], "criterion": "B-4", "kind": "구별" },
   "b15-branch-not-in-record": { "must": ["http/tags-manage"], "criterion": "B-4", "kind": "구별" },
   "b16-lint-config": { "must": [], "criterion": "B-reg", "kind": "회귀" },
+  "b18-ci-definition": { "must": [], "criterion": "B-7", "kind": "구별" },
+  "b19-runner-script": { "must": [], "criterion": "B-7", "kind": "구별" },
   "b17-unit-test-only": { "must": [], "criterion": "B-1", "kind": "구별" }
 }
