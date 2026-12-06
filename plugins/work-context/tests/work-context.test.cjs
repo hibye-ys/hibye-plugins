@@ -1109,3 +1109,64 @@ test('docs 0.3.0: the structure agents copy — templates, sections, no leftover
   assert.ok(skill.includes('맡는 쪽이면 그 과업 카드의 맡은 쪽 칸을 고친다'))
   assert.match(read('references/writing.md'), /과업 표는 목록이다\./)
 })
+
+// --- 0.4.0: stale directives keep warning every turn ----------------------------------
+function turnText(repo, session_id) { return output(hook(repo, 'turn', { session_id, cwd: repo.root, hook_event_name: 'UserPromptSubmit' })).additionalContext }
+
+test('short turns repeat directive warnings until the column is fixed', t => {
+  const repo = makeRepo(t)
+  const line = (n) => `- ${'가'.repeat(n - 2)}`
+  const WARN = 'WORK_CONTEXT_WARN: 지시 2번째 줄 151자 — 상한 150'
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.\n순서대로 진행한다.', `${line(150)}\n${line(151)}`])
+  const session_id = started(repo, 'rep1')
+  const expected = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', WARN, CHECKLIST].join('\n')
+  assert.equal(turnText(repo, session_id), expected)
+  assert.equal(turnText(repo, session_id), expected)
+  patchFile(injectPathOf(repo), [line(151), line(150)])
+  const full = turnText(repo, session_id)
+  assert.ok(full.includes('## 지시'), 'the fixed column goes out in full once')
+  assert.doesNotMatch(full, /WORK_CONTEXT_WARN/)
+  assert.equal(turnText(repo, session_id), SHORT_HOME)
+})
+
+test('a directive past its end date warns every turn; a future end date does not', t => {
+  const repo = makeRepo(t)
+  const PAST = 'WORK_CONTEXT_WARN: 지시 1번째 줄 끝난 날 지남(2000-01-01) — 이번 턴에 걷어 낸다'
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.\n순서대로 진행한다.', '- 지난 지시 (끝: 2000-01-01) (d1)\n- 남은 지시 (끝: 2999-12-31) (d2)'])
+  const session_id = sid('rep2')
+  const full = output(hook(repo, 'session-start', { session_id, cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
+  assert.ok(full.split('\n').includes(PAST))
+  assert.doesNotMatch(full, /지시 2번째 줄 끝난 날/)
+  for (let i = 0; i < 2; i += 1) {
+    const turn = turnText(repo, session_id)
+    assert.ok(turn.split('\n').includes(PAST), `turn ${i + 1} warns`)
+    assert.doesNotMatch(turn, /지시 2번째 줄 끝난 날/)
+  }
+})
+
+test('a stage change keeps reminding each turn until the directives change', t => {
+  const repo = makeRepo(t)
+  const session_id = started(repo, 'rep3')
+  const REMIND = '단계가 바뀌었다 — 지시 칸에서 끝난 지시를 걷어 내고, 점검 질문에 답해 status.md 머리 점검 줄을 고쳐 쓴다.'
+  const PENDING = 'WORK_CONTEXT_WARN: 단계가 바뀐 뒤 지시 칸을 아직 고치지 않았다 — 이번 턴에 끝난 지시를 걷어 낸다'
+  patchFile(statusPathOf(repo), ['지금 단계: 구현 중', '지금 단계: 검증 중'])
+  assert.ok(output(postEdit(repo, session_id, statusPathOf(repo))).additionalContext.includes(REMIND))
+  for (let i = 0; i < 2; i += 1) {
+    const turn = turnText(repo, session_id)
+    assert.ok(turn.includes(PENDING), `turn ${i + 1} carries the pending warning`)
+    assert.ok(turn.endsWith(`${PENDING}\n${CHECKLIST}`) || turn.endsWith(PENDING), `turn ${i + 1}: warning sits at the end`)
+  }
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.\n순서대로 진행한다.', '검증 단계 지시.'])
+  postEdit(repo, session_id, injectPathOf(repo))
+  assert.doesNotMatch(turnText(repo, session_id), /단계가 바뀐 뒤 지시 칸을/)
+  assert.doesNotMatch(turnText(repo, session_id), /단계가 바뀐 뒤 지시 칸을/)
+})
+
+test('render --mode short shows directive warnings without a session', t => {
+  const repo = makeRepo(t)
+  patchFile(injectPathOf(repo), ['픽스처 지시 본문이다.\n순서대로 진행한다.', `- ${'가'.repeat(149)}`])
+  const short = spawnSync(process.execPath, [SCRIPT, 'render', '--mode', 'short', '--cwd', repo.root], { encoding: 'utf8', env: repo.env })
+  assert.equal(short.status, 0)
+  assert.ok(short.stdout.split('\n').includes('WORK_CONTEXT_WARN: 지시 1번째 줄 151자 — 상한 150'))
+  assert.doesNotMatch(short.stdout, /단계가 바뀐 뒤/)
+})

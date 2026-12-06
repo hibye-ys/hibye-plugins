@@ -622,6 +622,11 @@ function columnText(heading, lines) {
   return [`## ${heading}`, ...lines].join('\n')
 }
 
+function localDate(now = new Date()) {
+  const two = (n) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
+}
+
 // Length limits warn, never block: a warning line names the column, its size and the limit.
 function lengthWarnings(ctx) {
   const out = []
@@ -631,6 +636,8 @@ function lengthWarnings(ctx) {
     const body = ctx.injectParsed.sections['지시'] ?? ''
     body.split('\n').filter((line) => line.trim() !== '').forEach((line, i) => {
       if (line.length > DIRECTIVE_LINE_LIMIT) warn('지시', `지시 ${i + 1}번째 줄`, line.length, DIRECTIVE_LINE_LIMIT)
+      const ended = /\(끝: (\d{4}-\d{2}-\d{2})\)/.exec(line)
+      if (ended && ended[1] < localDate()) out.push({ key: '지시', text: `WORK_CONTEXT_WARN: 지시 ${i + 1}번째 줄 끝난 날 지남(${ended[1]}) — 이번 턴에 걷어 낸다` })
     })
     if (body.length > DIRECTIVE_SECTION_LIMIT) warn('지시', '지시 칸', body.length, DIRECTIVE_SECTION_LIMIT)
   }
@@ -870,7 +877,7 @@ function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = nul
   return cut
 }
 
-function renderShortText(ctx) {
+function renderShortText(ctx, extra = []) {
   if (!ctx.plan.planRel) return checklistText()
   let goal = ''
   let changed = []
@@ -881,7 +888,8 @@ function renderShortText(ctx) {
   }
   if (!goal) goal = `(${ctx.plan.injectRel}의 '## 목표' 없음)`
   const cut = (line) => Array.from(line).slice(0, SHORT_GOAL_CHARS).join('')
-  return [`WORK_CONTEXT short · 목표: ${cut(goal)}`, ...changed.map(cut), checklistText()].join('\n')
+  const warns = lengthWarnings(ctx).filter((w) => w.key === '지시').map((w) => w.text)
+  return [`WORK_CONTEXT short · 목표: ${cut(goal)}`, ...changed.map(cut), ...warns, ...extra, checklistText()].join('\n')
 }
 
 // --- fingerprint + per-session records -------------------------------------------
@@ -942,8 +950,8 @@ function sessionIdOf(input) {
   return typeof input.agent_id === 'string' && input.agent_id ? `${input.session_id}:${input.agent_id}` : input.session_id
 }
 
-function writeFullRecord(file, input, ctx) {
-  writeRecord(file, { version: RECORD_VERSION, session_id: sessionIdOf(input), root: ctx.root, fingerprint: fingerprintOf(ctx), fields: columnPrints(ctx), head: headState(ctx), plan_folder: ctx.plan.planRel, updated_at: new Date().toISOString() })
+function writeFullRecord(file, input, ctx, extra = {}) {
+  writeRecord(file, { version: RECORD_VERSION, session_id: sessionIdOf(input), root: ctx.root, fingerprint: fingerprintOf(ctx), fields: columnPrints(ctx), head: headState(ctx), plan_folder: ctx.plan.planRel, updated_at: new Date().toISOString(), ...extra })
 }
 
 function sameFile(root, filePath, targetAbs) {
@@ -992,11 +1000,14 @@ function runTurn({ input, env = process.env, writeStdout = (value) => process.st
     root = ctx.root
     const sessionId = sessionIdOf(input)
     const record = sessionId ? readRecord(recordPath(sessionId, ctx.root, env)) : null
+    const prints = ctx.plan.planRel ? columnPrints(ctx) : {}
+    const pending = record && record.pendingCleanup && prints['지시'] === record.pendingCleanup.directives ? record.pendingCleanup : null
     if (!record || record.fingerprint !== fingerprintOf(ctx)) {
-      if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx)
-      writeStdout(hookJson('UserPromptSubmit', buildFullText(ctx, { maxEnvelopeBytes })))
+      if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx, { pendingCleanup: pending })
+      const full = buildFullText(ctx, { maxEnvelopeBytes })
+      writeStdout(hookJson('UserPromptSubmit', pending ? `${full}\n\n${STAGE_PENDING_WARN}` : full))
     } else {
-      writeStdout(hookJson('UserPromptSubmit', renderShortText(ctx)))
+      writeStdout(hookJson('UserPromptSubmit', renderShortText(ctx, pending ? [STAGE_PENDING_WARN] : [])))
     }
   } catch (error) { writeStdout(hookJson('UserPromptSubmit', failText(error, root))) }
   return 0
@@ -1217,6 +1228,7 @@ function runCheckpoint({ input, env, commands, writeStdout }) {
 }
 
 const STAGE_CHANGED_LINE = '단계가 바뀌었다 — 지시 칸에서 끝난 지시를 걷어 내고, 점검 질문에 답해 status.md 머리 점검 줄을 고쳐 쓴다.'
+const STAGE_PENDING_WARN = 'WORK_CONTEXT_WARN: 단계가 바뀐 뒤 지시 칸을 아직 고치지 않았다 — 이번 턴에 끝난 지시를 걷어 낸다'
 
 function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null } = {}) {
   // A call that edits files (apply_patch text in any shape) is an edit, whatever else it looks like.
@@ -1249,7 +1261,8 @@ function runPostEdit({ input, env = process.env, writeStdout = (value) => proces
     const before = record.head || null
     const stageChanged = before !== null && before.stage !== null && now.stage !== null && before.stage !== now.stage
     const remind = stageChanged && before.check === now.check
-    writeFullRecord(file, input, ctx)
+    const pending = remind ? { stage: now.stage, directives: prints['지시'] } : (record.pendingCleanup && prints['지시'] === record.pendingCleanup.directives ? record.pendingCleanup : null)
+    writeFullRecord(file, input, ctx, { pendingCleanup: pending })
     if (changed.length === 0) return 0
     const warns = lengthWarnings(ctx).filter((w) => changed.includes(w.key)).map((w) => w.text)
     const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map((key) => columnText(key, planColumnLines(ctx, key)))]
