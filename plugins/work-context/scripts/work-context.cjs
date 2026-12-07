@@ -170,11 +170,16 @@ function parseStatusHead(text, fileRel) {
   const errors = []
   const warnings = []
   if (!lines[0] || !lines[0].startsWith('# ')) errors.push(`${fileRel}: 첫 줄이 '# ...' 제목이 아니다`)
-  if (lines.length < 2 || lines[1].trim() !== '') errors.push(`${fileRel}: 제목 바로 다음 줄이 빈 줄이 아니다`)
+  // The head belongs on line 3, after the title and one blank line. A head pushed down by an extra
+  // blank line or a section above it is still read (by its first field) and reported, never lost.
+  const found = lines.findIndex((line, i) => i > 0 && line.startsWith(`${STATUS_FIELDS[0]}:`))
+  const start = found > 0 ? found : 2
+  if (start !== 2) warnings.push(`${fileRel}: 머리가 ${start + 1}번째 줄에서 시작한다 — 제목 바로 다음 빈 줄 하나 뒤(3번째 줄)에 머리를 둔다`)
+  else if (lines.length < 2 || lines[1].trim() !== '') errors.push(`${fileRel}: 제목 바로 다음 줄이 빈 줄이 아니다`)
   STATUS_FIELDS.forEach((field, i) => {
-    const line = lines[2 + i]
+    const line = lines[start + i]
     if (line === undefined) { errors.push(`${fileRel}: '${field}:' 줄이 없다`); return }
-    if (!line.startsWith(`${field}:`)) { errors.push(`${fileRel}: ${i + 3}번째 줄이 '${field}:'로 시작하지 않는다`); return }
+    if (!line.startsWith(`${field}:`)) { errors.push(`${fileRel}: ${start + i + 1}번째 줄이 '${field}:'로 시작하지 않는다`); return }
     headLines.push(line)
     const value = line.slice(field.length + 1).trim()
     if (!value) { errors.push(`${fileRel}: '${field}:' 값이 비었다`); return }
@@ -182,21 +187,21 @@ function parseStatusHead(text, fileRel) {
   })
   if (head['상태'] && !STATUS_VALUES.includes(head['상태'])) errors.push(`${fileRel}: '상태:' 값이 '진행|멈춤|끝남'이 아니다`)
   // Optional seventh line: the latest check answer, rewritten in place.
-  const checkLine = lines[2 + STATUS_FIELDS.length]
+  const checkLine = lines[start + STATUS_FIELDS.length]
   if (checkLine !== undefined && checkLine.startsWith(`${CHECK_FIELD}:`)) {
     const value = checkLine.slice(CHECK_FIELD.length + 1).trim()
     // An optional line must never hide the plan folder: an empty one is only reported.
     if (!value) warnings.push(`${fileRel}: '${CHECK_FIELD}:' 줄이 비었다 — 줄을 지우거나 답 한 줄을 적는다`)
     else { headLines.push(checkLine); head[CHECK_FIELD] = value }
   }
-  return { head, headLines, errors, warnings, body: statusBody(lines) }
+  return { head, headLines, errors, warnings, body: statusBody(lines, start) }
 }
 
 // status.md is the head and nothing else. The head is the six fields, then at most the optional
 // 점검 and 계획 lines in either order (an empty 점검 line is still a head line). Whatever
 // non-blank text follows is body: counted here, reported by the full injection only.
-function statusBody(lines) {
-  let at = 2 + STATUS_FIELDS.length
+function statusBody(lines, start = 2) {
+  let at = start + STATUS_FIELDS.length
   const seen = new Set()
   while (lines[at] !== undefined) {
     const field = [CHECK_FIELD, PLAN_LINK_FIELD].find((name) => lines[at].startsWith(`${name}:`))
@@ -332,6 +337,7 @@ function loadMemoryIndex({ config }) {
   return { indexRel, indexAbs, listLines }
 }
 
+const MEMORY_LINK_TITLE = /^(- \[[^\]]*\]\([^)]*\))/u
 const MEMORY_LINK = /\[[^\]]*\]\(([^)]+)\)/gu
 
 function resolveMemoryCheck({ repoRoot = process.cwd(), config, ...options } = {}) {
@@ -435,7 +441,7 @@ function scanPlanHeads(root, plansDirRel) {
     } catch { continue }
     const parsed = parseStatusHead(text, statusRel)
     if (parsed.errors.length > 0) {
-      if ((text.split('\n')[2] || '').startsWith('작업 id:')) broken.push({ rel, error: parsed.errors[0], mtimeMs: fs.statSync(statusAbs).mtimeMs })
+      if (text.split('\n').some((line, i) => i > 0 && line.startsWith(`${STATUS_FIELDS[0]}:`))) broken.push({ rel, error: parsed.errors[0], mtimeMs: fs.statSync(statusAbs).mtimeMs })
       continue
     }
     found.push({ rel, abs: path.dirname(statusAbs), head: parsed.head, mtimeMs: fs.statSync(statusAbs).mtimeMs })
@@ -595,19 +601,22 @@ function intentLines(ctx) {
   return { lines, warns }
 }
 
-// tier 0 = whole index; 1 = first `###` section only; 2 = just the pointer. Tiers 1 and 2 exist for hosts
-// with a hard ceiling and always say so in the text.
+// tier 0 = whole index; 1 = first `###` section only; 2 = that section's link titles only (the text after
+// the link is dropped); 3 = just the pointer. The first section holds the lines read on every task, so it
+// goes last. Tiers 1 to 3 exist for hosts with a hard ceiling and always say so in the text.
 function memoryLines(ctx, tier = 0) {
   if (ctx.memoryError) {
     const indexRel = `${ctx.settings.memory.directory}/${ctx.settings.memory.index}`
     return [`${indexRel} 읽기 실패: ${ctx.memoryError}`]
   }
   const { indexRel, listLines } = ctx.memory
-  if (tier === 2) return [indexRel, `메모리 인덱스는 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
-  if (tier === 1) {
+  if (tier === 3) return [indexRel, `메모리 인덱스는 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
+  if (tier === 1 || tier === 2) {
     const second = listLines.findIndex((line, i) => i > 0 && line.startsWith('### '))
     if (!listLines[0]?.startsWith('### ') || second < 0) return null
-    return [indexRel, ...listLines.slice(0, second), `나머지 절은 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
+    const first = listLines.slice(0, second)
+    const shown = tier === 1 ? first : first.map((line) => MEMORY_LINK_TITLE.exec(line)?.[1] ?? line)
+    return [indexRel, ...shown, `${tier === 1 ? '나머지 절은' : '첫 절의 설명과 나머지 절은'} 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
   }
   return [indexRel, ...listLines, '해당 줄의 상세 파일은 그 작업 전에 연다.']
 }
@@ -829,7 +838,8 @@ function assembleFull(ctx, memoryTier, groupShape = false) {
     if (lines === null) return null
     columns.push({ label: '메모리', text: columnText('메모리 인덱스', lines) })
     if (memoryTier === 1) warns.push('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다')
-    if (memoryTier === 2) warns.push('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다')
+    if (memoryTier === 2) warns.push('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절의 제목만으로 줄였다')
+    if (memoryTier === 3) warns.push(`WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다 — 매번 읽을 줄도 빠졌다. 일을 시작하거나 맡기기 전에 ${ctx.memory.indexRel} 를 연다`)
   }
   const bodyChars = columns.reduce((sum, col) => sum + col.text.length, 0)
   if (bodyChars > MAX_FULL_CHARS) {
@@ -858,7 +868,7 @@ function cutFull(built, keep) {
 function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null } = {}) {
   const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson('UserPromptSubmit', text), 'utf8') <= maxEnvelopeBytes)
   const foldable = ctx.plan.planRel && structureWarnings(ctx).length > 1
-  const attempts = [[0, false], ...(foldable ? [[0, true]] : []), [1, foldable], [2, foldable]]
+  const attempts = [[0, false], ...(foldable ? [[0, true]] : []), [1, foldable], [2, foldable], [3, foldable]]
   ctx.shapeGrouped = false
   let last = null
   let lastGrouped = false
@@ -888,7 +898,8 @@ function renderShortText(ctx, extra = []) {
   }
   if (!goal) goal = `(${ctx.plan.injectRel}의 '## 목표' 없음)`
   const cut = (line) => Array.from(line).slice(0, SHORT_GOAL_CHARS).join('')
-  const warns = lengthWarnings(ctx).filter((w) => w.key === '지시').map((w) => w.text)
+  // Directive and head warnings repeat every turn until the files are fixed.
+  const warns = lengthWarnings(ctx).map((w) => w.text)
   return [`WORK_CONTEXT short · 목표: ${cut(goal)}`, ...changed.map(cut), ...warns, ...extra, checklistText()].join('\n')
 }
 
