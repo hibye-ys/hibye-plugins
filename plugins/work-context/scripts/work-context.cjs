@@ -804,7 +804,14 @@ function groupedShapeLine(shape) {
   return `WORK_CONTEXT_WARN: 계획 폴더 꼴 경고 ${total}건 — ${shape.map((item) => `${item.kind} ${item.count}`).join(' · ')} (render --mode full 로 전부 본다)`
 }
 
-function assembleFull(ctx, memoryTier, groupShape = false) {
+function memoryTierWarn(ctx, tier) {
+  if (tier === 1) return 'WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'
+  if (tier === 2) return 'WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절의 제목만으로 줄였다'
+  if (tier === 3) return `WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다 — 매번 읽을 줄도 빠졌다. 일을 시작하거나 맡기기 전에 ${ctx.memory.indexRel} 를 연다`
+  return null
+}
+
+function assembleFull(ctx, memoryTier, groupShape = false, splitMemory = false) {
   const columns = []
   const head = []
   const warns = []
@@ -833,13 +840,12 @@ function assembleFull(ctx, memoryTier, groupShape = false) {
     columns.push({ label: 'intent', text: columnText('운영 결정 인덱스', intent.lines) })
     warns.push(...intent.warns)
   }
-  if (ctx.settings.memory) {
+  if (ctx.settings.memory && !splitMemory) {
     const lines = memoryLines(ctx, memoryTier)
     if (lines === null) return null
     columns.push({ label: '메모리', text: columnText('메모리 인덱스', lines) })
-    if (memoryTier === 1) warns.push('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다')
-    if (memoryTier === 2) warns.push('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절의 제목만으로 줄였다')
-    if (memoryTier === 3) warns.push(`WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다 — 매번 읽을 줄도 빠졌다. 일을 시작하거나 맡기기 전에 ${ctx.memory.indexRel} 를 연다`)
+    const narrowed = ctx.memoryError ? null : memoryTierWarn(ctx, memoryTier)
+    if (narrowed) warns.push(narrowed)
   }
   const bodyChars = columns.reduce((sum, col) => sum + col.text.length, 0)
   if (bodyChars > MAX_FULL_CHARS) {
@@ -865,7 +871,9 @@ function cutFull(built, keep) {
 // column's size. Past the ceiling the shape warnings are first folded into one line (they are upkeep
 // notices, not what the work reads), then the memory index is narrowed (first section, then a pointer)
 // and only then is the text cut, with a note naming what was lost.
-function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null } = {}) {
+// With splitMemory the memory index is left out: the host runs a second hook that carries it as its own
+// string (buildMemoryText), so nothing here has to shrink to make room for it.
+function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null, splitMemory = false } = {}) {
   const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson('UserPromptSubmit', text), 'utf8') <= maxEnvelopeBytes)
   const foldable = ctx.plan.planRel && structureWarnings(ctx).length > 1
   const attempts = [[0, false], ...(foldable ? [[0, true]] : []), [1, foldable], [2, foldable], [3, foldable]]
@@ -873,8 +881,8 @@ function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = nul
   let last = null
   let lastGrouped = false
   for (const [tier, grouped] of attempts) {
-    if (tier > 0 && !ctx.settings.memory) break
-    const built = assembleFull(ctx, tier, grouped)
+    if (tier > 0 && (!ctx.settings.memory || splitMemory)) break
+    const built = assembleFull(ctx, tier, grouped, splitMemory)
     if (built === null) continue
     if (fits(built.text)) { ctx.shapeGrouped = grouped; return built.text }
     last = built
@@ -885,6 +893,21 @@ function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = nul
   let cut = cutFull(last, keep)
   while (!fits(cut) && keep > 0) { keep = Math.floor(keep * 0.97); cut = cutFull(last, keep) }
   return cut
+}
+
+// The memory index alone, for the hosts that measure each hook's string apart (Claude Code). It narrows by
+// the same tiers as the shared text, but only when the index is too big for a ceiling of its own.
+function buildMemoryText(ctx, { maxChars = HARD_FULL_CHARS } = {}) {
+  const head = `WORK_CONTEXT memory · checkout: ${ctx.root}`
+  let text = ''
+  for (const tier of [0, 1, 2, 3]) {
+    const lines = memoryLines(ctx, tier)
+    if (lines === null) continue
+    const narrowed = ctx.memoryError ? null : memoryTierWarn(ctx, tier)
+    text = [[head, ...(narrowed ? [narrowed] : [])].join('\n'), columnText('메모리 인덱스', lines)].join('\n\n')
+    if (text.length <= maxChars) return text
+  }
+  return `${Array.from(text).slice(0, maxChars - CUT_NOTE_RESERVE).join('')}\n잘림: 메모리(일부)`
 }
 
 function renderShortText(ctx, extra = []) {
@@ -990,7 +1013,7 @@ function startDirFromInput(input) {
   return process.cwd()
 }
 
-function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null } = {}) {
+function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
   let root = null
   try {
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
@@ -998,12 +1021,31 @@ function runSessionStart({ input, env = process.env, writeStdout = (value) => pr
     root = ctx.root
     const sessionId = sessionIdOf(input)
     if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx)
-    writeStdout(hookJson('SessionStart', buildFullText(ctx, { maxEnvelopeBytes })))
+    writeStdout(hookJson('SessionStart', buildFullText(ctx, { maxEnvelopeBytes, splitMemory })))
   } catch (error) { writeStdout(hookJson('SessionStart', failText(error, root))) }
   return 0
 }
 
-function runTurn({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null } = {}) {
+// The memory index as its own hook output. Session start (compact included) always carries it; a turn
+// carries it only for a session that has no record of being shown it, or that has no session id at all,
+// which is when the full text is sent on a turn. Its record is a file of its own: this hook and the
+// full-text hook run side by side.
+function runMemory({ input, event, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
+  let root = null
+  try {
+    const ctx = loadContext({ startDir: startDirFromInput(input), env })
+    if (!ctx.enabled || !ctx.settings.memory) return 0
+    root = ctx.root
+    const sessionId = sessionIdOf(input)
+    const file = sessionId ? recordPath(`${sessionId}:memory`, ctx.root, env) : null
+    if (event === 'UserPromptSubmit' && file && fs.existsSync(file)) return 0
+    if (file) writeRecord(file, { version: RECORD_VERSION, session_id: sessionId, root: ctx.root, shown: 'memory', updated_at: new Date().toISOString() })
+    writeStdout(hookJson(event, buildMemoryText(ctx)))
+  } catch (error) { writeStdout(hookJson(event, failText(error, root))) }
+  return 0
+}
+
+function runTurn({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
   let root = null
   try {
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
@@ -1015,7 +1057,7 @@ function runTurn({ input, env = process.env, writeStdout = (value) => process.st
     const pending = record && record.pendingCleanup && prints['지시'] === record.pendingCleanup.directives ? record.pendingCleanup : null
     if (!record || record.fingerprint !== fingerprintOf(ctx)) {
       if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx, { pendingCleanup: pending })
-      const full = buildFullText(ctx, { maxEnvelopeBytes })
+      const full = buildFullText(ctx, { maxEnvelopeBytes, splitMemory })
       writeStdout(hookJson('UserPromptSubmit', pending ? `${full}\n\n${STAGE_PENDING_WARN}` : full))
     } else {
       writeStdout(hookJson('UserPromptSubmit', renderShortText(ctx, pending ? [STAGE_PENDING_WARN] : [])))
@@ -1241,7 +1283,7 @@ function runCheckpoint({ input, env, commands, writeStdout }) {
 const STAGE_CHANGED_LINE = '단계가 바뀌었다 — 지시 칸에서 끝난 지시를 걷어 내고, 점검 질문에 답해 status.md 머리 점검 줄을 고쳐 쓴다.'
 const STAGE_PENDING_WARN = 'WORK_CONTEXT_WARN: 단계가 바뀐 뒤 지시 칸을 아직 고치지 않았다 — 이번 턴에 끝난 지시를 걷어 낸다'
 
-function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null } = {}) {
+function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
   // A call that edits files (apply_patch text in any shape) is an edit, whatever else it looks like.
   const candidates = collectEditCandidates(input?.tool_input)
   if (candidates.length === 0) {
@@ -1263,7 +1305,7 @@ function runPostEdit({ input, env = process.env, writeStdout = (value) => proces
     if (!record || !record.fields || typeof record.fields !== 'object' || record.plan_folder !== ctx.plan.planRel) {
       // Nothing known about what this session was shown for this plan folder: send everything.
       if (file) writeFullRecord(file, input, ctx)
-      writeStdout(hookJson('PostToolUse', buildFullText(ctx, { maxEnvelopeBytes })))
+      writeStdout(hookJson('PostToolUse', buildFullText(ctx, { maxEnvelopeBytes, splitMemory })))
       return 0
     }
     const prints = columnPrints(ctx)
@@ -1322,7 +1364,8 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|render|check-memory> [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
+  const usage = 'usage: work-context <session-start|turn|post-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
+  const MEMORY_EVENTS = { 'session-start-memory': 'SessionStart', 'turn-memory': 'UserPromptSubmit' }
   try {
     if (command === 'render') {
       let mode = 'full'
@@ -1345,12 +1388,14 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
       }
       return runCheckMemory({ project, env, writeStdout: out, writeStderr: err })
     }
-    if (command === 'session-start' || command === 'turn' || command === 'post-edit') {
+    if (command === 'session-start' || command === 'turn' || command === 'post-edit' || MEMORY_EVENTS[command]) {
       const payload = readHookInput(input)
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('hook input must be an object')
-      if (command === 'session-start') return runSessionStart({ input: payload, env, writeStdout: out, maxEnvelopeBytes })
-      if (command === 'turn') return runTurn({ input: payload, env, writeStdout: out, maxEnvelopeBytes })
-      return runPostEdit({ input: payload, env, writeStdout: out, maxEnvelopeBytes })
+      if (MEMORY_EVENTS[command]) return runMemory({ input: payload, event: MEMORY_EVENTS[command], env, writeStdout: out })
+      const splitMemory = argv.slice(1).includes('--split-memory')
+      if (command === 'session-start') return runSessionStart({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
+      if (command === 'turn') return runTurn({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
+      return runPostEdit({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
     }
     err(usage)
     return 0
@@ -1359,11 +1404,12 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
     if (command === 'session-start') { out(hookJson('SessionStart', failText(error))); return 0 }
     if (command === 'turn') { out(hookJson('UserPromptSubmit', failText(error))); return 0 }
     if (command === 'post-edit') { out(hookJson('PostToolUse', failText(error))); return 0 }
+    if (MEMORY_EVENTS[command]) { out(hookJson(MEMORY_EVENTS[command], failText(error))); return 0 }
     if (command === 'check-memory') { err(usage); return 2 }
     err(usage)
     return 0
   }
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, renderShortText, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
+module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, renderShortText, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
 if (require.main === module) process.exitCode = runCli()

@@ -1227,3 +1227,105 @@ test('memory: a first section too big whole keeps every link title before the po
   assert.ok(pointer.length <= runtime.HARD_FULL_CHARS)
   assert.ok(pointer.split('\n').includes(MEMORY_POINTER_WARN), 'the pointer warning names what is out and what to do')
 })
+
+// --- 0.6.0: the memory index rides its own hook on Claude Code -------------------------------------
+// Claude Code measures each hook's additionalContext string on its own, so the index gets a whole
+// ceiling to itself instead of sharing one with the plan columns and the intent index.
+function hookArgs(repo, args, input) {
+  const result = spawnSync(process.execPath, [SCRIPT, ...args], { input: JSON.stringify(input), encoding: 'utf8', env: repo.env })
+  assert.equal(result.status, 0, `${args.join(' ')} exited ${result.status}: ${result.stderr}`)
+  return result
+}
+const startOf = (repo, tag) => ({ session_id: sid(tag), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })
+const turnOf = (repo, tag) => ({ session_id: sid(tag), cwd: repo.root, hook_event_name: 'UserPromptSubmit' })
+const splitStart = (repo, tag) => output(hookArgs(repo, ['session-start', '--split-memory'], startOf(repo, tag))).additionalContext
+const memoryStart = (repo, tag) => output(hookArgs(repo, ['session-start-memory'], startOf(repo, tag)))
+
+test('memory hook: with --split-memory the full text leaves the index out and session-start-memory carries it whole', t => {
+  const repo = makeRepo(t)
+  const main = splitStart(repo, 'm1')
+  assert.match(main, /WORK_CONTEXT full/)
+  assert.ok(main.includes('## 운영 결정 인덱스') && main.includes(CHECKLIST), 'the other columns stay')
+  assert.ok(!main.includes('## 메모리 인덱스') && !main.includes('픽스처 교훈'), 'no memory column in the split full text')
+  const memory = memoryStart(repo, 'm1')
+  assert.equal(memory.hookEventName, 'SessionStart')
+  assert.ok(memory.additionalContext.startsWith(`WORK_CONTEXT memory · checkout: ${fs.realpathSync(repo.root)}\n\n## 메모리 인덱스\ndocs/memory/MEMORY.md\n`), memory.additionalContext.slice(0, 200))
+  for (const needle of ['- [픽스처 교훈](detail.md)', '- [다른 교훈](other.md)', '해당 줄의 상세 파일은 그 작업 전에 연다.']) assert.ok(memory.additionalContext.includes(needle), `missing: ${needle}`)
+  assert.doesNotMatch(memory.additionalContext, /WORK_CONTEXT_WARN|## 목표|## 운영 결정 인덱스/)
+  assert.ok(startText(repo, 'm1-joint').includes('## 메모리 인덱스'), 'without the flag the index stays in the one text (Codex, Muse)')
+})
+
+test('memory hook: an index that one shared text had to narrow stays whole in its own string', t => {
+  const repo = makeRepo(t)
+  sectionedMemory(repo, 5, 235)
+  assert.ok(startText(repo, 'm2-joint').includes('나머지 절은 한도에 맞춰 줄였다'), 'the shared text narrows this index')
+  const main = splitStart(repo, 'm2')
+  assert.doesNotMatch(main, /줄였다|잘림|WORK_CONTEXT_WARN: 전체/)
+  const memory = memoryStart(repo, 'm2').additionalContext
+  assert.ok(memory.length <= runtime.HARD_FULL_CHARS, `memory text is ${memory.length} chars`)
+  assert.ok(memory.includes('### 매번 적용') && memory.includes('### 작업별 인덱스') && memory.includes('작업 000') && memory.includes('작업 234'), 'every section and line is in')
+  assert.doesNotMatch(memory, /줄였다|잘림|WORK_CONTEXT_WARN/)
+})
+
+test('memory hook: an index too big even on its own narrows by the same steps and says so', t => {
+  const repo = makeRepo(t)
+  sectionedMemory(repo, 5, 400)
+  const memory = memoryStart(repo, 'm3').additionalContext
+  assert.ok(memory.length <= runtime.HARD_FULL_CHARS, `memory text is ${memory.length} chars`)
+  assert.ok(memory.includes('### 매번 적용') && memory.includes('- [항상 004 — 매번 읽는다](always-004.md)'), 'the first section stays whole')
+  assert.ok(!memory.includes('### 작업별 인덱스') && !memory.includes('작업 000'))
+  assert.ok(memory.includes('나머지 절은 한도에 맞춰 줄였다 — docs/memory/MEMORY.md 를 직접 연다'))
+  assert.ok(memory.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'))
+  sectionedMemory(repo, 400, 5)
+  const pointer = memoryStart(repo, 'm3b').additionalContext
+  assert.ok(pointer.includes('- [항상 399 — 매번 읽는다](always-399.md)') || pointer.split('\n').includes(MEMORY_POINTER_WARN), 'a first section too big keeps its titles or says the always lines are out')
+  assert.ok(pointer.length <= runtime.HARD_FULL_CHARS)
+})
+
+test('memory hook: turn-memory speaks once for a session never shown the index and stays silent after session-start-memory', t => {
+  const repo = makeRepo(t)
+  memoryStart(repo, 'm4a')
+  assert.equal(hookArgs(repo, ['turn-memory'], turnOf(repo, 'm4a')).stdout, '', 'shown at session start: nothing on the turn')
+  const first = output(hookArgs(repo, ['turn-memory'], turnOf(repo, 'm4b')))
+  assert.equal(first.hookEventName, 'UserPromptSubmit')
+  assert.ok(first.additionalContext.startsWith('WORK_CONTEXT memory') && first.additionalContext.includes('- [픽스처 교훈](detail.md)'))
+  assert.equal(hookArgs(repo, ['turn-memory'], turnOf(repo, 'm4b')).stdout, '', 'once per session')
+  const compact = output(hookArgs(repo, ['session-start-memory'], { ...startOf(repo, 'm4b'), source: 'compact' }))
+  assert.ok(compact.additionalContext.includes('- [픽스처 교훈](detail.md)'), 'session start (compact too) always carries it')
+  const bare = { cwd: repo.root, hook_event_name: 'UserPromptSubmit' }
+  for (let i = 0; i < 2; i++) assert.ok(output(hookArgs(repo, ['turn-memory'], bare)).additionalContext.includes('- [픽스처 교훈](detail.md)'), 'no session id: every turn, as the full text does')
+})
+
+test('memory hook: no memory setting or no config prints nothing, and an unreadable index says so', t => {
+  const { memory: _memory, ...withoutMemory } = CONFIG
+  const off = makeRepo(t, { config: withoutMemory })
+  assert.equal(hookArgs(off, ['session-start-memory'], startOf(off, 'm5a')).stdout, '')
+  assert.equal(hookArgs(off, ['turn-memory'], turnOf(off, 'm5a')).stdout, '')
+  const none = makeRepo(t, { config: null })
+  assert.equal(hookArgs(none, ['session-start-memory'], startOf(none, 'm5b')).stdout, '')
+  const broken = makeRepo(t)
+  fs.rmSync(path.join(broken.root, 'docs/memory/MEMORY.md'))
+  assert.ok(memoryStart(broken, 'm5c').additionalContext.includes('docs/memory/MEMORY.md 읽기 실패'))
+})
+
+test('memory hook: the turn and plan-edit full texts leave the index out under --split-memory too', t => {
+  const repo = makeRepo(t)
+  const turn = output(hookArgs(repo, ['turn', '--split-memory'], turnOf(repo, 'm6a'))).additionalContext
+  assert.match(turn, /WORK_CONTEXT full/)
+  assert.ok(!turn.includes('## 메모리 인덱스'))
+  const edit = { session_id: sid('m6b'), cwd: repo.root, hook_event_name: 'PostToolUse', tool_name: 'Edit', tool_input: { file_path: path.join(repo.root, PLAN_REL, 'inject.md') } }
+  const post = output(hookArgs(repo, ['post-edit', '--split-memory'], edit)).additionalContext
+  assert.match(post, /WORK_CONTEXT full/)
+  assert.ok(!post.includes('## 메모리 인덱스'))
+})
+
+test('memory hook: Claude hooks.json splits the index out on session start and on the turn; Codex keeps the one text', () => {
+  const hooksDir = path.resolve(__dirname, '../hooks')
+  const claude = JSON.parse(fs.readFileSync(path.join(hooksDir, 'hooks.json'), 'utf8'))
+  const codex = JSON.parse(fs.readFileSync(path.join(hooksDir, 'codex.json'), 'utf8'))
+  const commands = (file, event) => file.hooks[event].flatMap((group) => group.hooks.map((h) => h.command.replace(/^.*work-context\.cjs" /, '')))
+  assert.deepEqual(commands(claude, 'SessionStart'), ['session-start --split-memory', 'session-start-memory'])
+  assert.deepEqual(commands(claude, 'UserPromptSubmit'), ['turn --split-memory', 'turn-memory'])
+  assert.deepEqual(commands(claude, 'PostToolUse'), ['post-edit --split-memory'])
+  assert.deepEqual(['SessionStart', 'UserPromptSubmit', 'PostToolUse'].flatMap((event) => commands(codex, event)), ['session-start', 'turn', 'post-edit'])
+})
