@@ -5,18 +5,6 @@
   },
   "plugins": [
     {
-      "name": "backend-ts",
-      "source": {
-        "source": "local",
-        "path": "./plugins/backend-ts"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_INSTALL"
-      },
-      "category": "Developer Tools"
-    },
-    {
       "name": "skill-feedback",
       "source": {
         "source": "local",

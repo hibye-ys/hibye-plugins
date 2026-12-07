@@ -12,8 +12,8 @@
 #   setup-project.sh --list
 #   setup-project.sh <project-dir> [--plugin <name>]... [--skills a,b,c] [--tools claude,codex,opencode,antigravity] [--no-hooks]
 # 예:
-#   setup-project.sh ~/proj --plugin backend-ts
-#   setup-project.sh ~/proj --plugin backend-ts --tools claude,codex,antigravity
+#   setup-project.sh ~/proj --plugin work-context
+#   setup-project.sh ~/proj --plugin work-context --tools claude,codex,antigravity
 set -euo pipefail
 
 MARKET="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,7 +62,7 @@ fi
 [ -n "$PROJECT" ] || { echo "ERROR: <project-dir> 필요 (또는 --list)" >&2; exit 2; }
 [ -d "$PROJECT" ] || { echo "ERROR: 프로젝트 디렉토리 없음: $PROJECT" >&2; exit 2; }
 PROJECT="$(cd "$PROJECT" && pwd)"
-[ ${#SEL_PLUGINS[@]} -gt 0 ] || SEL_PLUGINS=("backend-ts")
+[ ${#SEL_PLUGINS[@]} -gt 0 ] || { echo "ERROR: --plugin <name> 필요 (목록: --list)" >&2; echo "사용법: setup-project.sh <project-dir> --plugin <name> [--skills a,b,c] [--tools ...] [--no-hooks]" >&2; exit 2; }
 
 link() { # src(abs) dst — 멱등 symlink, 비-symlink 충돌은 경고만
   local src="$1" dst="$2"
@@ -124,19 +124,6 @@ for plugin in "${SEL_PLUGINS[@]}"; do
 
   # ---- 1) skills ----
   if [ -d "$PP/skills" ]; then
-    if [ "$plugin" = "backend-ts" ]; then
-      [ -z "$SKILLS_CSV" ] || echo "    WARN: backend-ts --skills 선택은 무시 — 단일 catalog 링크 사용"
-      prune_plugin_skill_links "$plugin" "$PROJECT/.agents/skills" "$PROJECT/.claude/skills"
-      if has_tool codex; then
-        mkdir -p "$PROJECT/.codex/skills"
-        link "$PP/skills" "$PROJECT/.codex/skills/$plugin" || true
-      fi
-      if has_tool opencode; then
-        mkdir -p "$PROJECT/.agents/skills"
-        link "$PP/skills" "$PROJECT/.agents/skills/$plugin" || true
-      fi
-      echo "  [skills] backend-ts catalog → plugin source (복사본 없음)"
-    else
       declare -a SKILLS=()
       if [ -n "$SKILLS_CSV" ]; then IFS=',' read -ra SKILLS <<< "$SKILLS_CSV"; else
         for s in "$PP/skills"/*/; do SKILLS+=("$(basename "$s")"); done
@@ -152,17 +139,13 @@ for plugin in "${SEL_PLUGINS[@]}"; do
           else link "$PP/skills/$s" "$PROJECT/.claude/skills/$s" || true; fi
         fi
       done
-    fi
   fi
 
   # ---- 2) subagents ----
-  # backend-ts Claude assets are provided by the project-scoped plugin. The
-  # cache remains global, but activation is restricted to this repository.
-  # Project-local duplicates would register the same named agents twice.
   prune_removed_links "$PP/agents" "$PROJECT/.claude/agents"
   prune_removed_links "$PP/.codex/agents" "$PROJECT/.codex/agents"
   prune_removed_links "$PP/opencode/agents" "$PROJECT/.opencode/agents"
-  if has_tool claude && [ "$plugin" != "backend-ts" ] && [ -d "$PP/agents" ]; then
+  if has_tool claude && [ -d "$PP/agents" ]; then
     mkdir -p "$PROJECT/.claude/agents"; echo "  [subagent→claude] $(ls "$PP/agents"/*.md 2>/dev/null | wc -l | tr -d ' ')개"
     for f in "$PP/agents"/*.md; do [ -e "$f" ] && link "$f" "$PROJECT/.claude/agents/$(basename "$f")" || true; done
   fi
@@ -180,9 +163,7 @@ for plugin in "${SEL_PLUGINS[@]}"; do
     echo "  [hook]"
     mkdir -p "$PROJECT/.agents/hooks"
     for sc in "$PP/hooks"/*.mjs "$PP/hooks"/*.sh; do [ -e "$sc" ] && link "$sc" "$PROJECT/.agents/hooks/$(basename "$sc")" || true; done
-    # backend-ts Claude hook is loaded by the project-scoped plugin. Codex has
-    # no equivalent marketplace install here, so only Codex gets a project hook.
-    if has_tool claude && [ "$plugin" != "backend-ts" ] && [ -f "$PP/dist/claude/settings.hooks.json" ]; then
+    if has_tool claude && [ -f "$PP/dist/claude/settings.hooks.json" ]; then
       merge_json_hooks "$PP/dist/claude/settings.hooks.json" "$PROJECT/.claude/settings.json"
     fi
     if has_tool codex && [ -f "$PP/dist/codex/hooks.json" ]; then
@@ -201,60 +182,15 @@ for plugin in "${SEL_PLUGINS[@]}"; do
   # ---- 4) commands (있을 때) ----
   if [ -d "$PP/commands" ]; then
     echo "  [commands]"
-    if has_tool claude && [ "$plugin" != "backend-ts" ]; then
-      mkdir -p "$PROJECT/.claude/commands"
-      for f in "$PP/commands"/*.md; do [ -e "$f" ] && link "$f" "$PROJECT/.claude/commands/$(basename "$f")" || true; done
-    fi
+    has_tool claude && mkdir -p "$PROJECT/.claude/commands" && for f in "$PP/commands"/*.md; do [ -e "$f" ] && link "$f" "$PROJECT/.claude/commands/$(basename "$f")" || true; done
     has_tool codex    && mkdir -p "$PROJECT/.codex/prompts"    && for f in "$PP/commands"/*.md; do [ -e "$f" ] && link "$f" "$PROJECT/.codex/prompts/$(basename "$f")" || true; done
     has_tool opencode && mkdir -p "$PROJECT/.opencode/commands" && for f in "$PP/commands"/*.md; do [ -e "$f" ] && link "$f" "$PROJECT/.opencode/commands/$(basename "$f")" || true; done
   fi
 
   # ---- 5) AGENTS.md 참조 ----
-  # backend-ts 규칙은 skill과 project root AGENTS.md에서 주입된다. 생성 산출물인
-  # plugin/AGENTS.md를 프로젝트에 다시 연결하면 자동 발견되지 않는 중복 문서만 남는다.
-  if [ "$plugin" = "backend-ts" ]; then
-    rules_link="$PROJECT/AGENTS.$plugin.md"
-    if [ -L "$rules_link" ]; then
-      if node -e '
-        const fs = require("node:fs")
-        process.exit(fs.realpathSync(process.argv[1]) === fs.realpathSync(process.argv[2]) ? 0 : 1)
-      ' "$rules_link" "$PP/AGENTS.md"; then
-        rm "$rules_link"
-        echo "  [rules] prune stale project link: AGENTS.$plugin.md"
-      else
-        echo "  [rules] WARN: 다른 대상을 가리키는 $rules_link — 유지"
-      fi
-    fi
-  elif [ -f "$PP/AGENTS.md" ]; then
+  if [ -f "$PP/AGENTS.md" ]; then
     link "$PP/AGENTS.md" "$PROJECT/AGENTS.$plugin.md" || true
     echo "  [rules] AGENTS.$plugin.md (Codex/OpenCode 가 읽도록 프로젝트 AGENTS.md 에서 참조 권장)"
-  fi
-done
-
-for plugin in "${SEL_PLUGINS[@]}"; do
-  if [ "$plugin" = "backend-ts" ]; then
-    if has_tool claude; then
-      command -v claude >/dev/null || { echo "ERROR: Claude CLI가 없어 project-scope plugin을 설치할 수 없습니다." >&2; exit 1; }
-      echo ""
-      echo "[claude] backend-ts project scope"
-      (
-        cd "$PROJECT"
-        claude plugin install backend-ts@hibye-plugins --scope project
-      )
-      if [ -f "$HOME/.claude/settings.json" ] && node -e '
-        const fs = require("node:fs")
-        const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
-        process.exit(data.enabledPlugins?.["backend-ts@hibye-plugins"] === true ? 0 : 1)
-      ' "$HOME/.claude/settings.json"; then
-        claude plugin uninstall backend-ts@hibye-plugins --scope user --keep-data
-      fi
-      bash "$MARKET/scripts/link-cache.sh"
-    fi
-    echo ""
-    echo "[acceptance] backend-ts project harness"
-    bash "$PLUGINS_DIR/backend-ts/scripts/acceptance-check.sh" \
-      --project "$PROJECT" \
-      --tools "$TOOLS_CSV"
   fi
 done
 
@@ -265,10 +201,6 @@ echo "  cat $PROJECT/.codex/hooks.json ; cat $PROJECT/.claude/settings.json"
 echo ""
 echo "Claude marketplace plugin 확인:"
 for plugin in "${SEL_PLUGINS[@]}"; do
-  if [ "$plugin" = "backend-ts" ]; then
-    echo "  ${plugin}@hibye-plugins 는 이 프로젝트의 .claude/settings.json 에만 활성화됩니다."
-  else
-    echo "  /plugin install ${plugin}@hibye-plugins (선택)"
-  fi
+  echo "  /plugin install ${plugin}@hibye-plugins (선택)"
 done
 echo "  설치·업데이트 후: bash $MARKET/scripts/link-cache.sh"
