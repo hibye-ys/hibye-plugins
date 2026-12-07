@@ -6,7 +6,6 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 
 | 이름 | 목적 |
 |---|---|
-| `backend-ts` | EUNHA TypeScript API의 agent, context, provider, tool, MCP, HTTP, SSE 런타임 스킬 10개와 검증 하네스 |
 | `skill-feedback` | 스킬·지침을 쓰다 본 문제를 기록 파일 하나로 쌓아 두고(플러그인 스킬은 그 플러그인 저장소의 `feedback/<스킬>/`, 그 밖은 프로젝트의 `docs/skill-feedback/`), 쌓인 기록을 모아 한 번에 고치는 문장 스킬 (Claude·Codex 전역 설치) |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
 | `orch` | Claude 모델·effort 배정 원칙 `claude-models`와 역할 기반 최상위 관리 세션 `lead`(구현·검증 하위 세션 배분). 수동 호출 `/orch:lead`·`/orch:claude-models` (Claude 전용) |
@@ -29,7 +28,7 @@ python3 scripts/sync-plugins.py --harness --preview
 python3 scripts/sync-plugins.py --harness --check
 ```
 
-이 명령은 프로젝트 setup을 다시 실행하지 않으며 제거한 backend-ts·Playwright·Tailwind를
+이 명령은 프로젝트 setup을 다시 실행하지 않으며 제거한 Playwright·Tailwind를
 설치하지 않는다. 기존 프로젝트의 memory·intent·STATE 데이터도 복사하거나 덮어쓰지 않는다.
 코드를 갱신한 뒤에는 새 세션에서 사용한다. 이미 열린 세션까지 새 코드로 전환됐다고 보지 않는다.
 현재 Codex CLI는 비활성 설치를 그대로 갱신하는 옵션이 없어, 선택한 Codex 하네스가 꺼져 있으면
@@ -79,26 +78,6 @@ Claude 원본 catalog version을 함께 갱신한다. `--harness`에는 별도 p
 python3 scripts/test-plugin-sync-recovery.py
 python3 scripts/test-plugin-publication.py
 ```
-
-## backend-ts 배선
-
-```bash
-bash scripts/setup-project.sh /path/to/EUNHA-main --plugin backend-ts --tools claude,codex
-```
-
-- Codex는 프로젝트 `.codex/skills/backend-ts`가 플러그인 `skills`를 직접 가리킨다.
-- Claude Code는 `scripts/link-cache.sh`가 글로벌 플러그인 캐시를 같은 소스로 연결한다. 프로젝트 전용 plugin은 해당 프로젝트의 `.claude/settings.json`에서만 활성화한다.
-- skill 복사본은 만들지 않는다. 소스 변경이 두 도구에 함께 반영된다.
-- 스킬이나 hook 목록이 바뀐 뒤에는 새 세션을 시작한다.
-
-## 검증
-
-```bash
-bash plugins/backend-ts/scripts/acceptance-check.sh --project /path/to/EUNHA-main --tools claude,codex
-node plugins/backend-ts/skills/backend-audit/scripts/audit.mjs --project /path/to/EUNHA-main
-```
-
-전체 API 테스트와 knip까지 실행하려면 `--full`을 추가한다.
 
 ## Scripts
 

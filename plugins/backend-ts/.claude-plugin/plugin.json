@@ -1,8 +1,0 @@
-{
-  "name": "backend-ts",
-  "version": "0.0.1",
-  "description": "Ten current-code workflows for the EUNHA TypeScript API runtime.",
-  "author": { "name": "hibye-ys" },
-  "license": "MIT",
-  "keywords": ["typescript", "hono", "eunha", "agent-runtime"]
-}

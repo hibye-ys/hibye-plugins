@@ -53,7 +53,7 @@ class FakeNativeHosts:
         self.active = {}
         portable = {'name': 'hibye-plugins', 'owner': {'name': 'fixture'}, 'plugins': []}
         codex_catalog = {'name': 'hibye-plugins', 'plugins': []}
-        for name in (*sync.HARNESS, 'backend-ts'):
+        for name in (*sync.HARNESS, 'sample-plugin'):
             source = root / 'plugins' / name
             for host in ('codex', 'claude'):
                 folder = source / f'.{host}-plugin'
@@ -64,7 +64,7 @@ class FakeNativeHosts:
                 'version': '1.0.0', 'custom': {'preserve': [name, 3]}})
             codex_catalog['plugins'].append({'name': name,
                 'source': {'source': 'local', 'path': './plugins/' + name}})
-            if name == 'backend-ts':
+            if name == 'sample-plugin':
                 continue
             cache = self.codex_home / 'plugins/cache/hibye-plugins' / name / '1.0.0'
             shutil.copytree(source, cache)
@@ -358,8 +358,8 @@ class RecoveryTests(unittest.TestCase):
             status, _, error = self.run_cli('--harness')
         self.assertEqual(status, 1)
         self.assertIn('fixture alias ledger write', error)
-        alias = sync.catalog_root() / 'plugins/backend-ts'
-        self.assertEqual(os.readlink(alias), str(destination / 'plugins/backend-ts'))
+        alias = sync.catalog_root() / 'plugins/sample-plugin'
+        self.assertEqual(os.readlink(alias), str(destination / 'plugins/sample-plugin'))
         self.assertEqual(ledger.read_bytes(), old_ledger)
         self.assertIn(str(previous_source), old_ledger.decode())
         self.assertTrue(sync.alias_journal().exists())
@@ -370,7 +370,7 @@ class RecoveryTests(unittest.TestCase):
         destination, alias, ledger = self.fail_alias_ledger_once()
         status, _, error = self.run_cli('--harness')
         self.assertEqual(status, 0, error)
-        self.assertEqual(json.loads(ledger.read_bytes())['plugins/backend-ts'], str(destination / 'plugins/backend-ts'))
+        self.assertEqual(json.loads(ledger.read_bytes())['plugins/sample-plugin'], str(destination / 'plugins/sample-plugin'))
         before = alias.lstat().st_ino, ledger.stat().st_mtime_ns, ledger.read_bytes()
         self.assertEqual(self.run_cli('--harness')[0], 0)
         self.assertEqual(before, (alias.lstat().st_ino, ledger.stat().st_mtime_ns, ledger.read_bytes()))
@@ -519,8 +519,8 @@ class RecoveryTests(unittest.TestCase):
                 os.close(descriptor)
         sync.ROOT, self.fake.root = second_root, second_root
         ledger = json.loads((sync.catalog_root() / '.owned-source-links.json').read_bytes())
-        self.assertEqual(ledger['plugins/backend-ts'], str(second_root / 'plugins/backend-ts'))
-        self.assertEqual(os.readlink(sync.catalog_root() / 'plugins/backend-ts'), ledger['plugins/backend-ts'])
+        self.assertEqual(ledger['plugins/sample-plugin'], str(second_root / 'plugins/sample-plugin'))
+        self.assertEqual(os.readlink(sync.catalog_root() / 'plugins/sample-plugin'), ledger['plugins/sample-plugin'])
         self.assertFalse(sync.alias_journal().exists())
         self.assertFalse((baseline_root / '.plugin-sync-manifests.json').exists())
         self.assertFalse((second_root / '.plugin-sync-manifests.json').exists())
