@@ -1,5 +1,5 @@
 {
-  "description": "작업 맥락 주입: 세션 시작·매 턴·계획 파일 편집 뒤 계획 폴더·운영 결정·메모리 인덱스를 주입하고, 점검 명령 직후 점검 질문을 상기한다.",
+  "description": "작업 맥락 주입: 세션 시작·매 턴·계획 파일 편집 뒤 계획 폴더·운영 결정을 주입하고 메모리 인덱스는 따로 훅 하나로 주입하며(훅마다 10,000자 한도), 점검 명령 직후 점검 질문을 상기한다.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,8 +7,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start --split-memory",
             "statusMessage": "작업 맥락 주입",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start-memory",
+            "statusMessage": "메모리 인덱스 주입",
             "timeout": 30
           }
         ]
@@ -19,8 +25,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn --split-memory",
             "statusMessage": "작업 맥락 확인",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn-memory",
             "timeout": 15
           }
         ]
@@ -32,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit --split-memory",
             "timeout": 15
           }
         ]

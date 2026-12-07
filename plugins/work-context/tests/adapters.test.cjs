@@ -185,7 +185,9 @@ test('e) Codex hooks: tool names are the documented Bash and apply_patch, the li
   const handlers = (file) => Object.values(file.hooks).flatMap((groups) => groups.flatMap((group) => group.hooks))
   for (const handler of handlers(claude)) assert.ok(!('additionalContextLimit' in handler), `Claude Code has no such field: ${handler.command}`)
   for (const handler of handlers(codex)) assert.ok(handler.additionalContextLimit >= 10000, `Codex spills past 2,500 tokens unless raised: ${handler.command}`)
-  assert.deepEqual(handlers(codex).map((h) => h.command), handlers(claude).map((h) => h.command), 'same commands on both hosts')
+  // Claude Code alone splits the memory index into a hook of its own (each hook string has its own ceiling there)
+  const shared = handlers(claude).map((h) => h.command).filter((command) => !/ (session-start|turn)-memory$/.test(command)).map((command) => command.replace(/ --split-memory$/, ''))
+  assert.deepEqual(handlers(codex).map((h) => h.command), shared, 'same full-text commands on both hosts')
   // what Codex sends for a shell call: tool_name Bash, the command as one string
   const repo = makeRepo(t)
   const session_id = sid('e-shell')
