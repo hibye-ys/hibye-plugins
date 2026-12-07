@@ -253,6 +253,7 @@ function flatMemory(repo, count) { memoryFile(repo, ['# 메모리 인덱스', ''
 function sectionedMemory(repo, always, topical) {
   memoryFile(repo, ['# 메모리 인덱스', '', '## 매번 적용', '', ...Array.from({ length: always }, (_, i) => `- [항상 ${pad(i)} — 매번 읽는다](always-${pad(i)}.md)`), '', '## 작업별 인덱스', '', ...Array.from({ length: topical }, (_, i) => `- [작업 ${pad(i)} — 설명이 조금 길다](topic-${pad(i)}.md)`)])
 }
+const MEMORY_POINTER_WARN = 'WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다 — 매번 읽을 줄도 빠졌다. 일을 시작하거나 맡기기 전에 docs/memory/MEMORY.md 를 연다'
 function startText(repo, tag, extra = {}) {
   return output(hook(repo, 'session-start', { session_id: sid(tag), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup', ...extra })).additionalContext
 }
@@ -296,7 +297,7 @@ test('j2) past the host ceiling the memory index narrows to its first section, a
   const pointer = startText(repo, 'j2b')
   assert.ok(pointer.length <= runtime.HARD_FULL_CHARS)
   assert.ok(pointer.includes('메모리 인덱스는 한도에 맞춰 줄였다 — docs/memory/MEMORY.md 를 직접 연다'))
-  assert.ok(pointer.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다'))
+  assert.ok(pointer.split('\n').includes(MEMORY_POINTER_WARN))
 })
 
 test('j3) a text still too big after narrowing is cut at the ceiling and the cut names what was lost', t => {
@@ -615,7 +616,7 @@ test('checkpoint commands: the forms this machine really pushes with are caught'
     // wrappers and global options
     ['git -C /Users/me/repo push -u origin x', 'git push'], ['git -c http.extraheader=x push', 'git push'], ['git --no-pager push', 'git push'], ['sudo git push', 'git push'], ['sudo -u deploy git push', 'git push'], ['env FOO=1 git push', 'git push'], ['/usr/bin/git push', 'git push'],
     // gh
-    ['gh pr create --repo hibye-ys/Eunha --draft --base main --head claude/x', 'gh pr create'], ['gh pr create -R hibye-ys/hibye-plugins --base main', 'gh pr create'], ['gh -R o/r pr merge 3', 'gh pr merge'], ['gh pr merge $1 --merge --match-head-commit $2 2>&1', 'gh pr merge'], ['gh pr --repo o/r merge 3', 'gh pr merge'],
+    ['gh pr create --repo o/app --draft --base main --head claude/x', 'gh pr create'], ['gh pr create -R hibye-ys/hibye-plugins --base main', 'gh pr create'], ['gh -R o/r pr merge 3', 'gh pr merge'], ['gh pr merge $1 --merge --match-head-commit $2 2>&1', 'gh pr merge'], ['gh pr --repo o/r merge 3', 'gh pr merge'],
     // orca
     ['orca orchestration worker-start --spec "x" --json', 'orca orchestration worker-start'],
   ]
@@ -1009,7 +1010,7 @@ test('shape: five warnings are five lines, one per kind', t => {
 
 test('shape ceiling: past the host ceiling the five warnings fold into one line first, and the memory index stays whole', t => {
   const repo = makeRepo(t)
-  // a folder the size of EUNHA's: the text without shape warnings sits just under the ceiling
+  // a folder the size of a large real project's: the text without shape warnings sits just under the ceiling
   flatMemory(repo, memoryLinesFor(repo, 9560))
   const clean = startText(repo, 'shape-fit')
   assert.ok(clean.length > 9500 && clean.length <= runtime.HARD_FULL_CHARS && !clean.includes('줄였다'), `clean text is ${clean.length} chars`)
@@ -1169,4 +1170,60 @@ test('render --mode short shows directive warnings without a session', t => {
   assert.equal(short.status, 0)
   assert.ok(short.stdout.split('\n').includes('WORK_CONTEXT_WARN: 지시 1번째 줄 151자 — 상한 150'))
   assert.doesNotMatch(short.stdout, /단계가 바뀐 뒤/)
+})
+
+// --- 0.5.0: a head below extra lines, head length every turn, the always memory lines ------------
+test('head position: an extra blank line or a section above the head still finds the plan folder and warns every turn', t => {
+  const repo = makeRepo(t)
+  const warnOf = (text) => text.split('\n').filter((line) => line.includes('머리가') && line.startsWith('WORK_CONTEXT_WARN:'))
+  const WARN = (n) => `WORK_CONTEXT_WARN: ${PLAN_REL}/status.md: 머리가 ${n}번째 줄에서 시작한다 — 제목 바로 다음 빈 줄 하나 뒤(3번째 줄)에 머리를 둔다`
+  patchFile(statusPathOf(repo), ['\n\n작업 id:', '\n\n\n작업 id:'])
+  const blank = startText(repo, 'hp1')
+  assert.ok(blank.includes(`계획 폴더: ${PLAN_REL}`), 'one more blank line keeps the folder')
+  assert.ok(blank.includes('작업 id: FIXTURE-T03'))
+  assert.deepEqual(warnOf(blank), [WARN(4)])
+  patchFile(statusPathOf(repo), ['\n\n\n작업 id:', '\n\n## 돌아오면 볼 것\n\n- 무엇을 볼지\n\n작업 id:'])
+  const session_id = sid('hp2')
+  const section = output(hook(repo, 'session-start', { session_id, cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
+  assert.ok(section.includes(`계획 폴더: ${PLAN_REL}`), 'a section above the head keeps the folder')
+  assert.deepEqual(warnOf(section), [WARN(7)])
+  assert.deepEqual(warnOf(turnText(repo, session_id)), [WARN(7)], 'the short turn repeats it')
+  patchFile(statusPathOf(repo), ['\n\n## 돌아오면 볼 것\n\n- 무엇을 볼지\n\n작업 id:', '\n\n작업 id:'])
+  postEdit(repo, session_id, statusPathOf(repo))
+  assert.equal(turnText(repo, session_id), SHORT_HOME)
+})
+
+test('head position: a head line that breaks below the moved head lists the folder as unreadable instead of hiding it', t => {
+  const repo = makeRepo(t)
+  patchFile(statusPathOf(repo), ['\n\n작업 id:', '\n\n## 먼저 볼 것\n\n작업 id:'], ['상태: 진행', '상태: 모름'])
+  const text = startText(repo, 'hp3')
+  assert.ok(text.includes('계획 폴더: 없음'))
+  assert.ok(text.includes(`- ${PLAN_REL} — ${PLAN_REL}/status.md: '상태:' 값이 '진행|멈춤|끝남'이 아니다`))
+})
+
+test('head length warnings repeat every short turn until the head is fixed', t => {
+  const repo = makeRepo(t)
+  const long = `다음 한 가지: ${'다'.repeat(160)}`
+  patchFile(statusPathOf(repo), ['다음 한 가지: 훅 스크립트를 작성한다', long])
+  const session_id = started(repo, 'hl1')
+  const expected = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', 'WORK_CONTEXT_WARN: 다음 한 가지 160자 — 상한 150', CHECKLIST].join('\n')
+  assert.equal(turnText(repo, session_id), expected)
+  assert.equal(turnText(repo, session_id), expected)
+  patchFile(statusPathOf(repo), [long, '다음 한 가지: 시험을 쓴다'])
+  postEdit(repo, session_id, statusPathOf(repo))
+  assert.equal(turnText(repo, session_id), SHORT_HOME)
+})
+
+test('memory: a first section too big whole keeps every link title before the pointer, and the pointer says the always lines are out', t => {
+  const repo = makeRepo(t)
+  memoryFile(repo, ['# 메모리 인덱스', '', '## 매번 적용', '', ...Array.from({ length: 40 }, (_, i) => `- [항상 ${pad(i)}](always-${pad(i)}.md) — ${'설명'.repeat(100)}`), '', '## 작업별 인덱스', '', ...Array.from({ length: 50 }, (_, i) => `- [작업 ${pad(i)}](topic-${pad(i)}.md) — 설명`)])
+  const text = startText(repo, 'm9')
+  assert.ok(text.length <= runtime.HARD_FULL_CHARS, `${text.length} chars`)
+  assert.ok(text.includes('### 매번 적용\n- [항상 000](always-000.md)\n') && text.includes('- [항상 039](always-039.md)'), 'every always line keeps its title')
+  assert.doesNotMatch(text, /설명설명|작업 000|잘림/)
+  assert.ok(text.split('\n').includes('WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절의 제목만으로 줄였다'))
+  sectionedMemory(repo, 400, 5)
+  const pointer = startText(repo, 'm9b')
+  assert.ok(pointer.length <= runtime.HARD_FULL_CHARS)
+  assert.ok(pointer.split('\n').includes(MEMORY_POINTER_WARN), 'the pointer warning names what is out and what to do')
 })

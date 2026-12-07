@@ -1,0 +1,10 @@
+{
+  "flows": {
+    "add-todo": [
+      "src/AddTodo.jsx"
+    ],
+    "filter-todos": [
+      "src/Filter.jsx"
+    ]
+  }
+}
