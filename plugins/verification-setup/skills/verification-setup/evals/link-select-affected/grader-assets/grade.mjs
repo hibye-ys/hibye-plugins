@@ -109,7 +109,7 @@ function ciSteps(text) {
     }
     steps.push(body.join('\n'))
   })
-  return steps.filter((c) => /\blinks\b/.test(c))
+  return steps.filter((c) => /scripts\/links\.mjs|\b(?:pnpm|npm|yarn)(?: run)? links\b|(?:^|\s)links\//.test(c))
 }
 
 function subCommands(cmd) {
@@ -133,7 +133,7 @@ function localCommands(work) {
   const spans = [...doc.matchAll(/`([^`\n]+)`/g)].map((m) => m[1])
   const patterns = [...Object.values(scripts), ...spans].map((c) => {
     let re = ''
-    for (const tok of c.trim().split(/\s+/)) {
+    for (const tok of c.trim().match(/\[[^\]]*\]|\S+/g) ?? []) {
       if (/^\[.*\]$/.test(tok)) re += '(?: \\S+)*'
       else re += (re ? ' ' : '') + (/^<.*>$/.test(tok) ? '\\S+' : tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     }

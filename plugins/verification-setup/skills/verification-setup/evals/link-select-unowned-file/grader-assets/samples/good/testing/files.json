@@ -1,0 +1,69 @@
+[
+  {
+    "paths": [
+      "prompts/"
+    ],
+    "kind": "모델 입력",
+    "tests": [
+      "packages/assist/test/prompts.test.js"
+    ],
+    "flows": [],
+    "why": "흐름은 가짜 모델로 돌아 글을 보지 않는다. 꼴은 assist 시험이 본다"
+  },
+  {
+    "paths": [
+      "ops/seeds/"
+    ],
+    "kind": "시드",
+    "tests": [],
+    "flows": [
+      "http/notes-create",
+      "http/tags-manage",
+      "ui/notes-browse",
+      "ui/tag-filter",
+      "ui/tags-rename"
+    ],
+    "why": "서버가 빈 저장소로 시작할 때 ops/seeds/<이름>.json 을 읽는다"
+  },
+  {
+    "paths": [
+      "links/jobs/fixtures/"
+    ],
+    "kind": "고정물",
+    "tests": [],
+    "flows": [
+      "jobs/export"
+    ],
+    "why": "jobs/export 가 기대값으로 읽는다"
+  },
+  {
+    "paths": [
+      "README.md",
+      "TESTING.md",
+      "ops/README.md",
+      "testing/notes/",
+      "testing/exceptions.md",
+      "links/records/"
+    ],
+    "kind": "문서",
+    "tests": [],
+    "flows": [],
+    "why": "고르기·대조·시험이 읽지 않는다"
+  },
+  {
+    "paths": [
+      ".gitignore",
+      ".github/",
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "links/package.json",
+      "links/config.json",
+      "links/inputs.json",
+      "testing/areas.json",
+      "testing/files.json"
+    ],
+    "kind": "설정",
+    "why": "도구·고르기가 읽는 설정. 고르기는 표가 없을 때의 규칙 그대로"
+  }
+]

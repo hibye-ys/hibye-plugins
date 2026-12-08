@@ -1,0 +1,17 @@
+{
+  "name": "@tagdesk/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js",
+  "scripts": {
+    "test": "node ../../scripts/run.mjs test",
+    "typecheck": "node ../../scripts/run.mjs typecheck"
+  },
+  "dependencies": {
+    "@tagdesk/assist": "workspace:*",
+    "@tagdesk/queue": "workspace:*",
+    "@tagdesk/store": "workspace:*",
+    "@tagdesk/shared": "workspace:*"
+  }
+}

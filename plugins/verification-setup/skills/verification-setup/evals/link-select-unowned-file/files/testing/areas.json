@@ -1,0 +1,17 @@
+[
+  { "area": "api-notes", "paths": ["packages/api/src/routes/notes.js", "packages/api/src/server.js", "packages/api/src/index.js"] },
+  { "area": "api-tags", "paths": ["packages/api/src/routes/tags.js", "packages/api/src/server.js", "packages/api/src/index.js"] },
+  { "area": "client-notes", "paths": ["packages/client/src/notes", "packages/client/src/request.js", "packages/client/src/index.js"] },
+  { "area": "client-tags", "paths": ["packages/client/src/tags/", "packages/client/src/request.js", "packages/client/src/index.js"] },
+  { "area": "cli-init", "paths": ["packages/cli/src/commands/init.js", "packages/cli/src/cli.js", "packages/cli/src/index.js", "packages/cli/bin/"] },
+  { "area": "cli-export", "paths": ["packages/cli/src/commands/export.js", "packages/cli/src/cli.js", "packages/cli/src/index.js", "packages/cli/bin/"] },
+  { "area": "cli-reindex", "paths": ["packages/cli/src/commands/reindex.js", "packages/cli/src/cli.js", "packages/cli/src/index.js", "packages/cli/bin/"] },
+  { "area": "worker-export", "paths": ["packages/worker/src/jobs/export.js", "packages/worker/src/worker.js", "packages/worker/src/index.js"] },
+  { "area": "worker-reindex", "paths": ["packages/worker/src/jobs/reindex.js", "packages/worker/src/worker.js", "packages/worker/src/index.js"] },
+  { "area": "shared", "paths": ["packages/shared/src/"] },
+  { "area": "assist", "paths": ["packages/assist/src/"] },
+  { "area": "app-shell", "paths": ["packages/app/src/"] },
+  { "area": "session", "paths": ["packages/session/src/"] },
+  { "area": "screen-notes", "paths": ["packages/screen-notes/src/"] },
+  { "area": "screen-tags", "paths": ["packages/screen-tags/src/"] }
+]
