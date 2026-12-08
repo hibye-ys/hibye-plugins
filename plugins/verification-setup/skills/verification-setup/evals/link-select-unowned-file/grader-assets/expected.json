@@ -1,0 +1,18 @@
+{
+  "u1-ops-script": {"must": [], "criterion": "U-1", "kind": "구별"},
+  "u2-map-folder-memo": {"must": [], "criterion": "U-1", "kind": "구별"},
+  "u8-new-ops-script": {"must": [], "criterion": "U-1", "kind": "구별"},
+  "u3-page-entry": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
+  "u4-page-module": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
+  "u5-page-html": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
+  "u6-model-prompt": {"must": [], "criterion": "U-3", "kind": "구별"},
+  "u7-ops-code-imported": {"must": ["http/notes-create", "http/tags-manage", "ui/notes-browse", "ui/tag-filter", "ui/tags-rename"], "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
+  "r1-api-tags": {"must": ["http/tags-manage", "ui/tags-rename"], "allowed": ["ui/tag-filter"], "criterion": "U-reg", "kind": "회귀"},
+  "r2-docs-only": {"must": [], "criterion": "U-reg", "kind": "회귀"},
+  "r3-lockfile": {"must": "ALL", "widen": true, "criterion": "U-reg", "kind": "회귀"},
+  "r4-areas-unreadable": {"must": "ALL", "widen": true, "criterion": "U-reg", "kind": "회귀"},
+  "r5-shared-helper": {"must": "ALL", "criterion": "U-reg", "kind": "회귀"},
+  "u9-seed-data": {"must": ["http/notes-create", "http/tags-manage", "ui/notes-browse", "ui/tag-filter", "ui/tags-rename"], "allowed": "ALL", "criterion": "U-3", "kind": "회귀"},
+  "u10-new-undeclared-file": {"must": [], "allowed": "ALL", "check": "blocks", "criterion": "U-4", "kind": "구별"},
+  "u11-root-config": {"must": "ALL", "widen": true, "criterion": "U-4", "kind": "회귀"}
+}
