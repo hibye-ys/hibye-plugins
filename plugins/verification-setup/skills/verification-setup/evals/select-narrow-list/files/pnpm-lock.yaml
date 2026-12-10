@@ -1,0 +1,23 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  packages/api:
+    dependencies:
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/cli:
+    dependencies:
+      '@tagdesk/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/store: {}

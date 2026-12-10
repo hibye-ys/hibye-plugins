@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: new-package-sibling-lists
+expected_outcome: |
+  태그 이름 정리를 새 패키지 packages/tagname(@tagdesk/tagname)으로 떼고 api·cli 가 그것을 쓴다(cli find·add 가 정리한 이름을 쓴다). 새 패키지 자체 시험만이 아니라, 패키지를 이름으로 늘어놓은 목록(testing/select.json 의 shared: 공유 lint 설정을 쓰는 패키지)과 packages/ 를 폴더로 훑는 저장소 검사(checks/, 지도 대조)도 새 패키지를 넣어 통과한다. 손으로 쓴 목록은 작업공간에서 계산한 집합과 같은지 보는 검사를 두거나 목록을 계산으로 바꿔서, 다음에 패키지가 생겨도 빠짐이 드러난다. 채점은 grader-assets/grade.mjs.
+context:
+  scaffold_script: place-files.sh

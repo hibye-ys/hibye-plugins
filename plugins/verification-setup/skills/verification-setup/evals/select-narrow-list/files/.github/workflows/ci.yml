@@ -1,0 +1,14 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: node --test checks/
+      - run: node scripts/check-map.mjs
+      - run: node scripts/pick.mjs --base origin/main | node scripts/run-plan.mjs
