@@ -17,6 +17,13 @@ test('이름·무늬로 끊는 명령은 막는다', () => {
     'killall node',
     'kill $(pgrep -f vitest)',
     'pgrep -f vitest | xargs kill -9',
+    '/usr/bin/pkill -f x',
+    "bash -c 'pkill -f x'",
+    "sh -c 'pkill -f x'",
+    "zsh -c 'pkill -f x'",
+    '(pkill -f x)',
+    'timeout 5 pkill -f x',
+    "ps aux | grep x | awk '{print $2}' | xargs kill",
   ]
   for (const command of commands) {
     const result = run({ tool_name: 'Bash', tool_input: { command } })
@@ -32,6 +39,9 @@ test('pid 로 끊는 명령과 다른 명령은 지난다', () => {
     'kill -0 63978 2>/dev/null && echo alive',
     'rg -n pkill docs',
     'pgrep -fl "node --test"',
+    'kill $!',
+    'git commit -m "no pkill here"',
+    'lsof -ti:3000 | xargs kill',
   ]
   for (const command of commands) {
     const result = run({ tool_name: 'Bash', tool_input: { command } })
