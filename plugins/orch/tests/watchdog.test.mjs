@@ -41,8 +41,9 @@ test('verify-cost: 재사용 0 관문·넓은 검증 지시서·손 검사를 �
   const narrow = put('narrow.md', '검증 범위: 바뀐 시험만\n돌릴 것: pnpm -F web test:unit\n')
   const now = new Date().toISOString()
   const transcript = [
-    JSON.stringify({ timestamp: now, message: { content: [{ type: 'tool_use', input: { command: 'pnpm -F web run lint' } }] } }),
-    JSON.stringify({ timestamp: now, message: { content: [{ type: 'tool_use', input: { command: 'git status' } }] } }),
+    JSON.stringify({ timestamp: now, message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'pnpm -F web run lint' } }] } }),
+    JSON.stringify({ timestamp: now, message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'git status' } }] } }),
+    JSON.stringify({ timestamp: now, message: { content: [{ type: 'tool_use', name: 'Write', input: { content: '지시서: pnpm -F web run lint' } }] } }),
   ].join('\n')
   const result = run('verify-cost.mjs', ['--runs', runs, '--spec', wide, '--spec', narrow, '--broad', 'pnpm -F \\S+ test:unit', '--override', '검증 범위:', '--hand', 'pnpm -F \\S+ run lint', '--transcript-stdin', '--minutes', '10'], transcript)
   assert.equal(result.status, 1)

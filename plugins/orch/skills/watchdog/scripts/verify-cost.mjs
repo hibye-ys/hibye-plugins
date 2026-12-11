@@ -42,6 +42,7 @@ for (const spec of all('--spec')) {
 
 const hand = all('--hand').map((r) => new RegExp(r))
 if (hand.length && argv.includes('--transcript-stdin')) {
+  const toolName = one('--tool', 'Bash')
   const since = Date.now() - Number(one('--minutes', '45')) * 60000
   let n = 0
   for (const line of readFileSync(0, 'utf8').split('\n')) {
@@ -49,7 +50,7 @@ if (hand.length && argv.includes('--transcript-stdin')) {
     let j
     try { j = JSON.parse(line) } catch { continue }
     if (Date.parse(j.timestamp ?? 0) < since) continue
-    for (const c of j.message?.content ?? []) if (c.type === 'tool_use' && hand.some((r) => r.test(JSON.stringify(c.input)))) n++
+    for (const c of j.message?.content ?? []) if (c.type === 'tool_use' && c.name === toolName && hand.some((r) => r.test(c.input?.command ?? JSON.stringify(c.input)))) n++
   }
   if (n > 0) out.push(`최근 ${one('--minutes', '45')}분에 관문 대신 손으로 돌린 넓은 검사 호출 ${n}개`)
 }

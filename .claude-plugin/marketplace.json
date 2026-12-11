@@ -11,7 +11,7 @@
       "description": "Claude 모델·effort 배정 원칙(claude-models), 역할 기반 최상위 관리 세션 커맨드(lead, 수동 호출), 오래 도는 지휘 세션의 예약 자가 점검(watchdog). Claude 전용.",
       "category": "development",
       "source": "./plugins/orch",
-      "version": "0.2.0"
+      "version": "0.2.1"
     },
     {
       "name": "skill-feedback",

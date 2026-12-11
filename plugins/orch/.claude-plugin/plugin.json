@@ -1,6 +1,6 @@
 {
   "name": "orch",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Claude model/effort selection principles, a role-based lead-session orchestration command (manual invocation only), and a periodic self-check (watchdog) for long-running lead sessions.",
   "author": {
     "name": "hibye-ys"
