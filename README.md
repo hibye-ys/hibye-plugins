@@ -8,7 +8,7 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 |---|---|
 | `skill-feedback` | 스킬·지침을 쓰다 본 문제를 기록 파일 하나로 쌓아 두고(플러그인 스킬은 그 플러그인 저장소의 `feedback/<스킬>/`, 그 밖은 프로젝트의 `docs/skill-feedback/`), 쌓인 기록을 모아 한 번에 고치는 문장 스킬 (Claude·Codex 전역 설치) |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
-| `orch` | Claude 모델·effort 배정 원칙 `claude-models`와 역할 기반 최상위 관리 세션 `lead`(구현·검증 하위 세션 배분). 수동 호출 `/orch:lead`·`/orch:claude-models` (Claude 전용) |
+| `orch` | Claude 모델·effort 배정 원칙 `claude-models`, 역할 기반 최상위 관리 세션 `lead`(구현·검증 하위 세션 배분), 오래 도는 지휘 세션의 예약 자가 점검 `watchdog`(명령 항목 먼저·놓친 것은 `feedback/watchdog/`). 수동 호출 `/orch:lead`·`/orch:claude-models` (Claude 전용) |
 | `work-context` | 계획 폴더(스펙·계획·주입 파일·status.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에는 전체를, 주입 파일이나 status.md 머리를 고친 직후에는 바뀐 칸을, 그 사이 턴에는 목표 한 줄과 점검 질문을 주입하고 점검 명령(git push 등) 직후 점검 질문을 상기한다. 옛 하네스 셋을 대신한다 (Claude·Codex·Muse) |
 
 ## 공통 하네스 설치·업데이트
