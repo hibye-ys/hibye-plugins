@@ -1,0 +1,22 @@
+{
+  "name": "watchdog",
+  "version": "0.1.0",
+  "description": "Periodic self-check for long-running lead sessions: run measuring commands first (ready rows, stale rows, deferred notes, verification cost), then judgment items, and record what the watchdog missed.",
+  "author": {
+    "name": "hibye-ys"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Watchdog",
+    "shortDescription": "오래 도는 지휘 세션의 예약 자가 점검",
+    "longDescription": "계획 표·띄울 수 있는 일·줄 없이 미룬 글·검증 비용을 명령으로 먼저 재고 판단 항목은 그 뒤에 보며, 워치독이 놓친 것을 기록으로 남겨 점검표를 고칩니다.",
+    "developerName": "hibye-ys",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "워치독 점검 한 번 해줘."
+  }
+}

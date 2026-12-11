@@ -1,0 +1,8 @@
+{
+  "name": "watchdog",
+  "version": "0.1.0",
+  "description": "Periodic self-check for long-running lead sessions: run measuring commands first (ready rows, stale rows, deferred notes, verification cost), then judgment items, and record what the watchdog missed.",
+  "author": {
+    "name": "hibye-ys"
+  }
+}
