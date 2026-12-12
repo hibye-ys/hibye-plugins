@@ -1,0 +1,1 @@
+cpu_idle=67 mem_free=47 load5=15.2

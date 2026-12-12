@@ -5,6 +5,7 @@ const argv = process.argv.slice(2)
 const all = (k) => argv.flatMap((x, i) => (x === k ? [argv[i + 1]] : []))
 const one = (k, d) => all(k)[0] ?? d
 const out = []
+const notes = []
 
 const logs = one('--logs')
 if (logs) {
@@ -20,10 +21,20 @@ if (logs) {
 const runs = one('--runs')
 if (runs) {
   const [pickedKey, reusedKey] = one('--fields', 'picked,reused').split(',')
+  const treeKey = one('--tree-key', 'tree')
+  const passKey = one('--pass-key', 'outcome')
+  const passValue = one('--pass-value', 'passed')
   const list = JSON.parse(readFileSync(runs, 'utf8'))
-  for (const run of list.slice(-Number(one('--last', '5')))) {
-    const picked = Number(run[pickedKey])
-    if (picked > 0 && Number(run[reusedKey]) === 0) out.push(`관문 재사용 0/${picked}: ${[run.startedAt, String(run.sha ?? '').slice(0, 9)].filter(Boolean).join(' ')}`)
+  const start = Math.max(0, list.length - Number(one('--last', '5')))
+  const picked = (run) => Number(run[pickedKey]) > 0 && Number(run[reusedKey]) === 0
+  const hasTree = (run) => run[treeKey] !== undefined && run[treeKey] !== null && run[treeKey] !== ''
+  if (list.slice(start).some(picked) && !list.slice(start).some(hasTree)) notes.push(`관문 기록에 ${treeKey} 칸이 없어 재사용 판정을 건너뜀`)
+  else {
+    for (const [i, run] of list.entries()) {
+      if (i < start || !picked(run) || !hasTree(run)) continue
+      if (!list.slice(0, i).some((p) => p[treeKey] === run[treeKey] && p[passKey] === passValue)) continue
+      out.push(`관문 재사용 0/${Number(run[pickedKey])}: ${[run.startedAt, String(run.sha ?? '').slice(0, 9)].filter(Boolean).join(' ')} · 같은 트리 앞선 통과 있음`)
+    }
   }
 }
 
@@ -50,10 +61,15 @@ if (hand.length && argv.includes('--transcript-stdin')) {
     let j
     try { j = JSON.parse(line) } catch { continue }
     if (Date.parse(j.timestamp ?? 0) < since) continue
-    for (const c of j.message?.content ?? []) if (c.type === 'tool_use' && c.name === toolName && hand.some((r) => r.test(c.input?.command ?? JSON.stringify(c.input)))) n++
+    for (const c of j.message?.content ?? []) {
+      if (c.type !== 'tool_use' || c.name !== toolName) continue
+      const command = c.input?.command ?? JSON.stringify(c.input)
+      if (/verify-cost\.mjs/.test(command)) continue
+      if (hand.some((r) => r.test(command))) n++
+    }
   }
   if (n > 0) out.push(`최근 ${one('--minutes', '45')}분에 관문 대신 손으로 돌린 넓은 검사 호출 ${n}개`)
 }
 
-console.log(out.length ? out.join('\n') : '없음')
+console.log(out.length || notes.length ? [...out, ...notes].join('\n') : '없음')
 process.exitCode = out.length ? 1 : 0

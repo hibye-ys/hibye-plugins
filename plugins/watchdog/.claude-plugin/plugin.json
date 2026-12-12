@@ -1,7 +1,7 @@
 {
   "name": "watchdog",
-  "version": "0.1.0",
-  "description": "Periodic self-check for long-running lead sessions: run measuring commands first (ready rows, stale rows, deferred notes, verification cost), then judgment items, and record what the watchdog missed.",
+  "version": "0.2.0",
+  "description": "Periodic self-check for long-running lead sessions: run measuring commands first (ready rows, stale rows, released waits, idle or unlisted workers, core path and spare CPU/memory, stale injected context and settled questions, deferred notes, verification cost), then judgment items, and record what the watchdog missed.",
   "author": {
     "name": "hibye-ys"
   }
