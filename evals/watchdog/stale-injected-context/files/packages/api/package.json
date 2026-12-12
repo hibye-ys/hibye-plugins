@@ -1,0 +1,4 @@
+{
+  "name": "@todo-app/api",
+  "scripts": { "test": "node --test test/" }
+}
