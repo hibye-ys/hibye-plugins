@@ -24,8 +24,8 @@ if (headRefs.length) {
 
 const decisions = []
 for (const l of lines(one('--decisions'))) {
-  const h = l.match(/^## (d\d+) · (\d{4}-\d{2}-\d{2}) · (.*)/)
-  if (h) decisions.push({ no: h[1], date: h[2], title: h[3], body: [] })
+  const h = l.match(/^## (d\d+) · (\d{4}-\d{2}-\d{2})(?: · (.*))?\s*$/)
+  if (h) decisions.push({ no: h[1], date: h[2], title: h[3] ?? '', body: [] })
   else if (decisions.length && !l.startsWith('## ')) decisions.at(-1).body.push(l)
 }
 const changed = new Map()

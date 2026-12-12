@@ -26,14 +26,16 @@ for (const w of workers) {
   else side.push(w.name)
 }
 const hasCore = byRow.size > 0
-const prs = arg('--prs') ? readPrs(arg('--prs')) : new Map()
 const { cpuIdle, memFree } = await measure({ cpuIdle: num('--cpu-idle'), memFree: num('--mem-free') })
 const roomy = cpuIdle >= (num('--min-idle') ?? 30) && memFree >= (num('--min-free') ?? 30)
+const shown = chain.filter((x) => byId.has(x) && !isDone(byId.get(x).state)).slice(0, 3)
+const hasPrRef = (row) => /#\d+/.test(row.state)
+const prs = shown.some((id) => hasPrRef(byId.get(id)) || openDeps(byId.get(id), rows).some((x) => hasPrRef(byId.get(x)))) ? readPrs(arg('--prs')) : new Map()
 const openPrs = (row) => [...row.state.matchAll(/#(\d+)/g)].map((m) => Number(m[1])).filter((n) => prs.get(n) === 'OPEN')
 
 const out = [`CPU 유휴 ${cpuIdle}% · 메모리 여유 ${memFree}% · 핵심 경로 일꾼 ${hasCore ? '있음' : '없음'} · 곁가지 일꾼 ${side.length ? side.join(',') : '없음'}`]
 let star = false
-for (const id of chain.filter((x) => byId.has(x) && !isDone(byId.get(x).state)).slice(0, 3)) {
+for (const id of shown) {
   const r = byId.get(id)
   const deps = openDeps(r, rows)
   const names = byRow.get(id) ?? []

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -161,6 +161,33 @@ test('order-rows: 앞 줄 PR 이 열려 있고 일꾼이 없으면 쌓아 시작
   assert.equal(result.status, 1)
 })
 
+const fakeGh = (name, body) => {
+  const bin = path.join(dir, name)
+  mkdirSync(bin, { recursive: true })
+  if (body) {
+    writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\n' + body + '\n')
+    chmodSync(path.join(bin, 'gh'), 0o755)
+  }
+  return bin
+}
+const runOrder = (args, bin) => spawnSync(process.execPath, [path.join(SCRIPTS, 'order-rows.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: bin + path.delimiter + path.dirname(process.execPath) } })
+
+test('order-rows: --prs 가 없으면 gh 로 읽어 쌓아 시작 가능을 낸다', () => {
+  const bin = fakeGh('gh-open', "echo '[{\"number\":12,\"state\":\"OPEN\"}]'")
+  const plan = planOf('o4.md', ['| A | 앞 | 일꾼 | — | 진행 — #12 CI 대기 |', '| B | 뒤 | 일꾼 | A | 대기 |'], '\n순서: A → B\n')
+  const result = runOrder([plan, '--cpu-idle', '10', '--mem-free', '10'], bin)
+  assert.match(result.stdout, /★ 앞 PR 열림 — 쌓아 시작 가능/)
+  assert.equal(result.status, 1)
+})
+
+test('order-rows: 상태칸에 PR 번호가 없으면 gh 를 부르지 않는다', () => {
+  const bin = fakeGh('gh-none')
+  const plan = planOf('o5.md', ['| A | 앞 | 일꾼 | — | 진행 |', '| B | 뒤 | 일꾼 | A | 대기 |'], '\n순서: A → B\n')
+  const result = runOrder([plan, '--cpu-idle', '10', '--mem-free', '10'], bin)
+  assert.equal(result.stderr, '')
+  assert.equal(result.status, 0)
+})
+
 test('order-rows: 핵심 경로에 일꾼이 없고 자원이 남으면 경고한다', () => {
   const workers = json('o3w.json', [{ name: 'side-chore', state: 'running' }])
   const result = run('order-rows.mjs', [orderPlan('o3.md'), '--workers', workers, '--cpu-idle', '80', '--mem-free', '70'])
@@ -194,6 +221,16 @@ const askedPlan = { rows: ['| Q1 | 묻는 일 | 사람 | — | 정할 것 — �
 test('stale-context: 정할 것 줄을 다룬 결정이 있으면 이미 정함으로 낸다', () => {
   const result = run('stale-context.mjs', ctx('c3', askedPlan))
   assert.equal(result.stdout.trim(), 'Q1: 상태칸이 "정할 것 — 방식" 인데 d7 이 다룸 — 읽고 상태칸을 고친다')
+  assert.equal(result.status, 1)
+})
+
+const untitledPlan = { rows: ['| UX | 화면 | 사람 | — | 정할 것: 배치 |', '| Z | 끝 | 일꾼 | — | 끝남 |'], decisions: '## d6 · 2026-03-03\nUX 는 이렇게 한다.\n' }
+
+test('stale-context: 제목 없는 결정 제목 줄도 읽는다', () => {
+  const draft = put('draft-ux.md', ['제목', 'UX 배치를 어떻게 할까요?'].join('\n'))
+  const result = run('stale-context.mjs', [...ctx('c5', untitledPlan), '--file', draft])
+  assert.match(result.stdout, /^UX: 상태칸이 "정할 것: 배치" 인데 d6 이 다룸/m)
+  assert.match(result.stdout, /^draft-ux\.md:2 이 이미 정한 UX 를 다시 묻는다$/m)
   assert.equal(result.status, 1)
 })
 
@@ -239,4 +276,10 @@ test('stale-rows: 대기 확인 줄이 있는 줄은 선행 끝남 경고를 내
   assert.match(without.stdout, /^B: 선행 A 모두 끝남인데/)
   const withCheck = run('stale-rows.mjs', [planOf('sr2.md', rows, '\n## 대기 확인\n- B: 사람\n'), '--prs', prs])
   assert.equal(withCheck.stdout.trim(), '없음')
+})
+
+test('stale-rows: 두 자리 PR 번호도 병합 여부를 대조한다', () => {
+  const rows = ['| A | 일 | 일꾼 | — | 진행 — #12 CI 대기 |']
+  const result = run('stale-rows.mjs', [planOf('sr3.md', rows), '--prs', json('sr3.json', [{ number: 12, state: 'MERGED' }])])
+  assert.match(result.stdout, /^A: #12 는 MERGED 인데 상태칸이 "CI 대기"/m)
 })

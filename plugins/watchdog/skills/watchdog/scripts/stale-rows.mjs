@@ -18,7 +18,7 @@ const waitChecks = readWaitChecks(planPath)
 const out = []
 for (const r of rows) {
   if (/^끝남|^버림/.test(r.state)) continue
-  for (const m of r.state.matchAll(/#(\d{3,5})([^·|]{0,14})/g)) {
+  for (const m of r.state.matchAll(/#(\d+)([^·|]{0,14})/g)) {
     const st = prState.get(Number(m[1]))
     if (st === 'MERGED' && /CI|ci-gate|대기|draft|조사|진행|push|올림|검토/.test(m[2])) out.push(`${r.id}: #${m[1]} 는 MERGED 인데 상태칸이 "${m[2].trim()}"`)
     if (st === 'CLOSED') out.push(`${r.id}: #${m[1]} 는 CLOSED(병합 없이 닫힘)`)
@@ -28,7 +28,7 @@ for (const r of rows) {
     const pres = r.pre.split(/[·,\s]+/).filter((p) => byId.has(p))
     if (pres.length && pres.every((p) => done(p))) out.push(`${r.id}: 선행 ${pres.join('·')} 모두 끝남인데 "${r.state.slice(0, 40)}"`)
   }
-  for (const m of r.state.matchAll(/([A-Z][A-Za-z0-9-]+|#\d{3,5}) ?(병합 )?뒤/g)) {
+  for (const m of r.state.matchAll(/([A-Z][A-Za-z0-9-]+|#\d+) ?(병합 )?뒤/g)) {
     const k = m[1]
     if (k.startsWith('#') ? prState.get(Number(k.slice(1))) === 'MERGED' : done(k)) out.push(`${r.id}: "${k} 뒤" 를 기다리는데 ${k} 는 이미 끝남`)
   }
