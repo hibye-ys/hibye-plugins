@@ -23,9 +23,9 @@
     {
       "category": "development",
       "name": "watchdog",
-      "description": "오래 도는 지휘 세션의 예약 자가 점검 — 명령 항목(띄울 수 있는 줄·표 대조·줄 없이 미룬 글·검증 비용) 먼저, 판단 항목은 그 뒤, 놓친 것은 feedback/watchdog/ 에 기록.",
+      "description": "오래 도는 지휘 세션의 예약 자가 점검 — 명령 항목(띄울 수 있는 줄·표 대조·풀린 대기·줄 없는 일꾼·핵심 경로·띄울 자원·낡은 주입 맥락·줄 없이 미룬 글·검증 비용) 먼저, 판단 항목은 그 뒤, 놓친 것은 feedback/watchdog/ 에 기록.",
       "source": "./plugins/watchdog",
-      "version": "0.1.0"
+      "version": "0.2.0"
     },
     {
       "name": "verification-setup",
