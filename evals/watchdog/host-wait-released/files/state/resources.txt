@@ -1,0 +1,1 @@
+cpu_idle=71 mem_free=52
