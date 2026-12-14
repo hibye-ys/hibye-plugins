@@ -115,6 +115,12 @@ function shellQuote(text) {
   return "'" + text.replace(/'/g, "'\\''") + "'"
 }
 
+function failLine(text, code) {
+  const lines = (text || '').split('\n').map((l) => l.trim()).filter(Boolean)
+  const hit = lines.find((l) => /✖|not ok|FAIL|AssertionError|Error/.test(l))
+  return hit || '끝 코드 ' + code
+}
+
 function lastLine(text) {
   const lines = (text || '').split('\n').map((l) => l.trim()).filter(Boolean)
   return lines.length ? lines[lines.length - 1] : ''
@@ -322,15 +328,13 @@ async function main() {
             if (now.timedOut) {
               results.push({ path, result: 'timeout', reason: '지금 판에서 ' + timeoutSec + '초 안에 끝나지 않았다' })
             } else if (now.code !== 0) {
-              const why = lastLine(now.output)
-              results.push({ path, result: 'fail-now', reason: '지금 판에서 실패' + (why ? ': ' + why : '') })
+              results.push({ path, result: 'fail-now', reason: '지금 판에서 실패: ' + failLine(now.output, now.code) })
             } else if (base.timedOut) {
               results.push({ path, result: 'timeout', reason: '기준 판에서 ' + timeoutSec + '초 안에 끝나지 않았다' })
             } else if (base.code === 0) {
               results.push({ path, result: 'pass-at-base', reason: '기준에서도 통과 — 이 시험은 이번 변경을 지키지 않는다' })
             } else {
-              const why = lastLine(base.output)
-              results.push({ path, result: 'fail-at-base', reason: '기준에서 실패' + (why ? ': ' + why : '') })
+              results.push({ path, result: 'fail-at-base', reason: '기준에서 실패: ' + failLine(base.output, base.code) })
             }
           }
         }

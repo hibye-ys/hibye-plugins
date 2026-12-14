@@ -360,7 +360,7 @@ test('pick-range: 잠금 파일이 바뀌면 전부와 까닭', () => {
   assert.match(data.reason, /pnpm-lock\.yaml/)
 })
 
-test('pick-range: 문서만 바뀌면 빈 배열, 지도는 문서로 치지 않는다', () => {
+test('pick-range: 문서만 바뀌면 빈 배열', () => {
   const dir = example('structure-move-misplaced-file')
   setConfig(dir, { docs: ['**/*.md'], maps: 'testing/maps/' })
   git(dir, 'add', '-A')
@@ -370,11 +370,31 @@ test('pick-range: 문서만 바뀌면 빈 배열, 지도는 문서로 치지 않
   const docs = pickRange(dir, 'HEAD~1', 'HEAD')
   assert.equal(docs.status, 0, docs.err)
   assert.deepEqual(JSON.parse(docs.out), [])
-  writeFileSync(join(dir, 'testing', 'maps', 'api.md'), readFileSync(join(dir, 'testing', 'maps', 'api.md'), 'utf8') + '\n')
-  git(dir, 'commit', '-q', '-am', 'map')
-  const map = pickRange(dir, 'HEAD~1', 'HEAD')
-  assert.equal(map.status, 0, map.err)
-  assert.match(JSON.parse(map.out).reason, /testing\/maps\/api\.md/)
+})
+
+test('pick-range: 지도만 바뀌면 빈 배열이고, 지도와 패키지 파일이 같이 바뀌면 그 패키지와 기대는 패키지만', () => {
+  const dir = example('structure-move-misplaced-file')
+  setConfig(dir, { docs: ['**/*.md'], maps: 'testing/maps/', areas: 'testing/areas.json' })
+  mkdirSync(join(dir, '.verification-setup'), { recursive: true })
+  writeFileSync(join(dir, 'testing', 'areas.json'), '[]\n')
+  writeFileSync(join(dir, '.verification-setup', 'note.txt'), 'a\n')
+  git(dir, 'add', '-A')
+  git(dir, 'commit', '-q', '-m', 'base')
+  const append = (rel) => writeFileSync(join(dir, rel), readFileSync(join(dir, rel), 'utf8') + '\n')
+  append('testing/maps/api.md')
+  append('testing/areas.json')
+  append('.verification-setup.json')
+  append('.verification-setup/note.txt')
+  git(dir, 'commit', '-q', '-am', 'definitions only')
+  const only = pickRange(dir, 'HEAD~1', 'HEAD')
+  assert.equal(only.status, 0, only.err)
+  assert.deepEqual(JSON.parse(only.out), [])
+  append('testing/maps/api.md')
+  append('packages/agent/src/index.js')
+  git(dir, 'commit', '-q', '-am', 'map and package')
+  const mixed = pickRange(dir, 'HEAD~1', 'HEAD')
+  assert.equal(mixed.status, 0, mixed.err)
+  assert.deepEqual(JSON.parse(mixed.out), ['@memo/agent'])
 })
 
 test('pick-range: 바뀐 것이 없으면 빈 배열', () => {

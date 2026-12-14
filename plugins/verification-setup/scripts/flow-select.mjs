@@ -17,9 +17,10 @@ const USAGE = [
   '  3. flowFile 틀("links/{name}.test.js")에 맞는 흐름 시험 파일이 바뀐 흐름을 고른다',
   '  4. 지도·areas 가 바뀌었으면 기준·머리의 지도에서 글이 달라진 줄을 잇는 흐름을 고르고, 두 판의 정의로 고른 것을 합친다',
   '  5. docs 글롭에만 맞는 파일이 바뀌었으면 빈 목록이다',
+  '  6. tests 글롭에 맞는데 흐름 시험 파일이 아닌 파일은 아무것도 고르지 않는다(패키지 고르기가 맡는다). flowFile 이 없으면 tests 에 맞는 파일은 모두 그렇다',
   '넓히기(모든 흐름 + reason): 어느 영역에도 없고 docs 도 아닌 파일, 흐름이 적은 이름이 지도에 없음, 기준을 못 찾음, 기준 판 지도를 읽지 못함',
   '',
-  '읽는 칸 (저장소 루트의 .verification-setup.json): maps · areas · docs · flowFile',
+  '읽는 칸 (저장소 루트의 .verification-setup.json): maps · areas · docs · tests · flowFile',
   '끝 코드: 0 골랐음 · 1 머리 판 지도를 읽지 못해 목록을 만들 수 없음(units 는 빈 목록, reason 에 까닭) · 2 프로젝트 파일 없음이나 인자 오류',
 ].join('\n')
 
@@ -273,7 +274,9 @@ export function select({ root, config, base, head }) {
 
   const definitionChanged = changed ? changed.filter((f) => isDefinitionFile(config, f)) : []
   const rest = changed ? changed.filter((f) => !isDefinitionFile(config, f) && f !== '.verification-setup.json') : []
-  const relevant = rest.filter((f) => !matchGlob(docs, f))
+  const testGlobs = strings(config.tests)
+  const plainTest = (f) => !flowOf(f) && matchGlob(testGlobs, f)
+  const relevant = rest.filter((f) => !matchGlob(docs, f) && !plainTest(f))
   if (changed && relevant.length === 0 && definitionChanged.length === 0) return result([], '')
 
   const headDefs = loadDefs(root, config, head)

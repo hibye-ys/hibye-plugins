@@ -146,6 +146,18 @@ test('시험 둘 중 하나만 기준에서 통과하면 그 하나만 적힌다
   assert.deepEqual(byPath, { 'test/add.test.js': 'fail-at-base', 'test/zero.test.js': 'pass-at-base' })
 })
 
+test('좋음의 까닭은 시험 출력의 마지막 줄이 아니라 실패를 알리는 첫 줄이다', (t) => {
+  const root = makeRepo(t)
+  const objectDiff = "const test = require('node:test')\nconst assert = require('node:assert')\nconst { add } = require('../src/add.js')\ntest('object', () => assert.deepEqual({ sum: add(1, 2), extra: [1, 2] }, { sum: 3, extra: [1, 2] }))\n"
+  commit(root, 'fix add', { 'src/add.js': FIXED, 'test/object.test.js': objectDiff })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 0, result.out + result.err)
+  const file = parseJson(result).files.find((f) => f.path === 'test/object.test.js')
+  assert.equal(file.result, 'fail-at-base')
+  assert.match(file.reason, /^기준에서 실패: (✖|not ok|.*AssertionError)/)
+  assert.doesNotMatch(file.reason, /[}\]]$/)
+})
+
 test('지금 판에서 실패하는 시험은 지금 판에서 실패로 적고 끝 1', (t) => {
   const root = makeRepo(t)
   commit(root, 'broken', { 'test/never.test.js': FAILING_ALWAYS })

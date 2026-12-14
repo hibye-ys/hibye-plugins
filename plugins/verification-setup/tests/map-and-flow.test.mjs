@@ -377,6 +377,20 @@ test('flow-select: 잠금 파일도 영역 밖이라 전부 고른다', () => {
   assert.match(result.reason, /pnpm-lock\.yaml 이 어느 영역에도 없다/)
 })
 
+test('flow-select: 흐름 시험 파일이 아닌 시험 파일만 바뀌면 영역 밖이어도 빈 목록이다', () => {
+  const root = makeExample()
+  touch(root, 'packages/api/test/notes.test.js')
+  commit(root, 'package test only')
+  assert.deepEqual(select(root), { status: 0, err: '', units: [], reason: '' })
+})
+
+test('flow-select: flowFile 이 없으면 tests 글롭에 맞는 파일은 모두 아무것도 고르지 않는다', () => {
+  const root = makeExample({ ...PROJECT, flowFile: undefined })
+  touch(root, 'links/jobs/reindex.test.js')
+  commit(root, 'test only')
+  assert.deepEqual(select(root), { status: 0, err: '', units: [], reason: '' })
+})
+
 test('flow-select: 문서만 바뀌면 빈 목록이다', () => {
   const root = makeExample()
   put(root, 'README.md', (t) => t + '\n문장\n')
