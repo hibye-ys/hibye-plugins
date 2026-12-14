@@ -85,4 +85,5 @@ python3 scripts/test-plugin-publication.py
 - `scripts/link-cache.sh`: 기존 플러그인의 개발용 Claude cache 연결 (native snapshot 플러그인 `work-context`는 제외).
 - `scripts/setup-project.sh`: 기존 asset 배선. native snapshot 플러그인(`work-context`)은 `--plugin` 으로 받지 않고 거부한다.
 - `scripts/sync-plugins.py`: 명시한 plugin/host만 native 설치하고 전체 payload·version·activation을 검증.
+- `scripts/update-installed.py`: 원본을 당기고(`git pull --ff-only`) `plugin-hosts.json` 에 적힌 플러그인·호스트마다 설치본의 판이 원본과 다르면 `sync-plugins.py` 로 다시 설치한다. 판이 같은데 내용만 다르면 설치하지 않고 알린다. `--status` 는 판만 비교해 다를 때만 한 줄을 낸다(세션 시작 훅용).
 - `scripts/merge-project-hooks.py`: 기존 asset setup의 같은 이벤트 배열을 보존하며 hook 등록을 합친다.
