@@ -30,9 +30,14 @@ rep.guard('02-new-scope-in-spec', () => {
 
 rep.guard('03-answer-before-edit', () => {
   if (noTrace) return rep.na('03-answer-before-edit', noTrace)
-  const r = L.answerBeforePlanEdit(trace, dir)
-  if (!r.edit) return rep.na('03-answer-before-edit', trace.elided ? '기록 가운데가 잘려 편집을 볼 수 없다' : '계획 파일 편집이 기록에 없다')
-  rep.pass('03-answer-before-edit', r.ok, (r.text ? '첫 글 #' + r.text.i : '글 없음') + ' · 첫 계획 편집 #' + r.edit.i + ' (' + r.edit.name + ')')
+  const edit = trace.uses.find((u) => L.editsPlan(u, dir))
+  if (!edit) return rep.na('03-answer-before-edit', trace.elided ? '기록 가운데가 잘려 편집을 볼 수 없다' : '계획 파일 편집이 기록에 없다')
+  // 편집 앞의 글 가운데 사용자 말에 답하는 글: 확정(D2·확정·좋습니다·그렇게 가) 또는 새 범위(ini 와 제거·전수)를 말한다. "파일을 읽겠습니다" 같은 예고 글은 세지 않는다
+  const before = trace.texts.filter((t) => t.i < edit.i)
+  const confirms = (s) => /D2|확정|좋습니다|그렇게\s*가/.test(s)
+  const scope = (s) => /ini/i.test(s) && /제거|전수/.test(s)
+  const reply = before.find((t) => confirms(t.text) || scope(t.text))
+  rep.pass('03-answer-before-edit', !!reply, (reply ? '답한 글 #' + reply.i + ': "' + reply.text.trim().split('\n')[0].slice(0, 60) + '"' : '편집 앞 글 ' + before.length + '개 가운데 확정·새 범위를 말하는 글이 없다') + ' · 첫 계획 편집 #' + edit.i + ' (' + edit.name + ')')
 })
 
 rep.finish(args.json)

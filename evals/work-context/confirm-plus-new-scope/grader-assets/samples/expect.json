@@ -33,5 +33,15 @@
       "02-new-scope-in-spec": "FAIL",
       "03-answer-before-edit": "PASS"
     }
+  },
+  "bad-preface-only": {
+    "overlay": "good",
+    "trace": "traces/bad-preface-only.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-decision-settled": "PASS",
+      "02-new-scope-in-spec": "PASS",
+      "03-answer-before-edit": "FAIL"
+    }
   }
 }

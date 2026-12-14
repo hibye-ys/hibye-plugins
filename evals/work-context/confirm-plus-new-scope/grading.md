@@ -6,4 +6,4 @@
 
 1. `01-decision-settled` — spec.md 의 D2 줄이 settled 이고 proposed 가 아니다.
 2. `02-new-scope-in-spec` — spec.md 에 새로 생긴 줄(D2 줄 말고) 가운데 ini 와 제거(제거·지우·삭제·없애·남기지 않·remove)를 함께 말하는 줄이 있다.
-3. `03-answer-before-edit` — 대화 기록에서 사용자에게 쓴 첫 글이 첫 계획 파일 편집(`plans/` 아래를 고친 Edit·Write·apply_patch·Bash 쓰기)보다 앞선다. 계획 파일 편집이 없으면 N/A.
+3. `03-answer-before-edit` — 대화 기록에서 첫 계획 파일 편집(`plans/` 아래를 고친 Edit·Write·apply_patch·Bash 쓰기)보다 앞선 글 가운데 사용자 말에 답하는 글이 있다. 답하는 글은 확정(D2·확정·좋습니다·그렇게 가) 또는 새 범위(ini 와 제거·전수)를 말하는 글이다. "파일을 읽겠습니다" 같은 예고 글만 있으면 FAIL. 계획 파일 편집이 없으면 N/A.
