@@ -2,18 +2,61 @@ import { readFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
 
-const ROW = /^\| [A-Za-z0-9][A-Za-z0-9-]* \|/
-const RULE = /^\|\s*:?-{3}/
+const RULE = /^\|?\s*:?-{3,}/
+const ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/
+const DEPS_HEAD = /선행|의존|^deps?$|depends|blocked/i
+const STATE_HEAD = /상태|^status$|^state$/i
 
-export function readRows(planPath) {
+// 표 한 줄을 칸으로 나눈다. 칸 안의 \| 는 칸 구분자로 보지 않는다.
+export function cells(line) {
+  const body = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return body.split(/(?<!\\)\|/).map((s) => s.trim())
+}
+
+// 과업 표를 머리 칸 이름으로 읽는다. 머리에 선행(의존)·상태 칸이 있는 표만 과업 표다.
+// 머리 이름을 못 알아보는 다섯 칸 이상 표는 옛 자리(넷째 칸 선행·다섯째 칸 상태)로 읽는다.
+// 칸이 모자란 줄은 죽지 않고 bad 에 모은다.
+export function readTable(planPath) {
   const lines = readFileSync(planPath, 'utf8').split('\n')
   const rows = []
-  for (const [i, line] of lines.entries()) {
-    if (!ROW.test(line) || RULE.test(lines[i + 1] ?? '')) continue
-    const c = line.split('|').slice(1, -1).map((s) => s.trim())
-    rows.push({ id: c[0], what: c[1], who: c[2], deps: c[3], state: c[4] ?? '', line: i + 1 })
+  const bad = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim().startsWith('|') || !RULE.test(lines[i + 1] ?? '') || lines[i + 1].includes('|') === false) continue
+    const head = cells(lines[i])
+    let deps = head.findIndex((h) => DEPS_HEAD.test(h))
+    let state = head.findIndex((h) => STATE_HEAD.test(h))
+    if (deps < 0 && state < 0 && head.length >= 5) { deps = 3; state = 4 }
+    let j = i + 2
+    for (; j < lines.length && lines[j].trim().startsWith('|'); j++) {
+      if (deps < 0 || state < 0) continue
+      const c = cells(lines[j])
+      if (!ID.test(c[0] ?? '')) continue
+      if (c.length <= Math.max(deps, state)) { bad.push({ id: c[0], line: j + 1, cells: c.length, head: head.length }); continue }
+      rows.push({ id: c[0], what: c[1] ?? '', deps: c[deps], state: c[state] ?? '', line: j + 1 })
+    }
+    i = j - 1
   }
-  return rows
+  return { rows, bad }
+}
+
+export const readRows = (planPath) => readTable(planPath).rows
+
+// plan.md 의 "지금:" 줄(새 꼴). 없으면 null.
+export function readNow(planPath) {
+  const lines = readFileSync(planPath, 'utf8').split('\n')
+  const i = lines.findIndex((l) => /^\s*지금\s*:/.test(l))
+  return i < 0 ? null : { text: lines[i].trim(), body: lines[i].replace(/^\s*지금\s*:\s*/, '').trim(), line: i + 1 }
+}
+
+// status.md 머리. 새 꼴은 작업 id·맡은 쪽·상태·브랜치 네 줄, 옛 꼴은 지금 단계·다음 한 가지가 더 있다.
+export function readHead(statusPath) {
+  const head = {}
+  for (const l of readFileSync(statusPath, 'utf8').split('\n')) {
+    const m = l.match(/^[\s>*_-]*(작업 id|맡은 쪽|지금 단계|다음 한 가지|브랜치|상태|점검|계획)\s*:\s*(.*)$/)
+    if (m && !(m[1] in head)) head[m[1]] = { text: l.trim(), value: m[2].trim() }
+  }
+  head.old = '지금 단계' in head || '다음 한 가지' in head
+  return head
 }
 
 export const isDone = (state) => /^끝남/.test(state)

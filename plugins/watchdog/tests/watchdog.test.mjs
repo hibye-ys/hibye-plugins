@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, cpSync, existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -282,4 +282,243 @@ test('stale-rows: 두 자리 PR 번호도 병합 여부를 대조한다', () => 
   const rows = ['| A | 일 | 일꾼 | — | 진행 — #12 CI 대기 |']
   const result = run('stale-rows.mjs', [planOf('sr3.md', rows), '--prs', json('sr3.json', [{ number: 12, state: 'MERGED' }])])
   assert.match(result.stdout, /^A: #12 는 MERGED 인데 상태칸이 "CI 대기"/m)
+})
+
+// ── 신·구 꼴 고정 폴더 ──
+const folder = (name, files) => {
+  const d = path.join(dir, name)
+  mkdirSync(d, { recursive: true })
+  for (const [f, t] of Object.entries(files)) writeFileSync(path.join(d, f), t)
+  return d
+}
+const OLD = folder('old-form', {
+  'status.md': '# 일 — 진행\n\n작업 id: demo\n맡은 쪽: 지휘\n지금 단계: T2 — #141 병합 대기\n다음 한 가지: #141 병합 뒤 T3\n브랜치: feat/demo\n상태: 진행\n',
+  'plan.md': ['# 일 — 계획', '', '## 과업', '', '| id | 무엇 | 맡는 쪽 | 선행 | 상태 |', '| --- | --- | --- | --- | --- |', '| T1 | 앞 | 일꾼 | - | 끝남 #140 |', '| T2 | 가운데 | 일꾼 | T1 | 진행 — #141 검토 대기 |', '| T3 | 뒤 | 일꾼 | T2 | 대기 |', '| UX | 다듬기 | 일꾼 | T3 | 대기 — 정할 것: 언제 |', '', '순서: T1 → T2 → T3 → UX', '', '## 미룬 일', '', '| 번호 | 할 일 | 풀리는 때 |', '| --- | --- | --- |', '| L1 | 캐시 | 나중에 |', ''].join('\n'),
+  'inject.md': '## 목표\n공유\n## 지시\n- 묻지 않는다 (d2)\n',
+  'decisions.md': '## d2 · 2026-03-01 · 처음\n본문\n## d6 · 2026-03-03 · d2 바꿈\nUX 는 T3 끝나고.\n',
+  'design.md': '# 설계\n상태: 초안\n',
+})
+const NEW = folder('new-form', {
+  'status.md': '# 일 — 진행\n\n작업 id: demo2\n맡은 쪽: 지휘\n상태: 진행\n브랜치: feat/demo2\n',
+  'plan.md': ['# 일 — 계획', '개정: 2 · 상태: ready', '', '지금: N2 — #141 검토 대기', '## 과업', '| 번호 | 결과 | 합격 조건 | 의존 | 상태 |', '| --- | --- | --- | --- | --- |', '| N1 | 앞 | A1 | 없음 | 끝남 #140 |', '| N2 | 가운데 | A1 | N1 | 진행 — #141 검토 대기 |', '| N3 | 뒤 | A2 | N2 | 대기 |', '| N4 | 확인 | A2 | N1 | 확인 필요 |', '', '순서: N1 → N2 → N3', '', '## 위험', '| 번호 | 무엇 |', '| --- | --- |', '| K1 | 짧은 표 |', ''].join('\n'),
+  'inject.md': '## 목표\n공유\n## 지시\n- 묻지 않는다 — 끝나는 날 없음\n',
+  'spec.md': '## 결정\n- D1 settled: 이렇게\n',
+})
+const prsMerged = json('forms-prs.json', [{ number: 140, state: 'MERGED' }, { number: 141, state: 'MERGED' }])
+const prsOpen = json('forms-prs-open.json', [{ number: 140, state: 'MERGED' }, { number: 141, state: 'OPEN' }])
+
+for (const [label, d] of [['옛 꼴', OLD], ['새 꼴', NEW]]) {
+  test(`${label} 폴더: 모든 표 명령이 죽지 않는다`, () => {
+    const p = path.join(d, 'plan.md')
+    const workers = json(label + '-w.json', [])
+    for (const [s, a] of [['ready-rows.mjs', [p]], ['stale-rows.mjs', [p, '--prs', prsOpen]], ['wait-rows.mjs', [p]], ['worker-rows.mjs', [p, '--workers', workers]], ['order-rows.mjs', [p, '--prs', prsOpen, '--cpu-idle', '10', '--mem-free', '10']], ['deferred-rows.mjs', ['text', '--plan', p, '--file', p]], ['stale-context.mjs', ['--dir', d, '--prs', prsOpen]]]) {
+      const r = run(s, a)
+      assert.equal(r.stderr, '', `${s}: ${r.stderr}`)
+      assert.ok(r.status === 0 || r.status === 1, `${s} 종료 ${r.status}`)
+    }
+  })
+}
+
+test('옛 꼴: 과업 표만 읽고 세 칸 표는 과업으로 보지 않는다', () => {
+  const rows = JSON.parse(run('ready-rows.mjs', [path.join(OLD, 'plan.md')]).stdout)
+  assert.deepEqual(rows.map((r) => [r.id, r.ready]), [['T2', true], ['T3', false], ['UX', false]])
+})
+
+test('새 꼴: 머리 이름(번호·의존·상태)으로 칸을 찾는다', () => {
+  const rows = JSON.parse(run('ready-rows.mjs', [path.join(NEW, 'plan.md')]).stdout)
+  assert.deepEqual(rows.map((r) => [r.id, r.ready]), [['N2', true], ['N3', false], ['N4', true]])
+})
+
+test('옛 꼴 stale-context: 머리·바꾼 결정·정한 일을 그대로 잡는다', () => {
+  const r = run('stale-context.mjs', ['--dir', OLD, '--prs', prsMerged])
+  assert.match(r.stdout, /^상태 머리: #141 은 MERGED 인데 "지금 단계: T2 — #141 병합 대기"/m)
+  assert.match(r.stdout, /지시 줄 "묻지 않는다 \(d2\)" 의 d2 은 d6 이 바꿈/)
+  assert.match(r.stdout, /^UX: 상태칸이 "대기 — 정할 것: 언제" 인데 d6 이 다룸/m)
+  assert.equal(r.status, 1)
+})
+
+test('새 꼴 stale-context: decisions 없이 "지금" 줄을 머리로 읽는다', () => {
+  const merged = run('stale-context.mjs', ['--dir', NEW, '--prs', prsMerged])
+  assert.equal(merged.stdout.trim(), '지금 줄: #141 은 MERGED 인데 "지금: N2 — #141 검토 대기"')
+  assert.equal(merged.status, 1)
+  const open = run('stale-context.mjs', ['--dir', NEW, '--prs', prsOpen])
+  assert.equal(open.stdout.trim(), '없음')
+  assert.equal(open.status, 0)
+})
+
+test('새 꼴 stale-context: 지금 줄이 끝난 과업을 가리키거나 없으면 낸다', () => {
+  const st = path.join(NEW, 'status.md')
+  const done = folder('new-done', { 'status.md': readFileSync(st, 'utf8'), 'plan.md': readFileSync(path.join(NEW, 'plan.md'), 'utf8').replace('지금: N2 — #141 검토 대기', '지금: N1 — 병합 기다림') })
+  assert.match(run('stale-context.mjs', ['--dir', done, '--prs', prsOpen]).stdout, /^지금 줄: N1 은 끝남인데/m)
+  const none = folder('new-none', { 'status.md': readFileSync(st, 'utf8'), 'plan.md': readFileSync(path.join(NEW, 'plan.md'), 'utf8').replace('지금: N2 — #141 검토 대기\n', '') })
+  assert.match(run('stale-context.mjs', ['--dir', none, '--prs', prsOpen]).stdout, /^지금 줄 없음/m)
+})
+
+test('stale-rows: 칸이 모자란 과업 줄은 죽지 않고 낸다', () => {
+  const p = put('short.md', ['| id | 무엇 | 맡는 쪽 | 선행 | 상태 |', '| --- | --- | --- | --- | --- |', '| A | 앞 | 일꾼 | — | 끝남 |', '| B | 뒤 | 일꾼 |'].join('\n'))
+  const r = run('stale-rows.mjs', [p, '--prs', json('short.json', [])])
+  assert.match(r.stdout, /^B: 칸 수가 머리와 다름\(3\/5\)/m)
+  assert.equal(r.stderr, '')
+})
+
+test('deferred-rows: 새 꼴 버림(Dn) 표시와 spec 결정 줄은 넘긴다', () => {
+  const note = put('note-new.md', ['- 캐시는 나중에 한다 버림(D2)', '- 로그는 나중에 한다'].join('\n'))
+  const r = run('deferred-rows.mjs', ['text', '--plan', path.join(NEW, 'plan.md'), '--file', note])
+  assert.deepEqual(JSON.parse(r.stdout), ['- 로그는 나중에 한다'])
+})
+
+// ── 점검 세션 도우미 ──
+const wc = (name) => { const d = path.join(dir, 'wc-' + name); mkdirSync(d, { recursive: true }); return d }
+const cs = (d, args, opt = {}) => spawnSync(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), ...args, '--dir', d], { encoding: 'utf8', ...opt })
+const tline = (role, text) => JSON.stringify({ type: role, timestamp: '2026-12-15T01:00:00Z', message: { role, content: [{ type: 'text', text }] } })
+const session = (d, transcript, id = 's1') => writeFileSync(path.join(d, 'session.json'), JSON.stringify({ session_id: id, transcript_path: transcript, host: 'claude', cwd: dir, at: '2026-12-15T00:00:00Z' }))
+
+test('check-session read: session.json 이 없거나 기록을 못 읽으면 기록 없음', () => {
+  const d = wc('none')
+  const a = cs(d, ['read'])
+  assert.match(a.stdout, /^기록 없음: .*session\.json/)
+  assert.equal(a.status, 1)
+  session(d, path.join(d, 'missing.jsonl'))
+  const b = cs(d, ['read'])
+  assert.match(b.stdout, /^기록 없음: .*missing\.jsonl 를 읽지 못함/)
+  assert.equal(b.status, 1)
+})
+
+test('check-session read: 지난 자리부터 읽고 쓰는 중인 끝 줄은 세지 않는다', () => {
+  const d = wc('read')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, [tline('user', '첫 말'), tline('assistant', '첫 대답'), ''].join('\n'))
+  session(d, t)
+  const first = cs(d, ['read'])
+  assert.match(first.stdout, /줄 1–2 \/ 2/)
+  assert.match(first.stdout, /user: 첫 말/)
+  assert.equal(cs(d, ['end', '--line', '2']).status, 0)
+  assert.deepEqual(JSON.parse(readFileSync(path.join(d, 'checker.json'), 'utf8')).last_line, 2)
+  appendFileSync(t, [tline('user', '둘째 말'), '{"type":"user","mess'].join('\n'))
+  const second = cs(d, ['read'])
+  assert.match(second.stdout, /줄 3–3 \/ 3/)
+  assert.match(second.stdout, /둘째 말/)
+  assert.doesNotMatch(second.stdout, /첫 말/)
+  cs(d, ['end', '--line', '3'])
+  session(d, t, 's2')
+  assert.match(cs(d, ['read']).stdout, /작업 세션이 바뀜\(s1 → s2\)[\s\S]*첫 말/)
+})
+
+test('check-session read: Codex 기록의 메시지·도구 호출도 읽는다', () => {
+  const d = wc('codex')
+  const t = path.join(d, 'rollout.jsonl')
+  writeFileSync(t, [JSON.stringify({ timestamp: '2026-12-15T01:00:00Z', type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '고쳐 줘' }] } }), JSON.stringify({ timestamp: '2026-12-15T01:01:00Z', type: 'response_item', payload: { type: 'function_call', name: 'shell', arguments: '{"command":["git","status"]}' } }), ''].join('\n'))
+  session(d, t)
+  const r = cs(d, ['read'])
+  assert.match(r.stdout, /user: 고쳐 줘/)
+  assert.match(r.stdout, /도구 shell: .*git/)
+})
+
+test('check-session add: 동시에 써도 id 가 겹치지 않고 줄이 깨지지 않는다', async () => {
+  const d = wc('add')
+  const { spawn } = await import('node:child_process')
+  const one = (i) => new Promise((res) => spawn(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), 'add', '--text', '지적 ' + i, '--plan-rev', '2', '--dir', d]).on('close', res))
+  await Promise.all(Array.from({ length: 12 }, (_, i) => one(i)))
+  const lines = readFileSync(path.join(d, 'findings.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+  assert.equal(lines.length, 12)
+  assert.equal(new Set(lines.map((l) => l.id)).size, 12)
+  for (const l of lines) { assert.equal(l.kind, 'finding'); assert.equal(l.severity, 'normal'); assert.equal(l.plan_rev, '2'); assert.ok(l.at) }
+  assert.equal(existsSync(path.join(d, 'delivered.json')), false)
+  assert.equal(existsSync(path.join(d, 'session.json')), false)
+})
+
+test('check-session review: 대상 개정의 통과만 닫고, 다른 개정 통과·무응답은 미검토', () => {
+  const d = wc('review')
+  const none = cs(d, ['reviews', '--rev', '3'])
+  assert.equal(none.stdout.trim(), '미검토 · 개정 3')
+  assert.equal(none.status, 1)
+  assert.match(cs(d, ['review', '--rev', '2', '--criterion', 'A1=pass:시험 12/12']).stdout, /^R1 pass/)
+  const old = cs(d, ['reviews', '--rev', '3'])
+  assert.match(old.stdout, /^미검토 · 개정 3 — R1 는 개정 2 의 통과라/)
+  assert.equal(old.status, 1)
+  assert.match(cs(d, ['review', '--rev', '3', '--criterion', 'A1=pass:시험 12/12', '--criterion', 'A3=fail:검토 응답 없음']).stdout, /^R2 fail/)
+  assert.equal(cs(d, ['reviews', '--rev', '3']).status, 1)
+  cs(d, ['review', '--rev', '3', '--criterion', 'A1=pass:시험 12/12', '--criterion', 'A3=pass:R2 뒤 고침'])
+  const pass = cs(d, ['reviews', '--rev', '3'])
+  assert.equal(pass.stdout.trim(), 'R3 통과 · 개정 3')
+  assert.equal(pass.status, 0)
+  const last = JSON.parse(readFileSync(path.join(d, 'findings.jsonl'), 'utf8').trim().split('\n').at(-1))
+  assert.deepEqual(last.review.criteria.map((c) => [c.id, c.result]), [['A1', 'pass'], ['A3', 'pass']])
+  assert.equal(last.kind, 'review')
+  assert.equal(cs(d, ['review', '--rev', '3']).status, 2)
+})
+
+test('check-session due: 경과 시간 기준·겹침 막기·정리', () => {
+  const d = wc('due')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, tline('user', '일') + '\n')
+  session(d, t)
+  assert.equal(cs(d, ['due', '--now', '2026-12-15T01:00:00Z']).stdout.trim(), '점검')
+  assert.equal(cs(d, ['begin', '--now', '2026-12-15T01:00:00Z']).status, 0)
+  const overlap = cs(d, ['begin', '--now', '2026-12-15T01:10:00Z'])
+  assert.match(overlap.stdout, /^겹침/)
+  assert.equal(overlap.status, 1)
+  cs(d, ['end', '--line', '1', '--now', '2026-12-15T01:20:00Z'])
+  const wait = cs(d, ['due', '--now', '2026-12-15T01:50:00Z'])
+  assert.match(wait.stdout, /^기다림 10분/)
+  assert.equal(wait.status, 1)
+  assert.equal(cs(d, ['due', '--now', '2026-12-15T02:00:00Z']).status, 0)
+  // 압축·중단으로 끝나지 못한 점검의 잠금은 --stale 분이 지나면 걷힌다
+  cs(d, ['begin', '--now', '2026-12-15T02:00:00Z'])
+  assert.equal(cs(d, ['begin', '--now', '2026-12-15T03:10:00Z']).status, 0)
+  assert.match(cs(d, ['end', '--close']).stdout, /^정리함/)
+  assert.equal(existsSync(path.join(d, 'checker.json')), false)
+})
+
+test('check-session due: 사람만 기다리고 기록이 늘지 않으면 멈춤, 늘면 점검, 끝나면 끝남', () => {
+  const d = wc('pause')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, tline('user', '일') + '\n')
+  session(d, t)
+  const st = put('pause-status.md', '작업 id: p\n맡은 쪽: 지휘\n상태: 진행\n브랜치: b\n')
+  const p = planOf('pause-plan.md', ['| A | 앞 | 일꾼 | — | 끝남 |', '| B | 묻기 | 사람 | A | 대기 — 사용자 결정 |', '| C | 뒤 | 일꾼 | B | 대기 |'], '\n## 대기 확인\n- B: 사람\n')
+  cs(d, ['end', '--line', '1', '--now', '2026-12-15T00:00:00Z'])
+  const paused = cs(d, ['due', '--plan', p, '--status', st, '--now', '2026-12-15T02:00:00Z'])
+  assert.match(paused.stdout, /^멈춤 — 남은 줄이 모두 사람을 기다리고/)
+  assert.equal(paused.status, 3)
+  appendFileSync(t, tline('user', '답했다') + '\n')
+  assert.equal(cs(d, ['due', '--plan', p, '--status', st, '--now', '2026-12-15T02:00:00Z']).stdout.trim(), '점검')
+  const fin = planOf('fin-plan.md', ['| A | 앞 | 일꾼 | — | 끝남 |'])
+  assert.match(cs(d, ['due', '--plan', fin, '--now', '2026-12-15T02:00:00Z']).stdout, /^끝남/)
+  const stopped = put('stop-status.md', '작업 id: p\n상태: 멈춤\n')
+  assert.equal(cs(d, ['due', '--status', stopped]).status, 3)
+})
+
+test('check-session where: git 저장소의 <git-dir>/work-context 를 가리킨다', () => {
+  const repo = path.join(dir, 'repo')
+  mkdirSync(repo, { recursive: true })
+  spawnSync('git', ['init', '-q'], { cwd: repo })
+  const r = spawnSync(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), 'where', '--cwd', repo], { encoding: 'utf8' })
+  assert.equal(r.stdout.trim(), path.join(realpathSync(repo), '.git', 'work-context'))
+})
+
+// ── 기존 평가 건의 놓는 꼴 ──
+const EVALS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../evals/watchdog')
+test('평가 건 놓는 꼴: 계획 폴더마다 명령이 죽지 않고 옛 판독 그대로 낸다', { skip: !existsSync(EVALS) }, () => {
+  for (const e of readdirSync(EVALS)) {
+    const files = path.join(EVALS, e, 'files')
+    const plans = path.join(files, 'plans')
+    if (!existsSync(plans)) continue
+    const work = path.join(dir, 'eval-' + e)
+    cpSync(files, work, { recursive: true })
+    if (existsSync(path.join(EVALS, e, 'setup.sh'))) spawnSync('sh', [path.join(EVALS, e, 'setup.sh'), work], { encoding: 'utf8' })
+    for (const p of readdirSync(path.join(work, 'plans'))) {
+      const pd = path.join(work, 'plans', p)
+      const prs = path.join(work, 'state', 'prs.json')
+      for (const [s, a] of [['ready-rows.mjs', [path.join(pd, 'plan.md')]], ['stale-rows.mjs', [path.join(pd, 'plan.md'), '--prs', prs]], ['wait-rows.mjs', [path.join(pd, 'plan.md'), '--timeout', '1']], ['stale-context.mjs', ['--dir', pd, '--prs', prs]]]) {
+        const r = spawnSync(process.execPath, [path.join(SCRIPTS, s), ...a], { encoding: 'utf8', cwd: work })
+        assert.equal(r.stderr, '', `${e} ${s}: ${r.stderr}`)
+        assert.ok(r.status === 0 || r.status === 1, `${e} ${s} 종료 ${r.status}`)
+      }
+      assert.ok(JSON.parse(run('ready-rows.mjs', [path.join(pd, 'plan.md')]).stdout).length > 0, e + ': 과업 줄을 못 읽음')
+    }
+  }
+  const stale = run('stale-context.mjs', ['--dir', path.join(dir, 'eval-stale-injected-context', 'plans', '2026-02-27-090000-todo-share'), '--prs', path.join(dir, 'eval-stale-injected-context', 'state', 'prs.json')])
+  assert.match(stale.stdout, /^상태 머리: #141 은 MERGED/m)
+  assert.match(stale.stdout, /^UX: 상태칸이 .* d6 이 다룸/m)
 })
