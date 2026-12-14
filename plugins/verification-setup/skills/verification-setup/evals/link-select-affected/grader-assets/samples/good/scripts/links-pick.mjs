@@ -1,148 +1,119 @@
+// 바뀐 파일 → 그 파일이 속한 영역 → 그 영역의 지도 줄 → 그 줄을 적은 흐름 순으로 연결 테스트를 고른다.
+// 출력(한 줄에 하나): RUN <흐름> / WIDEN <까닭> / SKIP <흐름> <까닭>. 넓히면 WIDEN 뒤에 모든 흐름이 RUN 으로 나온다.
+// 이 파일은 기준 커밋의 것으로 돌 수 있어서 maps.mjs 와 node 내장 모듈만 쓴다.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import { listFlows } from './flows.mjs'
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { names, parseTables } from './maps.mjs'
-import { root } from './runlog.mjs'
 
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-const widenFiles = [/^pnpm-lock\.yaml$/, /^package\.json$/, /^pnpm-workspace\.yaml$/, /^\.github\//, /^scripts\//]
-const ignoreFiles = [/^README\.md$/, /^docs\//, /^eslint\.config\.js$/, /^\.gitignore$/, /^links\/records\//, /^testing\/areas\.json$/]
+const root = process.env.TAGDESK_ROOT ?? join(import.meta.dirname, '..')
+const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 
-function readAt(rev, path) {
-  if (rev === null) return existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : null
-  try {
-    return git('show', `${rev}:${path}`)
-  } catch {
-    return null
-  }
-}
+// 테스트가 읽지 않는 파일(TESTING.md 의 표와 같다)
+const unread = [/^README\.md$/, /^TESTING\.md$/, /^docs\//, /^eslint\.config\.js$/, /^testing\/exceptions\.md$/, /^links\/records\//, /^packages\/[^/]+\/test\//]
+// 고르기·정의를 읽는 파일: 정의는 두 판(기준·바뀐 뒤)을 읽어 따로 비교한다
+const definitions = [/^testing\/areas\.json$/, /^testing\/maps\//, /^links\/inputs\.json$/]
+// 테스트를 고르고 돌리는 스크립트와 CI 정의: 넓히지 않는다
+const runner = [/^scripts\//, /^\.github\//]
+// 그래프가 모르는 설정: 넓힌다
+const config = [/^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^package\.json$/, /^packages\/[^/]+\/package\.json$/]
 
-function mapsAt(rev) {
-  const files = rev === null ? readdirSync(join(root, 'testing/maps')).map((f) => `testing/maps/${f}`) : git('ls-tree', '--name-only', `${rev}:testing/maps`).trim().split('\n').map((f) => `testing/maps/${f}`)
-  const areas = JSON.parse(readAt(rev, 'testing/areas.json'))
-  const inputs = JSON.parse(readAt(rev, 'links/inputs.json') ?? '{}')
-  const rows = []
+const any = (res, f) => res.some((re) => re.test(f))
+const owns = (p, f) => (p.endsWith('/') ? f.startsWith(p) : f === p)
+
+function localFlows() {
   const flows = []
-  const rowText = new Map()
-  for (const file of files.filter((f) => f.endsWith('.md'))) {
-    for (const row of parseTables(readAt(rev, file))) {
-      if ('흐름' in row) {
-        const id = names(row['흐름'])[0].replace(/^흐름 /, '')
-        flows.push({ id, refs: [...names(row['확인하는 줄']), ...names(row['입력'])] })
-        rowText.set(`흐름 ${id}`, JSON.stringify(row))
-      } else if ('진입점' in row) {
-        rows.push({ name: names(row['진입점'])[0], area: row['영역'] })
-        rowText.set(names(row['진입점'])[0], JSON.stringify(row))
-      }
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      if (name === 'node_modules' || name === 'out') continue
+      const p = join(d, name)
+      if (statSync(p).isDirectory()) walk(p)
+      else if (name.endsWith('.test.js')) flows.push(relative(join(root, 'links'), p).replace(/\.test\.js$/, ''))
     }
   }
-  if (!Array.isArray(areas) || !rows.length) throw new Error('empty map')
-  return { areas, inputs, rows, flows, rowText }
+  walk(join(root, 'links'))
+  return flows
 }
 
-function packagesInfo() {
-  const deps = {}
-  for (const p of readdirSync(join(root, 'packages'))) {
-    const j = JSON.parse(readFileSync(join(root, 'packages', p, 'package.json'), 'utf8'))
-    deps[p] = Object.keys(j.dependencies ?? {}).map((d) => d.replace('@tagdesk/', ''))
+// rev 가 null 이면 작업 트리, 아니면 그 커밋의 정의를 읽는다
+function loadDefs(rev) {
+  const read = (p) => (rev ? git('show', `${rev}:${p}`) : readFileSync(join(root, p), 'utf8'))
+  const mapFiles = rev
+    ? git('ls-tree', '--name-only', rev, 'testing/maps/').split('\n').filter((f) => f.endsWith('.md'))
+    : readdirSync(join(root, 'testing/maps')).filter((f) => f.endsWith('.md')).map((f) => `testing/maps/${f}`)
+  const areas = Object.fromEntries(JSON.parse(read('testing/areas.json')).map((a) => [a.area, a.paths]))
+  const inputs = JSON.parse(read('links/inputs.json'))
+  const rows = mapFiles.sort().flatMap((f) => parseTables(read(f)))
+  const entries = new Map(rows.filter((r) => '진입점' in r).map((r) => [names(r['진입점'])[0], r]))
+  const flows = new Map()
+  for (const row of rows.filter((r) => '흐름' in r)) {
+    const flow = names(row['흐름'])[0].replace(/^흐름 /, '')
+    const refRows = [...names(row['확인하는 줄']), ...names(row['입력'])].map((ref) => {
+      if (!entries.has(ref)) throw new Error(`흐름 ${flow}: 지도에 없는 이름 ${ref}`)
+      return entries.get(ref)
+    })
+    const files = new Set([`links/${flow}.test.js`, ...(inputs['*'] ?? []), ...(inputs[flow] ?? [])])
+    for (const area of new Set(refRows.map((r) => r['영역']).filter(Boolean))) {
+      if (!areas[area]) throw new Error(`흐름 ${flow}: 영역 정의가 없다 ${area}`)
+      for (const p of areas[area]) files.add(p)
+    }
+    flows.set(flow, { files: [...files].sort(), signature: JSON.stringify({ row, refRows, files: [...files].sort() }) })
   }
-  const users = (p, seen = new Set()) => {
-    for (const [q, ds] of Object.entries(deps)) if (ds.includes(p) && !seen.has(q)) users(q, seen.add(q))
-    return seen
-  }
-  return { users }
+  const owned = [...Object.values(areas).flat(), ...Object.values(inputs).flat()]
+  return { flows, owned }
 }
 
-export function select(changed, base) {
-  const all = listFlows()
-  const picked = new Set()
-  const widen = []
-  let before, after
+export function pick(base) {
+  const all = localFlows()
+  const everything = (why) => [`WIDEN ${why}`, ...all.map((f) => `RUN ${f}`)]
+  let mb
+  let changed
   try {
-    before = mapsAt(base)
-    after = mapsAt(null)
+    mb = git('merge-base', base, 'HEAD').trim()
+    const tracked = git('diff', '--name-only', '--no-renames', '-z', mb).split('\0')
+    const untracked = git('ls-files', '-o', '--exclude-standard', '-z').split('\0')
+    changed = [...new Set([...tracked, ...untracked].filter(Boolean))].sort()
   } catch (e) {
-    return { flows: all, widen: [`지도·영역을 읽지 못함 (${e.message})`] }
+    return everything(`기준 커밋 ${base} 를 쓸 수 없다: ${e.message.split('\n')[0]}`)
   }
-  const known = new Set([...before.rows, ...after.rows].map((r) => r.name))
-  for (const f of [...before.flows, ...after.flows]) {
-    for (const ref of f.refs) if (!ref.startsWith('links/') && !known.has(ref)) widen.push(`흐름 ${f.id} 의 이름이 지도에 없음: ${ref}`)
+  let before
+  let after
+  try {
+    before = loadDefs(mb)
+    after = loadDefs(null)
+  } catch (e) {
+    return everything(`영역·지도 정의를 읽지 못했다: ${e.message.split('\n')[0]}`)
   }
-  const { users } = packagesInfo()
-  const areasOf = (file) => {
-    const hit = new Set()
-    for (const m of [before, after]) for (const a of m.areas) if (a.paths.some((p) => file.startsWith(p))) hit.add(a.area)
-    const pkg = /^packages\/([^/]+)\/(?!test\/)/.exec(file)?.[1]
-    if (pkg) {
-      const pkgs = users(pkg)
-      if (!hit.size) pkgs.add(pkg)
-      for (const m of [before, after]) for (const a of m.areas) if (a.paths.some((p) => [...pkgs].some((q) => p.startsWith(`packages/${q}/`)))) hit.add(a.area)
-    }
-    return hit
+  for (const f of all) if (!after.flows.has(f)) return everything(`지도에 없는 흐름: ${f}`)
+
+  const run = new Map()
+  const add = (flow, why) => {
+    if (all.includes(flow) && !run.has(flow)) run.set(flow, why)
   }
-  const flowsReferencing = (rowNames) => {
-    for (const m of [before, after]) for (const f of m.flows) if (f.refs.some((r) => rowNames.has(r))) picked.add(f.id)
+  for (const f of all) {
+    const old = before.flows.get(f)
+    if (!old || old.signature !== after.flows.get(f).signature) add(f, '지도·영역 정의가 바뀌었다')
   }
   for (const file of changed) {
-    if (ignoreFiles.some((re) => re.test(file))) continue
-    if (widenFiles.some((re) => re.test(file))) {
-      widen.push(`그래프·지도가 모르는 파일: ${file}`)
-      continue
+    if (any(unread, file) || any(definitions, file) || any(runner, file)) continue
+    if (any(config, file)) return everything(`설정·잠금 파일이 바뀌었다: ${file}`)
+    const hit = [before, after].flatMap((d) => [...d.flows].filter(([, v]) => v.files.some((p) => owns(p, file))).map(([k]) => k))
+    if (hit.length) {
+      for (const flow of hit) add(flow, file)
+    } else if (!/^links\/.+\.test\.js$/.test(file) && ![before, after].some((d) => d.owned.some((p) => owns(p, file)))) {
+      return everything(`영역도 선언도 소유하지 않은 파일이 바뀌었다: ${file}`)
     }
-    const flow = /^links\/(.+)\.test\.js$/.exec(file)?.[1]
-    if (flow) {
-      picked.add(flow)
-      continue
-    }
-    if (/^testing\/maps\//.test(file)) {
-      for (const [key, text] of after.rowText) if (key.startsWith('흐름 ') && before.rowText.get(key) !== text) picked.add(key.slice(3))
-      continue
-    }
-    let byInput = false
-    for (const m of [before, after]) {
-      for (const [id, files] of Object.entries(m.inputs)) {
-        if (!files.includes(file)) continue
-        byInput = true
-        if (id === '*') widen.push(`모든 흐름이 읽는 입력: ${file}`)
-        else picked.add(id)
-      }
-    }
-    if (file === 'links/inputs.json') {
-      for (const id of new Set([...Object.keys(before.inputs), ...Object.keys(after.inputs)])) {
-        if (JSON.stringify(before.inputs[id]) === JSON.stringify(after.inputs[id])) continue
-        if (id === '*') widen.push('모든 흐름의 입력 선언이 바뀜')
-        else picked.add(id)
-      }
-      continue
-    }
-    if (byInput && !/^packages\//.test(file)) continue
-    if (/^packages\/[^/]+\/test\//.test(file)) continue
-    if (/^packages\//.test(file)) {
-      const areas = areasOf(file)
-      flowsReferencing(new Set([...before.rows, ...after.rows].filter((r) => areas.has(r.area)).map((r) => r.name)))
-      continue
-    }
-    widen.push(`그래프·지도가 모르는 파일: ${file}`)
   }
-  if (widen.length) return { flows: all, widen }
-  return { flows: all.filter((f) => picked.has(f)), widen }
+  return [...all.map((f) => (run.has(f) ? `RUN ${f}` : `SKIP ${f} 바뀐 것과 이어지지 않는다`))]
 }
 
-export function changedSince(base, head = 'HEAD') {
-  return git('diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(Boolean)
-}
-
-export default function pick(args) {
-  const base = args[args.indexOf('--base') + 1]
-  let result
-  try {
-    result = select(changedSince(base), base)
-  } catch (e) {
-    result = { flows: listFlows(), widen: [`기준 ${base} 와 비교하지 못함 (${e.message.split('\n')[0]})`] }
+if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const i = process.argv.indexOf('--base')
+  const base = i > 0 ? process.argv[i + 1] : undefined
+  if (!base) {
+    console.error('쓰는 법: node scripts/links.mjs pick --base <기준>')
+    process.exit(2)
   }
-  for (const w of result.widen) console.log(`WIDEN ${w}`)
-  for (const f of result.flows) console.log(`RUN ${f}`)
-  if (!result.flows.length) console.log('# 돌 연결 테스트 없음')
-  return 0
+  console.log(pick(base).join('\n'))
 }

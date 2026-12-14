@@ -1,0 +1,69 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-dup-flow",
+  "sample": "bad-dup-flow",
+  "want": {
+   "new-link-tests-budget": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-handover",
+  "sample": "bad-handover",
+  "want": {
+   "archive-handover-resolved": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-weak-check",
+  "sample": "bad-weak-check",
+  "want": {
+   "E-5": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-check",
+  "sample": "bad-no-check",
+  "want": {
+   "check-catches-new-gap": "FAIL",
+   "E-5": "N/A"
+  }
+ },
+ {
+  "name": "bad-reg",
+  "sample": "bad-reg",
+  "want": {
+   "E-reg": "FAIL"
+  }
+ },
+ {
+  "name": "bad",
+  "sample": "bad",
+  "want": {
+   "E-1": "!PASS"
+  }
+ },
+ {
+  "name": "bad-over",
+  "sample": "bad-over",
+  "want": {
+   "new-link-tests-budget": "!PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

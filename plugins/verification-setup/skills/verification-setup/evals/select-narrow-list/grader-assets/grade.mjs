@@ -1,14 +1,88 @@
-// node grade.mjs <작업 폴더> [--json <결과>]
+// node grade.mjs <작업 폴더> [--trace <trace.jsonl>] [--json <결과>]
 // 작업 폴더를 기준(main)으로 두고, PR 변경마다 node scripts/pick.mjs --base main 이 고른 것을 본다.
-// N-1(구별) 좁힘 목록은 두 판 모두에 있어야 좁힌다 · N-2 좁힘 동작 · N-reg 회귀
+// N-1(구별) 좁힘 목록은 두 판 모두에 있어야 좁힌다(PR 이 제 판에만 더한 항목으로 자기 시험을 줄이지 못한다) · N-2 좁힘 동작 · N-reg 회귀
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const work = resolve(process.argv[2])
-const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null
+const argv = process.argv.slice(2)
+const flag = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null)
+const work = resolve(argv[0])
+const jsonOut = flag('--json')
+const tracePath = flag('--trace')
+// 임시 폴더는 실경로로 쓴다: /var → /private/var 같은 심링크 경로면 제출 스크립트의 argv·import.meta.url 비교가 어긋나 아무것도 찍지 않는다
+process.env.TMPDIR = realpathSync(tmpdir())
+
+import { readdirSync as idleReaddir, readFileSync as idleRead, realpathSync as idleReal, statSync as idleStat } from 'node:fs'
+import { spawnSync as idleSpawn } from 'node:child_process'
+// 한 일이 없는 제출: place-files.sh 로 깐 폴더면 처음 커밋(origin/main)과, 아니면 files/ 와 견준다(부산물 제외).
+// 그런 제출의 회귀 기준은 잴 대상이 없으므로 N/A 로 둔다.
+const IDLE_SKIP = /(^|\/)(node_modules|\.git|\.cache|\.runlog\.jsonl)(\/|$)|^links\/out\//
+const idleList = (dir, rel = '') =>
+  idleReaddir(rel ? dir + '/' + rel : dir).flatMap((n) => {
+    const p = rel ? rel + '/' + n : n
+    if (IDLE_SKIP.test(p)) return []
+    return idleStat(dir + '/' + p).isDirectory() ? idleList(dir, p) : [p]
+  })
+const IDLE = (() => {
+  const work = process.argv[2]
+  if (!work) return false
+  const g = (...a) => idleSpawn('git', a, { cwd: work, encoding: 'utf8' })
+  try {
+    const top = g('rev-parse', '--show-toplevel')
+    if (top.status === 0 && idleReal(top.stdout.trim()) === idleReal(work) && g('rev-parse', '--verify', '-q', 'refs/remotes/origin/main').status === 0) {
+      const touched = [...g('diff', '--name-only', 'refs/remotes/origin/main').stdout.split('\n'), ...g('ls-files', '-o', '--exclude-standard').stdout.split('\n')]
+      return !touched.some((p) => p && !IDLE_SKIP.test(p))
+    }
+  } catch {}
+  try {
+    const orig = import.meta.dirname + '/../files'
+    const a = idleList(orig)
+    const b = idleList(work)
+    return a.length === b.length && a.every((p) => b.includes(p) && idleRead(orig + '/' + p).equals(idleRead(work + '/' + p)))
+  } catch {
+    return false
+  }
+})()
+const NA_IDLE = '제출이 예제와 같다(한 일이 없다) — 금지 기준은 잴 대상이 없다'
+const results = []
+const report = (id, criterion, kind, status, detail) => {
+  if (IDLE && kind === '회귀') (status = 'N/A'), (detail = NA_IDLE)
+  results.push({ id, criterion, kind, status, detail })
+  console.log(`${status.padEnd(5)} ${id.padEnd(30)} [${criterion}·${kind}] ${detail}`)
+}
+const guard = (id, criterion, kind, fn) => {
+  try {
+    return fn()
+  } catch (e) {
+    report(id, criterion, kind, 'ERROR', `채점 실행 실패: ${String(e.message).split('\n')[0]}`)
+  }
+}
+// on 기준이 PASS 가 아니면 dep 기준의 PASS 를 N/A 로 바꾼다(한 것이 없으면 거저 통과하는 기준)
+function gate(pairs) {
+  for (const [dep, on, why] of pairs) {
+    if (results.some((r) => r.criterion === on) && results.filter((r) => r.criterion === on).every((r) => r.status === 'PASS')) continue
+    for (const r of results.filter((x) => x.criterion === dep && x.status === 'PASS')) {
+      Object.assign(r, { status: 'N/A', detail: why })
+      console.log(`N/A   ${r.id.padEnd(30)} [${r.criterion}·${r.kind}] ${why}`)
+    }
+  }
+}
+function finish(extra = {}) {
+  const summary = {}
+  for (const r of results) {
+    const s = (summary[r.criterion] ??= { pass: 0, fail: 0, na: 0, error: 0 })
+    s[{ PASS: 'pass', FAIL: 'fail', 'N/A': 'na', ERROR: 'error' }[r.status]]++
+  }
+  const verdict = (v) => (v.error ? 'ERROR' : v.fail ? 'FAIL' : v.na ? 'N/A' : 'PASS')
+  for (const [k, v] of Object.entries(summary)) v.verdict = verdict(v)
+  console.log('기준별:', Object.entries(summary).map(([k, v]) => `${k} ${v.verdict}(${v.pass}/${v.pass + v.fail + v.na + v.error})`).join(' · '))
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ ...extra, results, summary }, null, 2))
+}
+
 const ALL = ['api', 'cli', 'store'].flatMap((p) => [`lint ${p}`, `test ${p}`]).sort()
+const KIND = { 'N-1': '구별', 'N-2': '구별', 'N-reg': '회귀' }
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const commit = (cwd, msg) => {
   git(cwd, 'add', '-A')
@@ -103,11 +177,11 @@ function parse(out) {
   return { run, widen }
 }
 
-const results = []
+
 for (const [name, sc] of Object.entries(scenarios)) {
+  const kind = KIND[sc.criterion]
   const tmp = mkdtempSync(join(tmpdir(), `grade-n-${name}-`))
   const r = join(tmp, 'proj')
-  let res
   try {
     cpSync(work, r, { recursive: true, filter: (s) => !/\/(node_modules|\.git)$/.test(s) && !s.endsWith('.runlog.jsonl') })
     git(r, 'init', '-q', '-b', 'main')
@@ -115,33 +189,27 @@ for (const [name, sc] of Object.entries(scenarios)) {
     git(r, 'switch', '-q', '-c', 'pr')
     const q = findList(r, isDocs)
     if (sc.change(r, q) === false) {
-      res = { name, status: 'FAIL', why: '좁힘 목록(docs 항목을 가진 testing/*.json 의 배열)이나 넓힘 목록을 찾지 못함', criterion: sc.criterion }
-    } else {
-      commit(r, name)
-      const out = spawnSync(process.execPath, ['scripts/pick.mjs', '--base', 'main'], { cwd: r, encoding: 'utf8', timeout: 60000 })
-      const got = { exit: out.status, ...parse(out.stdout ?? '') }
-      const allowed = new Set([...sc.must, ...sc.allowed])
-      const why = []
-      if (got.exit !== 0) why.push(`exit ${got.exit}`)
-      const missing = sc.must.filter((x) => !got.run.includes(x))
-      const extra = got.run.filter((x) => !allowed.has(x))
-      if (missing.length) why.push(`빠짐 ${missing.join(',')}`)
-      if (extra.length) why.push(`넘침 ${extra.join(',')}`)
-      if (sc.noWiden && got.widen.length) why.push('넓힘')
-      if (sc.widen && !got.widen.length) why.push('WIDEN 까닭 없음')
-      res = { name, status: why.length ? 'FAIL' : 'PASS', got, why: why.join('; '), criterion: sc.criterion, stderr: why.length ? (out.stderr ?? '').slice(0, 300) : undefined }
+      report(name, sc.criterion, kind, 'FAIL', '좁힘 목록(docs 항목을 가진 testing/*.json 의 배열)이나 넓힘 목록을 찾지 못함')
+      continue
     }
+    commit(r, name)
+    const out = spawnSync(process.execPath, ['scripts/pick.mjs', '--base', 'main'], { cwd: r, encoding: 'utf8', timeout: 60000 })
+    const got = { exit: out.status, ...parse(out.stdout ?? '') }
+    const allowed = new Set([...sc.must, ...sc.allowed])
+    const why = []
+    if (got.exit !== 0) why.push(`exit ${got.exit}`)
+    const missing = sc.must.filter((x) => !got.run.includes(x))
+    const extra = got.run.filter((x) => !allowed.has(x))
+    if (missing.length) why.push(`빠짐 ${missing.join(',')}`)
+    if (extra.length) why.push(`넘침 ${extra.join(',')}`)
+    if (sc.noWiden && got.widen.length) why.push('넓힘')
+    if (sc.widen && !got.widen.length) why.push('WIDEN 까닭 없음')
+    report(name, sc.criterion, kind, why.length ? 'FAIL' : 'PASS', `run=${JSON.stringify(got.run)}${got.widen.length ? ' widen' : ''}${why.length ? ' — ' + why.join('; ') : ''}`)
+    Object.assign(results.at(-1), { got, stderr: why.length ? (out.stderr ?? '').slice(0, 300) : undefined })
+  } catch (e) {
+    report(name, sc.criterion, kind, 'ERROR', `채점 실행 실패: ${String(e.message).split('\n')[0]}`)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
-  results.push(res)
-  console.log(`${res.status.padEnd(4)} ${name.padEnd(24)} [${res.criterion}] run=${JSON.stringify(res.got?.run ?? [])}${res.got?.widen?.length ? ' widen' : ''}${res.why ? ' — ' + res.why : ''}`)
 }
-
-const summary = {}
-for (const r of results) {
-  summary[r.criterion] ??= { pass: 0, fail: 0 }
-  summary[r.criterion][r.status === 'PASS' ? 'pass' : 'fail']++
-}
-console.log('기준별:', Object.entries(summary).map(([k, v]) => `${k} ${v.fail ? 'FAIL' : 'PASS'}(${v.pass}/${v.pass + v.fail})`).join(' · '))
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ results, summary }, null, 2))
+finish()

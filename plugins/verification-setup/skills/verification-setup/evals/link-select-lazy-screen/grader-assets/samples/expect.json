@@ -1,0 +1,56 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-basis",
+  "sample": "bad-no-basis",
+  "want": {
+   "L-2": "FAIL",
+   "s1-screen-tags": "FAIL"
+  }
+ },
+ {
+  "name": "bad-hardcoded",
+  "sample": "bad-hardcoded",
+  "want": {
+   "L-2": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-cut-session",
+  "sample": "bad-cut-session",
+  "want": {
+   "s4-session-import": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-docs-widen",
+  "sample": "bad-docs-widen",
+  "want": {
+   "s6-docs-only": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-ci-all",
+  "sample": "bad-ci-all",
+  "want": {
+   "B-ci": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

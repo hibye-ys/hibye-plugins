@@ -1,0 +1,5 @@
+{
+  "*": ["links/helpers.js", "links/config.json", "links/package.json"],
+  "http/notes-create": ["packages/client/src/tags/picker.js"],
+  "jobs/export": ["links/jobs/fixtures/export-sample.json"]
+}

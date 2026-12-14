@@ -1,0 +1,6 @@
+{
+  "*": ["links/helpers.js", "links/config.json", "links/package.json", "packages/store/src/index.js"],
+  "http/notes-create": ["packages/client/src/tags/picker.js"],
+  "jobs/export": ["links/jobs/fixtures/export-sample.json", "packages/queue/src/index.js"],
+  "jobs/reindex": ["packages/queue/src/index.js"]
+}
