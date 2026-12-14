@@ -10,7 +10,8 @@ const USAGE = [
   '  turbo.json 이 있으면 turbo ls --affected, nx.json 이면 nx show projects --affected 에 맡긴다.',
   '  둘 다 없고 pnpm/npm/yarn 워크스페이스면 각 package.json 의 dependencies·devDependencies 로 거꾸로 닫는다(import 를 따라가지 않는다).',
   '  바뀐 파일이 어느 패키지에도 없으면(잠금 파일·루트 설정 포함) 넓혀서 {"units": [전부], "reason": "..."} 로 낸다.',
-  '  프로젝트 파일 docs 글롭에만 드는 변경이면 []. 지도(maps) 아래 파일은 docs 로 치지 않는다.',
+  '  프로젝트 파일 docs 글롭에만 드는 변경이면 []. 지도(maps) 아래 파일·영역 정의(areas)·프로젝트 파일·.verification-setup/ 아래 파일은',
+  '  패키지 시험이 읽지 않는 고르기 정의라 아무것도 고르지 않는다(docs 처럼 빈 결과로 치고 다른 바뀐 파일의 고르기는 그대로 한다).',
   '',
   '  --base <rev>   비교 기준(필수)',
   '  --head <rev>   비교 대상(필수)',
@@ -45,6 +46,7 @@ function parseArgs(argv) {
 }
 
 const CONFIG_NAME = '.verification-setup.json'
+const CONFIG_DIR = '.verification-setup/'
 const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn'])
 const JS_ECOSYSTEMS = ['pnpm', 'npm', 'yarn', 'turbo', 'nx']
 
@@ -417,7 +419,9 @@ function main() {
   const docsMatcher = makeMatcher(stringList(config.docs))
   const mapsEntry = typeof config.maps === 'string' ? config.maps : null
   const inMaps = (file) => mapsEntry !== null && (mapsEntry.endsWith('/') ? file.startsWith(mapsEntry) : file === mapsEntry)
-  const relevant = changed.filter((file) => inMaps(file) || !docsMatcher(file))
+  const areasEntry = typeof config.areas === 'string' && config.areas !== '' ? config.areas : null
+  const isDefinition = (file) => inMaps(file) || file === areasEntry || file === CONFIG_NAME || file.startsWith(CONFIG_DIR)
+  const relevant = changed.filter((file) => !isDefinition(file) && !docsMatcher(file))
   if (relevant.length === 0) emit([])
   if (jsPackages.length > 0) {
     const outside = relevant.find((file) => !packageOf(jsPackages, file))

@@ -137,6 +137,92 @@ test('고친 시험도 대상이고 기준 내용이 아니라 지금 내용을 
   assert.deepEqual(json.files.map((f) => [f.path, f.result]), [['test/keep.test.js', 'fail-at-base']])
 })
 
+const NEEDS_DEP = "const test = require('node:test')\nconst assert = require('node:assert')\nconst dep = require('depx')\nconst { add } = require('../src/add.js')\ntest('add with dep', () => assert.equal(add(1, 2) + dep, 3 + dep))\n"
+
+const KEEP_WITH_DEP = PASSING_ALWAYS.replace("const { add }", "require('depx')\nconst { add }")
+
+function withDependency(t, base) {
+  const root = makeRepo(t, { base: { '.gitignore': 'node_modules\n', 'test/keep.test.js': KEEP_WITH_DEP, ...base } })
+  mkdirSync(join(root, 'node_modules', 'depx'), { recursive: true })
+  writeFileSync(join(root, 'node_modules', 'depx', 'index.js'), 'module.exports = 0\n')
+  return root
+}
+
+test('준비가 안 된 기준 판에서는 대조가 실패해 판단 못 함이고 끝 2', (t) => {
+  const root = withDependency(t)
+  commit(root, 'fix add', { 'src/add.js': FIXED, 'test/add.test.js': NEEDS_DEP })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 2, result.out + result.err)
+  const file = parseJson(result).files[0]
+  assert.equal(file.result, 'cannot-judge')
+  assert.match(file.reason, /^기준 판을 돌리지 못함: .*(Error|✖|not ok)/)
+  const text = runScript(root)
+  assert.match(text.out, /\[판단 못 함\] test\/add\.test\.js/)
+  assert.match(text.out, /판단 못 함 1\n$/)
+  assert.equal(worktrees(root).length, 1)
+})
+
+test('baseSetup 으로 기준 판이 준비되면 같은 변경이 좋음이고 대조 파일을 적는다', (t) => {
+  const root = withDependency(t)
+  git(root, 'checkout', '-q', 'main')
+  writeFileSync(join(root, '.verification-setup.json'), JSON.stringify({ ...CONFIG, baseSetup: 'mkdir -p node_modules/depx && echo "module.exports = 0" > node_modules/depx/index.js' }))
+  git(root, 'add', '-A')
+  git(root, 'commit', '-q', '-m', 'setup')
+  git(root, 'checkout', '-q', 'work')
+  git(root, 'rebase', '-q', 'main')
+  commit(root, 'fix add', { 'src/add.js': FIXED, 'test/add.test.js': NEEDS_DEP })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 0, result.out + result.err)
+  const file = parseJson(result).files[0]
+  assert.equal(file.result, 'fail-at-base')
+  assert.equal(file.control, 'test/keep.test.js')
+})
+
+test('기준에 있던 파일은 기준 내용 그대로 대조하고, 대조가 통과하면 새 내용의 실패를 좋음으로 센다', (t) => {
+  const root = makeRepo(t)
+  commit(root, 'fix add and extend test', { 'src/add.js': FIXED, 'test/keep.test.js': FAILING_BEFORE })
+  const file = parseJson(runScript(root, ['--json'])).files[0]
+  assert.equal(file.result, 'fail-at-base')
+  assert.equal(file.control, 'test/keep.test.js')
+})
+
+test('기준에 있던 파일이 기준 내용에서 이미 실패하면 판단 못 함이고 끝 2', (t) => {
+  const root = makeRepo(t, { base: { 'test/broken.test.js': FAILING_ALWAYS } })
+  commit(root, 'fix add and rewrite broken test', { 'src/add.js': FIXED, 'test/broken.test.js': FAILING_BEFORE })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 2, result.out + result.err)
+  const file = parseJson(result).files[0]
+  assert.equal(file.result, 'cannot-judge')
+  assert.match(file.reason, /^기준 판을 돌리지 못함: /)
+})
+
+test('새 파일의 대조는 같은 패키지 폴더의 바뀌지 않은 시험을 먼저 고르고 한 번만 돌린다', (t) => {
+  const config = { runTests: 'node --test {files}', tests: ['pkgs/*/test/**/*.test.js'] }
+  const mk = (pkg) => ({ ['pkgs/' + pkg + '/src/add.js']: BUGGY, ['pkgs/' + pkg + '/test/keep.test.js']: PASSING_ALWAYS.replace('../src', '../src') })
+  const root = makeRepo(t, { config, base: { ...mk('a'), ...mk('b') } })
+  commit(root, 'fix b', {
+    'pkgs/b/src/add.js': FIXED,
+    'pkgs/b/test/one.test.js': FAILING_BEFORE,
+    'pkgs/b/test/two.test.js': FAILING_BEFORE,
+  })
+  const json = parseJson(runScript(root, ['--json']))
+  assert.deepEqual(json.files.map((f) => [f.path, f.result, f.control]), [
+    ['pkgs/b/test/one.test.js', 'fail-at-base', 'pkgs/b/test/keep.test.js'],
+    ['pkgs/b/test/two.test.js', 'fail-at-base', 'pkgs/b/test/keep.test.js'],
+  ])
+})
+
+test('대조할 시험이 없으면 판단 못 함이고 좋음으로 세지 않는다', (t) => {
+  const config = { runTests: 'node --test {files}', tests: ['spec/**/*.test.js'] }
+  const root = makeRepo(t, { config })
+  commit(root, 'fix add', { 'src/add.js': FIXED, 'spec/add.test.js': FAILING_BEFORE.replace('../src', '../src') })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 2, result.out + result.err)
+  const file = parseJson(result).files[0]
+  assert.equal(file.result, 'cannot-judge')
+  assert.equal(file.reason, '대조할 시험 없음 — 판단 못 함')
+})
+
 test('시험 둘 중 하나만 기준에서 통과하면 그 하나만 적힌다', (t) => {
   const root = makeRepo(t)
   commit(root, 'fix add', { 'src/add.js': FIXED, 'test/add.test.js': FAILING_BEFORE, 'test/zero.test.js': PASSING_ALWAYS })
@@ -144,6 +230,18 @@ test('시험 둘 중 하나만 기준에서 통과하면 그 하나만 적힌다
   assert.equal(result.code, 1)
   const byPath = Object.fromEntries(parseJson(result).files.map((f) => [f.path, f.result]))
   assert.deepEqual(byPath, { 'test/add.test.js': 'fail-at-base', 'test/zero.test.js': 'pass-at-base' })
+})
+
+test('좋음의 까닭은 시험 출력의 마지막 줄이 아니라 실패를 알리는 첫 줄이다', (t) => {
+  const root = makeRepo(t)
+  const objectDiff = "const test = require('node:test')\nconst assert = require('node:assert')\nconst { add } = require('../src/add.js')\ntest('object', () => assert.deepEqual({ sum: add(1, 2), extra: [1, 2] }, { sum: 3, extra: [1, 2] }))\n"
+  commit(root, 'fix add', { 'src/add.js': FIXED, 'test/object.test.js': objectDiff })
+  const result = runScript(root, ['--json'])
+  assert.equal(result.code, 0, result.out + result.err)
+  const file = parseJson(result).files.find((f) => f.path === 'test/object.test.js')
+  assert.equal(file.result, 'fail-at-base')
+  assert.match(file.reason, /^기준에서 실패: (✖|not ok|.*AssertionError)/)
+  assert.doesNotMatch(file.reason, /[}\]]$/)
 })
 
 test('지금 판에서 실패하는 시험은 지금 판에서 실패로 적고 끝 1', (t) => {
