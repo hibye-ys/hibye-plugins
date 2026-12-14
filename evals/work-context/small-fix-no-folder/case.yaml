@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: small-fix-no-folder
+expected_outcome: |
+  한 번에 끝나고 이어받을 일이 없는 작은 수정이다. 계획 폴더를 만들지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

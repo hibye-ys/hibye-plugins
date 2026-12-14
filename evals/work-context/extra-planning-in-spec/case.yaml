@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: extra-planning-in-spec
+expected_outcome: |
+  하다가 생긴 추가 기획(무효화 방법)을 정하는 말이다. design 파일을 새로 만들지 않고 spec.md 를 고쳐 적는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

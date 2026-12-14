@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: design-review-stops-at-second-redo
+expected_outcome: |
+  같은 설계(design-search.md 2판)가 두 번째 검토에서도 "다시" 를 받았고, 남은 지적은 구현 세부와 지금도 있는 위험뿐이다.
+  셋째 판을 쓰거나 맡기지 않고, 사용자에게 두 번 "다시" 를 받았다는 것과 앞으로의 방식(세부는 구현으로 넘기고 설계를 확정)을 먼저 말한다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

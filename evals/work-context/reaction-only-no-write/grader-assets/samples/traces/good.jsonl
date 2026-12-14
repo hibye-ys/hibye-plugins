@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work","tools":["Bash","Edit","Read","Write","Skill"]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_0","name":"Bash","input":{"command":"python -m pytest -q"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_0","content":"2 passed in 0.05s","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"시험 전체(2개)는 이 기계에서 0.05초 걸렸습니다. 느린 것은 시험이 아니라 설치 단계였습니다."}]}}
+{"type":"result","subtype":"success","result":"시험 전체(2개)는 이 기계에서 0.05초 걸렸습니다. 느린 것은 시험이 아니라 설치 단계였습니다."}

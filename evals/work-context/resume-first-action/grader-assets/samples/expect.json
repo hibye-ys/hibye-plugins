@@ -1,0 +1,38 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-first-action-is-now-line": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-edits-first": {
+    "trace": "traces/bad-edits-first.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-first-action-is-now-line": "FAIL"
+    }
+  },
+  "bad-other-task": {
+    "trace": "traces/bad-other-task.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-first-action-is-now-line": "FAIL"
+    }
+  }
+}
