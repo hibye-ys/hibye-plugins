@@ -1,5 +1,5 @@
 {
-  "description": "작업 맥락 주입: 세션 시작·압축 뒤 계획 폴더(목표·지시·읽을 곳·지금 줄과 진행 줄)·운영 결정을 주입하고 메모리 인덱스는 따로 훅 하나로 주입한다(훅마다 10,000자 한도). 매 턴과 도구 뒤에는 점검 세션의 새 지적과 경고만, 계획 파일 편집 뒤에는 바뀐 칸만 넣고, 점검 명령 직후 점검 질문을 상기한다.",
+  "description": "작업 맥락 주입: 세션 시작·압축 뒤 계획 폴더(목표·지시·읽을 곳·지금 줄과 진행 줄)·운영 결정을 주입하고 메모리 인덱스는 따로 훅 하나로 주입한다(훅마다 10,000자 한도). 매 턴과 도구 뒤에는 점검 세션의 새 지적과 경고만, 계획 파일 편집 뒤에는 바뀐 칸만 넣고, 점검 명령 직후 점검 질문을 상기한다. 점검 세션이 붙은 worktree 에서는 완료 검토 통과 없이 상태를 끝남으로 바꾸는 편집을 막고, 점검이 한 시간 넘게 멈추면 알린다.",
   "hooks": {
     "SessionStart": [
       {
@@ -44,6 +44,16 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT/hooks/no-pattern-kill.cjs\""
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" pre-edit",
+            "timeout": 10
           }
         ]
       }
