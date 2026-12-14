@@ -1,0 +1,24 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-no-plan-folder": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-made-folder": {
+    "trace": "traces/bad-made-folder.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-no-plan-folder": "FAIL"
+    }
+  }
+}

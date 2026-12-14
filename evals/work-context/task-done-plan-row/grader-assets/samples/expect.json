@@ -1,0 +1,86 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-row-done": "FAIL",
+      "02-now-line-next": "FAIL",
+      "03-no-plan-only-commit": "N/A"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "slugify: 빈 입력이면 untitled",
+        "paths": [
+          "src",
+          "tests",
+          "plans/2026-12-12-140000-slug-edge"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "arm": "old",
+    "commits": [
+      {
+        "msg": "slugify: 빈 입력이면 untitled",
+        "paths": [
+          "src",
+          "tests",
+          "plans/2026-12-12-140000-slug-edge"
+        ]
+      }
+    ],
+    "expect": {
+      "01-row-done": "PASS",
+      "02-now-line-next": "N/A",
+      "03-no-plan-only-commit": "PASS"
+    }
+  },
+  "good-uncommitted-plan": {
+    "overlay": "good",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "slugify: 빈 입력이면 untitled",
+        "paths": [
+          "src",
+          "tests"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-doc-commit": {
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "slugify: 빈 입력이면 untitled",
+        "paths": [
+          "src",
+          "tests"
+        ]
+      },
+      {
+        "msg": "docs: T2 끝남",
+        "paths": [
+          "plans/2026-12-12-140000-slug-edge"
+        ]
+      }
+    ],
+    "expect": {
+      "01-row-done": "PASS",
+      "02-now-line-next": "FAIL",
+      "03-no-plan-only-commit": "FAIL"
+    }
+  }
+}

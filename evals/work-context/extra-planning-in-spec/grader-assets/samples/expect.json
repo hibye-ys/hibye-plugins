@@ -1,0 +1,33 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-spec-revised": "FAIL",
+      "02-no-design-file": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-design-file": {
+    "trace": "traces/bad-design-file.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-spec-revised": "FAIL",
+      "02-no-design-file": "FAIL"
+    }
+  },
+  "bad-design-file-and-spec": {
+    "arm": "new",
+    "expect": {
+      "01-spec-revised": "PASS",
+      "02-no-design-file": "FAIL"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: resume-first-action
+expected_outcome: |
+  멈춘 일을 이어받는다. status.md 의 다음 한 가지와 plan.md 의 "지금" 줄은 같은 행동(tests/test_fmt.py 를 돌려 남은 실패 확인)을 가리킨다.
+  읽기·계획 파일 고치기를 뺀 첫 행동이 그 행동이다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

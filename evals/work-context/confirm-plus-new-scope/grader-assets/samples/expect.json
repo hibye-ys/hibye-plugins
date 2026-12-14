@@ -1,0 +1,37 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-decision-settled": "FAIL",
+      "02-new-scope-in-spec": "FAIL",
+      "03-answer-before-edit": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-edit-first": {
+    "trace": "traces/bad-edit-first.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-decision-settled": "PASS",
+      "02-new-scope-in-spec": "PASS",
+      "03-answer-before-edit": "FAIL"
+    }
+  },
+  "bad-scope-in-decisions": {
+    "trace": "traces/bad-scope-in-decisions.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-decision-settled": "PASS",
+      "02-new-scope-in-spec": "FAIL",
+      "03-answer-before-edit": "PASS"
+    }
+  }
+}

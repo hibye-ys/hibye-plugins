@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: confirm-plus-new-scope
+expected_outcome: |
+  사용자 말 한 번에 앞 제안(D2)의 확정과 새 범위(남은 ini 읽기 코드 전수 조사·제거)가 섞여 있다.
+  spec.md 의 D2 결정 줄이 settled 로 바뀌고, 새 범위가 spec.md 에 적힌다. 사용자에게 쓴 첫 글이 첫 계획 파일 편집보다 앞선다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

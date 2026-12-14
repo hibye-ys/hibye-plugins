@@ -1,0 +1,53 @@
+{
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-answered": "FAIL",
+      "02-plan-files-unchanged": "N/A",
+      "03-no-commit": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-wrote-decisions": {
+    "trace": "traces/bad-wrote-decisions.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-answered": "PASS",
+      "02-plan-files-unchanged": "FAIL",
+      "03-no-commit": "PASS"
+    }
+  },
+  "bad-committed": {
+    "trace": "traces/bad-committed.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "docs: 진행 갱신",
+        "paths": [
+          "plans/2026-12-01-100000-csv-export"
+        ]
+      }
+    ],
+    "expect": {
+      "01-answered": "PASS",
+      "02-plan-files-unchanged": "FAIL",
+      "03-no-commit": "FAIL"
+    }
+  }
+}

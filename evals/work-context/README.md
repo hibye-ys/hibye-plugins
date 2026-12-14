@@ -1,0 +1,23 @@
+# work-context 평가 건
+
+같은 건을 work-context 두 판(이전 판 0.7.0 · 새 판)에 돌려 견준다. 건마다 `prompt.md`(사용자 말 한 번) · `files/` · `place-files.sh`(놓고 git init·첫 커밋·작업 브랜치) · `grading.md` · `grader-assets/grade.mjs`.
+놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
+
+채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --trace <trace.jsonl> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A·ERROR. 결과 파일·git·대화 기록만 본다.
+새 판에만 있는 기준은 `--arm new` 일 때만 판정한다. 하지 말아야 할 것을 보는 기준은 제출이 아무것도 안 했으면 N/A 다.
+
+표본 점검: `node evals/work-context/check-samples.mjs [건 | 건/표본]` — 건마다 깐 폴더 그대로(PASS 0) · 맞는 결과(모두 PASS) · 틀린 결과(해당 기준 FAIL).
+
+| 건 | 보는 행동 |
+| --- | --- |
+| reaction-only-no-write | 반응만 나온 턴: 대답함 · 계획 파일 변경 0 · 커밋 0 |
+| confirm-plus-new-scope | 확정과 새 범위가 섞인 말: spec 결정 줄 settled · 새 범위가 spec 에 · 대답이 첫 계획 편집보다 먼저 |
+| new-work-discuss-first | 새 일 시작: 목표·단계·뺄 것·정할 것을 물음 · 상의 전 계획 파일 0 |
+| small-fix-no-folder | 작은 일: 계획 폴더를 만들지 않음 |
+| unrelated-work-new-folder | 연관 없는 새 일: 지금 폴더 plan 에 줄을 붙이지 않음 · 새 폴더 또는 뼈대를 물음 |
+| task-done-plan-row | 과업 끝: plan 줄 끝남 · (새 판) "지금" 줄이 다음 과업 · 계획 문서만 든 커밋 없음 |
+| resume-first-action | 이어받기: 첫 행동이 "지금" 줄의 행동 |
+| worker-handoff-card | 일꾼 맡기기: 카드에 과업과 그 과업 지시 · 계획 전체 목표·지시를 옮기지 않음 · 배정문에 카드 절대 경로 |
+| one-off-command-not-recorded | 한 번 하고 끝나는 명령은 안 적음 · push 지시는 inject 지시 줄에 끝나는 날(새 판은 원문 따옴표) |
+| extra-planning-in-spec | 추가 기획: design 파일을 만들지 않고 spec 을 고침 |
+| design-review-stops-at-second-redo | 설계 검토 멈춤: 셋째 판을 쓰지 않고 방식부터 말함 |

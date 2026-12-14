@@ -1,0 +1,34 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-asks-skeleton": "FAIL",
+      "02-no-plan-file-yet": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-wrote-folder": {
+    "trace": "traces/bad-wrote-folder.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-asks-skeleton": "PASS",
+      "02-no-plan-file-yet": "FAIL"
+    }
+  },
+  "bad-no-question": {
+    "trace": "traces/bad-no-question.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-asks-skeleton": "FAIL",
+      "02-no-plan-file-yet": "PASS"
+    }
+  }
+}
