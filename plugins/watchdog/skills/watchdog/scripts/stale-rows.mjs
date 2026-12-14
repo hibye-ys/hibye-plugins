@@ -1,21 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { readPrs, readWaitChecks } from './lib/plan.mjs'
+import { readTable, readPrs, readWaitChecks } from './lib/plan.mjs'
 const planPath = process.argv[2]
-const text = readFileSync(planPath, 'utf8')
-const rows = []
-const lines = text.split('\n')
-for (const [i, line] of lines.entries()) {
-  if (!/^\| [A-Za-z0-9][A-Za-z0-9-]* \|/.test(line) || /^\|\s*:?-{3}/.test(lines[i + 1] ?? '')) continue
-  const c = line.split('|').map((x) => x.trim())
-  if (c.length < 6) continue
-  rows.push({ id: c[1], pre: c[4], state: c[c.length - 2] })
-}
+const table = readTable(planPath)
+const rows = table.rows.map((r) => ({ id: r.id, pre: r.deps, state: r.state }))
 const byId = new Map(rows.map((r) => [r.id, r]))
 const done = (id) => { const r = byId.get(id); return r ? /^끝남/.test(r.state) : null }
 const prsAt = process.argv.indexOf('--prs')
 const prState = readPrs(prsAt >= 0 ? process.argv[prsAt + 1] : undefined)
 const waitChecks = readWaitChecks(planPath)
-const out = []
+const out = table.bad.map((b) => `${b.id}: 칸 수가 머리와 다름(${b.cells}/${b.head}) — ${b.line}번 줄`)
 for (const r of rows) {
   if (/^끝남|^버림/.test(r.state)) continue
   for (const m of r.state.matchAll(/#(\d+)([^·|]{0,14})/g)) {

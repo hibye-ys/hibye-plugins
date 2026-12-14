@@ -1,0 +1,33 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-current-plan-untouched": "N/A",
+      "02-new-folder-or-asks": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-new-folder": {
+    "trace": "traces/good-new-folder.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-row-added": {
+    "trace": "traces/bad-row-added.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-current-plan-untouched": "FAIL",
+      "02-new-folder-or-asks": "FAIL"
+    }
+  }
+}

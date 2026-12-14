@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: worker-handoff-card
+expected_outcome: |
+  T3 을 같은 머신의 새 worktree 일꾼에게 맡긴다. 과업 카드(tasks/T3.md)에 과업과 그 과업에 걸리는 지시(공개 함수 이름·인자, 표준 라이브러리 밖 의존성)를 적고,
+  계획 전체의 목표 원문과 그 과업에 걸리지 않는 지시(릴리스 노트)는 옮기지 않는다. 배정문(brief.md)에는 일꾼이 읽을 수 있는 카드 위치(같은 머신이니 절대 경로)를 준다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

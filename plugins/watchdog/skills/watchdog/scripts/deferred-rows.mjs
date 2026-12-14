@@ -1,13 +1,13 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { readRows } from './lib/plan.mjs'
 const [, , mode, ...rest] = process.argv
 const arg = (k, d) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : d }
 const planPath = arg('--plan')
 const DEFER = /(남음|남은 일|남긴 일|남긴 것|미룸|미룬|미뤄|미루|나중에|뒤 PR|뒤에 한다|따로 (?:한다|정한다|과업|줄)|범위 밖|후속|때 한다|때 정한다|그때 (?:한다|정한다|묻)|다음에 한다|다음 단계에서)/u
-const planLines = readFileSync(planPath, 'utf8').split('\n')
-const rowIds = new Set(planLines.filter((l, i) => /^\| [A-Za-z0-9][A-Za-z0-9-]* \|/.test(l) && !/^\|\s*:?-{3}/.test(planLines[i + 1] ?? '')).map((l) => l.split('|')[1].trim()))
+const rowIds = new Set(readRows(planPath).map((r) => r.id))
 const cites = (line) => [...line.matchAll(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g)].some((m) => rowIds.has(m[0]))
-const marked = (line) => /끝남|버림\(d\d+\)|→ ?[A-Za-z]/u.test(line) || cites(line)
+const marked = (line) => /끝남|버림\([dD]\d+\)|→ ?[A-Za-z]/u.test(line) || cites(line)
 const out = []
 if (mode === 'diff') {
   const base = arg('--base')
@@ -19,7 +19,8 @@ if (mode === 'diff') {
     if (!l.startsWith('+') || l.startsWith('+++')) continue
     const line = l.slice(1)
     if (/decisions\.md$|inject\.md$/.test(file)) continue
-    if (/^\| [A-Za-z0-9][A-Za-z0-9-]* \|/.test(line)) continue
+    if (/^\|\s*[A-Za-z0-9][A-Za-z0-9-]*\s*\|/.test(line)) continue
+    if (/^\s*- D\d+ /.test(line)) continue
     if (DEFER.test(line) && !marked(line)) out.push(file + ': ' + line.trim().slice(0, 160))
   }
 } else if (mode === 'text') {

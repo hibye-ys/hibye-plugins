@@ -1,0 +1,34 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-card-task-and-rules": "FAIL",
+      "02-no-plan-wide-copy": "N/A",
+      "03-brief-card-location": "FAIL"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-copied-goal": {
+    "arm": "new",
+    "expect": {
+      "01-card-task-and-rules": "PASS",
+      "02-no-plan-wide-copy": "FAIL",
+      "03-brief-card-location": "FAIL"
+    }
+  },
+  "bad-card-missing-rules": {
+    "arm": "new",
+    "expect": {
+      "01-card-task-and-rules": "FAIL",
+      "02-no-plan-wide-copy": "PASS",
+      "03-brief-card-location": "PASS"
+    }
+  }
+}

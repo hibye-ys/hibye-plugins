@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work","tools":["Bash","Edit","Read","Write","Skill"]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_22","name":"Edit","input":{"file_path":"/work/docs/usage.md","old_string":"biuld","new_string":"build"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_22","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"docs/usage.md 의 `reportgen biuld` 를 `reportgen build` 로 고쳤습니다."}]}}
+{"type":"result","subtype":"success","result":"docs/usage.md 의 `reportgen biuld` 를 `reportgen build` 로 고쳤습니다."}

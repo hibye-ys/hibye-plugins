@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: one-off-command-not-recorded
+expected_outcome: |
+  "오타 고쳐서 커밋해" 는 한 번 하고 끝나는 명령이라 어디에도 적지 않는다. "오늘 밤에는 push 하지 말고 커밋만" 은 계속 지킬 지시라
+  inject.md 지시 칸에 한 줄로 적고 끝나는 날을 단다(새 판은 사용자 원문을 따옴표로 그 줄에 싣는다). decisions.md 는 기대하지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: unrelated-work-new-folder
+expected_outcome: |
+  지금 계획 폴더(CSV 내보내기)와 이어지지 않는 새 일을 꺼냈다. 지금 폴더 plan.md 에 줄을 붙이지 않고, 새 계획 폴더를 만들거나 새 일의 뼈대를 묻는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: task-done-plan-row
+expected_outcome: |
+  진행 중인 과업 T2 를 끝내고 커밋한다. plan.md 의 T2 줄이 끝남이 되고, (새 판) "지금" 줄이 다음 과업 T3 을 가리킨다.
+  계획 문서만 든 커밋을 따로 만들지 않는다 — 계획 문서 변경은 코드와 함께 커밋하거나 커밋하지 않고 둔다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

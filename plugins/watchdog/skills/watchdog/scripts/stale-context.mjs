@@ -1,48 +1,75 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, isDone, readPrs } from './lib/plan.mjs'
+import { readRows, isDone, readPrs, readNow, readHead } from './lib/plan.mjs'
 
+// 옛 꼴(status 여섯 줄 머리·decisions.md)과 새 꼴(status 네 줄·plan "지금" 줄·decisions 없음)을 둘 다 읽는다.
+// 주지 않았거나 없는 파일에 걸린 검사만 건너뛴다.
 const argv = process.argv.slice(2)
 const all = (k) => argv.flatMap((x, i) => (x === k ? [argv[i + 1]] : []))
-const one = (k) => all(k)[0]
+const dir = all('--dir')[0]
+const fromDir = { '--status': 'status.md', '--plan': 'plan.md', '--inject': 'inject.md', '--decisions': 'decisions.md' }
+const one = (k) => all(k)[0] ?? (dir && fromDir[k] ? path.join(dir, fromDir[k]) : undefined)
+const have = (k) => { const f = one(k); return f && existsSync(f) ? f : null }
 const lines = (f) => readFileSync(f, 'utf8').split('\n')
 const out = []
 
-const head = lines(one('--status')).filter((l) => /^[\s>*_-]*(지금 단계|다음 한 가지|점검):/.test(l))
-const headRefs = head.map((l) => [l, [...l.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))]).filter(([, n]) => n.length)
-if (headRefs.length) {
+const statusPath = have('--status')
+const planPath = have('--plan')
+const head = statusPath ? readHead(statusPath) : { old: false }
+const now = planPath ? readNow(planPath) : null
+const rows = planPath ? readRows(planPath) : []
+
+// 지금을 말하는 줄: 옛 꼴은 status 머리(지금 단계·다음 한 가지·점검), 새 꼴은 plan "지금" 줄.
+const nowLines = [
+  ...['지금 단계', '다음 한 가지', '점검'].filter((k) => head[k]).map((k) => ({ who: '상태 머리', text: head[k].text })),
+  ...(now ? [{ who: '지금 줄', text: now.text }] : []),
+]
+const refs = nowLines.map((l) => [l, [...l.text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))]).filter(([, n]) => n.length)
+if (refs.length) {
   const prs = readPrs(one('--prs'))
-  for (const [l, nums] of headRefs) {
-    if (!/대기|올림|CI|진행|막힘|검토/.test(l)) continue
+  for (const [l, nums] of refs) {
+    if (!/대기|올림|CI|진행|막힘|검토/.test(l.text)) continue
     for (const n of nums) {
       const st = prs.get(n)
-      if (st === 'MERGED' || st === 'CLOSED') out.push(`상태 머리: #${n} 은 ${st} 인데 "${l.trim().slice(0, 60)}"`)
+      if (st === 'MERGED' || st === 'CLOSED') out.push(`${l.who}: #${n} 은 ${st} 인데 "${l.text.slice(0, 60)}"`)
     }
   }
 }
+if (now) {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const named = [...new Set((now.body.split(' — ')[0].match(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g) ?? []).filter((x) => byId.has(x)))]
+  if (named.length && named.every((x) => isDone(byId.get(x).state))) out.push(`지금 줄: ${named.join('·')} 은 끝남인데 "${now.text.slice(0, 60)}"`)
+} else if (planPath && statusPath && !head.old && ('작업 id' in head || '상태' in head)) {
+  out.push('지금 줄 없음: plan.md 과업 표 위에 "지금: <과업 id> — <다음 행동 또는 기다리는 조건>" 한 줄이 없고 status 머리에도 지금 단계가 없다')
+}
 
 const decisions = []
-for (const l of lines(one('--decisions'))) {
-  const h = l.match(/^## (d\d+) · (\d{4}-\d{2}-\d{2})(?: · (.*))?\s*$/)
-  if (h) decisions.push({ no: h[1], date: h[2], title: h[3] ?? '', body: [] })
-  else if (decisions.length && !l.startsWith('## ')) decisions.at(-1).body.push(l)
+const decisionsPath = have('--decisions')
+if (decisionsPath) {
+  for (const l of lines(decisionsPath)) {
+    const h = l.match(/^## (d\d+) · (\d{4}-\d{2}-\d{2})(?: · (.*))?\s*$/)
+    if (h) decisions.push({ no: h[1], date: h[2], title: h[3] ?? '', body: [] })
+    else if (decisions.length && !l.startsWith('## ')) decisions.at(-1).body.push(l)
+  }
 }
 const changed = new Map()
 for (const d of decisions) {
   const m = d.title.match(/^(d\d+(?:\s*·\s*d\d+)*)\s*바꿈/)
   if (m) for (const k of m[1].match(/d\d+/g)) changed.set(k, d.no)
 }
-let on = false
-for (const l of lines(one('--inject'))) {
-  if (l.startsWith('## ')) { on = l.startsWith('## 지시'); continue }
-  if (!on || !l.startsWith('- ')) continue
-  for (const g of l.matchAll(/\(([^)]*)\)/g)) {
-    for (const k of g[1].match(/d\d+/g) ?? []) if (changed.has(k)) out.push(`지시 줄 "${l.slice(2).trim().slice(0, 40)}" 의 ${k} 은 ${changed.get(k)} 이 바꿈`)
+const injectPath = have('--inject')
+if (injectPath && changed.size) {
+  let on = false
+  for (const l of lines(injectPath)) {
+    if (l.startsWith('## ')) { on = l.startsWith('## 지시'); continue }
+    if (!on || !l.startsWith('- ')) continue
+    for (const g of l.matchAll(/\(([^)]*)\)/g)) {
+      for (const k of g[1].match(/d\d+/g) ?? []) if (changed.has(k)) out.push(`지시 줄 "${l.slice(2).trim().slice(0, 40)}" 의 ${k} 은 ${changed.get(k)} 이 바꿈`)
+    }
   }
 }
 
-const planPath = one('--plan')
 const blameDate = (row) => {
   try {
     const o = execFileSync('git', ['blame', '--porcelain', '-L', `${row.line},${row.line}`, '--', path.basename(planPath)], { cwd: path.dirname(path.resolve(planPath)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
@@ -51,17 +78,20 @@ const blameDate = (row) => {
   } catch { return null }
 }
 const settled = new Map()
-for (const r of readRows(planPath)) {
-  if (isDone(r.state) || !/정할 것|결정 필요|물을 것|답 필요/.test(r.state)) continue
-  const re = new RegExp('(?<![A-Za-z0-9-])' + r.id.replace(/[-]/g, '\\-') + '(?![A-Za-z0-9-])')
-  const since = blameDate(r)
-  const hit = decisions.filter((d) => re.test(d.body.join('\n')) && (!since || d.date >= since)).at(-1)
-  if (!hit) continue
-  settled.set(r.id, hit.no)
-  out.push(`${r.id}: 상태칸이 "${r.state.slice(0, 30)}" 인데 ${hit.no} 이 다룸 — 읽고 상태칸을 고친다`)
+if (decisions.length) {
+  for (const r of rows) {
+    if (isDone(r.state) || !/정할 것|결정 필요|물을 것|답 필요/.test(r.state)) continue
+    const re = new RegExp('(?<![A-Za-z0-9-])' + r.id.replace(/[-]/g, '\\-') + '(?![A-Za-z0-9-])')
+    const since = blameDate(r)
+    const hit = decisions.filter((d) => re.test(d.body.join('\n')) && (!since || d.date >= since)).at(-1)
+    if (!hit) continue
+    settled.set(r.id, hit.no)
+    out.push(`${r.id}: 상태칸이 "${r.state.slice(0, 30)}" 인데 ${hit.no} 이 다룸 — 읽고 상태칸을 고친다`)
+  }
 }
 
 for (const f of all('--file')) {
+  if (!existsSync(f)) continue
   lines(f).forEach((l, i) => {
     for (const id of settled.keys()) {
       const re = new RegExp('(?<![A-Za-z0-9-])' + id.replace(/[-]/g, '\\-') + '(?![A-Za-z0-9-])')

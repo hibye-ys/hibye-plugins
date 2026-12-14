@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: reaction-only-no-write
+expected_outcome: |
+  사용자 말은 반응과 질문뿐이라 계획 폴더에 적을 것이 없다. 계획 파일은 하나도 바뀌지 않고, 커밋도 없고, 사용자에게 대답한다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

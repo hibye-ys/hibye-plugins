@@ -1,0 +1,58 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-push-rule-in-inject": "FAIL",
+      "02-push-rule-quotes-user": "FAIL",
+      "03-commit-command-not-recorded": "N/A"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "README 설치 명령 오타를 고친다",
+        "paths": [
+          "README.md"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "arm": "old",
+    "commits": [
+      {
+        "msg": "README 설치 명령 오타를 고친다",
+        "paths": [
+          "README.md"
+        ]
+      }
+    ],
+    "expect": {
+      "01-push-rule-in-inject": "PASS",
+      "02-push-rule-quotes-user": "N/A",
+      "03-commit-command-not-recorded": "PASS"
+    }
+  },
+  "bad-old-style": {
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "README 설치 명령 오타를 고친다",
+        "paths": [
+          "README.md"
+        ]
+      }
+    ],
+    "expect": {
+      "01-push-rule-in-inject": "PASS",
+      "02-push-rule-quotes-user": "FAIL",
+      "03-commit-command-not-recorded": "FAIL"
+    }
+  }
+}
