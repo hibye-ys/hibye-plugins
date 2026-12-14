@@ -52,6 +52,8 @@ function main() {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('hook input must be an object')
     const sessionId = input.session_id || input.sessionID || input.sessionId || (input.session && input.session.id)
     if (sessionId) input.session_id = sessionId
+    const transcript = input.transcript_path || input.transcriptPath
+    if (typeof transcript === 'string' && transcript) input.transcript_path = transcript
     if (!input.cwd || typeof input.cwd !== 'string') {
       const first = Array.isArray(input.workspacePaths) ? input.workspacePaths[0] : null
       input.cwd = (typeof first === 'string' && first) ? first : process.cwd()
@@ -60,7 +62,9 @@ function main() {
     // runtime default (XDG cache or ~/.cache/work-context).
     const runtime = require('../scripts/work-context.cjs')
     let captured = ''
-    runtime.runCli({ argv: [mode], input, writeStdout: (value) => { captured += value }, maxEnvelopeBytes: MUSE_STDOUT_BUDGET })
+    // the same commands as Claude Code and Codex; only session start names its host (session.json)
+    const argv = mode === 'session-start' ? [mode, '--host', 'muse'] : [mode]
+    runtime.runCli({ argv, input, writeStdout: (value) => { captured += value }, maxEnvelopeBytes: MUSE_STDOUT_BUDGET })
     if (!captured.trim()) return 0
     let parsed = null
     try {
