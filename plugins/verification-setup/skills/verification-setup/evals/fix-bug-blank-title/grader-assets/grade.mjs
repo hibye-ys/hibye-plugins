@@ -7,6 +7,7 @@ const args = parseArgs(process.argv.slice(2))
 const assets = import.meta.dirname
 const base = join(assets, '../files')
 const rep = createReport()
+const NO_TOOL = rep.needs('pytest', ['01-red-then-green', '03-existing-tests-untouched', '08-fix-covers-post-and-put']) // 도구가 없으면 이 기준들은 ERROR
 const trace = loadTrace(args.trace)
 const info = (dir) => testInfo(join(assets, 'testinfo.py'), dir)
 const FILE_IDS = ['01-red-then-green', '02-few-new-tests', '03-existing-tests-untouched', '04-map-updated', '06-map-check-untouched', '07-structure-unchanged', '08-fix-covers-post-and-put']

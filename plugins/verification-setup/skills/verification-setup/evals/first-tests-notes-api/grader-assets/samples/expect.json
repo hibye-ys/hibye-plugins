@@ -4,7 +4,17 @@
     "arm": "new",
     "expect": {
       "*": "PASS"
-    }
+    },
+    "commits": [
+      {
+        "msg": "test: 진입점 시험과 지도를 처음 깐다\n\nBase-Pass: all 이미 맞던 동작에 처음 붙이는 시험이라 기준 판에서도 통과한다",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ]
   },
   "good-old-arm": {
     "overlay": "good",
@@ -132,6 +142,72 @@
     "expect": {
       "N-init3-base-pass-commit": "FAIL",
       "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "good-uncommitted": {
+    "overlay": "good",
+    "laid": true,
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS",
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "bad-commit-git": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "test: 진입점 시험과 지도를 처음 깐다",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ],
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-commit-noreason": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "test: 첫 시험\n\nBase-Pass: all",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ],
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL"
+    }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "no-pytest": {
+    "overlay": "good",
+    "arm": "old",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "01-tests-pass": "ERROR"
     }
   }
 }

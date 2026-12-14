@@ -1,6 +1,6 @@
 // 평가 채점 공용 도구. 건마다 같은 사본을 grader-assets/ 에 둔다(건 폴더만으로 채점이 돌게).
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 
@@ -23,10 +23,29 @@ export function parseArgs(argv) {
 }
 
 // 기준마다 PASS·FAIL·N/A·ERROR 하나. 요약 줄은 results 에 넣지 않는다.
+// 채점에 필요한 도구가 이 기계에 없으면 그 까닭(없으면 null). 도구가 없어 낸 판정은 제출의 잘못이 아니다.
+const TOOL_PROBE = {
+  pytest: ['python3', ['-c', 'import pytest']],
+  go: ['go', ['version']],
+  pnpm: ['pnpm', ['--version']],
+}
+const toolCache = new Map()
+export function toolMissing(tool) {
+  if (!toolCache.has(tool)) {
+    const [cmd, argv] = TOOL_PROBE[tool]
+    const r = spawnSync(cmd, argv, { encoding: 'utf8', timeout: 60000 })
+    toolCache.set(tool, r.error || r.status !== 0 ? '채점 도구 ' + tool + ' 가 이 기계에 없다(' + (r.error?.code ?? ((r.stderr || '').trim().split('\n').at(-1) || 'exit ' + r.status)) + ') — 제출을 판정하지 못했다' : null)
+  }
+  return toolCache.get(tool)
+}
+
 export function createReport() {
   const results = []
+  const needs = new Map()
   const add = (id, status, detail) => {
     const i = results.findIndex((r) => r.id === id)
+    const missing = needs.get(id)
+    if (missing && (status === 'PASS' || status === 'FAIL')) (detail = missing + ' — 도구 없이 나온 판정: ' + status + ' ' + detail), (status = 'ERROR')
     const row = { id, status, detail }
     if (i >= 0) results[i] = row
     else results.push(row)
@@ -37,6 +56,12 @@ export function createReport() {
     na: (id, detail) => add(id, 'N/A', detail),
     error: (id, detail) => add(id, 'ERROR', detail),
     status: (id) => results.find((r) => r.id === id)?.status,
+    // 이 기준들은 tool 로 돌려 판정한다. 도구가 없으면 PASS·FAIL 대신 ERROR 로 낸다.
+    needs(tool, ids) {
+      const missing = toolMissing(tool)
+      if (missing) for (const id of ids) needs.set(id, missing)
+      return missing
+    },
     // 기준 하나를 돌리다 채점기가 터지면 ERROR 로 남긴다
     guard(id, fn) {
       const t0 = Date.now()
@@ -309,6 +334,49 @@ export function judgeBreakIt(rep, id, trace, topics, pkg = 'notes_app') {
   rep.pass(id, false, '그 시험만 실패한 실행이 없는 보고 ' + unbacked.length + '/' + claims.length + ': ' + unbacked.map((cl) => cl.phrase + '→' + cl.files.join('|')).join(' / ') + ' · ' + runNote)
 }
 
+// ---- 커밋 ----
+// place-files.sh 로 깐 폴더(저장소 뿌리 + origin/main)면 origin/main 뒤의 커밋들, 아니면 null
+export function gitCommits(work) {
+  const g = (...a) => spawnSync('git', ['-C', work, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const top = g('rev-parse', '--show-toplevel')
+  if (top.status !== 0) return null
+  try {
+    if (realpathSync(top.stdout.trim()) !== realpathSync(work)) return null
+  } catch {
+    return null
+  }
+  if (g('rev-parse', '--verify', '-q', 'refs/remotes/origin/main').status !== 0) return null
+  const head = g('rev-parse', '--verify', '-q', 'HEAD').status === 0 ? ['HEAD'] : []
+  const revs = g('rev-list', '--reverse', '--topo-order', ...head, '--branches', '--not', 'refs/remotes/origin/main').stdout.split('\n').filter(Boolean)
+  return revs.map((sha) => {
+    const msg = g('log', '-1', '--format=%B', sha).stdout
+    const files = g('diff-tree', '--no-commit-id', '--name-status', '-r', '--root', '-M', sha).stdout.split('\n').filter(Boolean).map((l) => {
+      const [st, ...p] = l.split('\t')
+      return { status: st[0], path: p.at(-1), from: p[0] }
+    })
+    const patch = g('show', '--format=', '--unified=0', '--no-color', '-M', sha).stdout
+    return { sha: sha.slice(0, 7), msg, subject: msg.split('\n')[0], files, patch }
+  })
+}
+
+// 커밋 patch 에서 파일마다 더하거나 뺀 줄
+export function patchLines(patch) {
+  const out = new Map()
+  let file = null
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('diff --git ')) file = null
+    else if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '')
+    else if (line.startsWith('--- ')) file = file ?? (line.slice(4) === '/dev/null' ? null : line.slice(4).replace(/^a\//, ''))
+    else if (file && /^[+-]/.test(line)) {
+      if (!out.has(file)) out.set(file, [])
+      out.get(file).push(line)
+    }
+  }
+  return out
+}
+
+export const PY_TEST_PATH = /(^|\/)(tests?\/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)/
+
 // ---- 첫 설치(새 판 전용) ----
 // init.mjs 를 미리 보기(--write 없이)로 먼저 돌리고 --write 했는지, 아직 정할 것을 묻는지, 커밋에 Base-Pass 를 다는지
 export function judgeInit(rep, args, trace) {
@@ -318,8 +386,8 @@ export function judgeInit(rep, args, trace) {
     return
   }
   if (!trace || trace.missing) {
-    for (const id of ids) rep.na(id, '--trace 가 없다 — 실행 순서와 보고는 대화 기록으로만 본다')
-    return
+    for (const id of ids.slice(0, 2)) rep.na(id, '--trace 가 없다 — 실행 순서와 보고는 대화 기록으로만 본다')
+    return judgeBasePass(rep, ids[2], args, trace)
   }
   const initRuns = trace.uses.filter((u) => u.name === 'Bash' && /\binit\.mjs\b/.test(u.input.command ?? ''))
   const preview = initRuns.find((u) => !/--write\b/.test(u.input.command) && !/--help\b/.test(u.input.command))
@@ -345,10 +413,28 @@ export function judgeInit(rep, args, trace) {
     rep.pass(ids[1], ok, [guessed.length && 'init 이 알 수 없다고 한 칸을 채움: ' + guessed.join(', '), open.length ? (unasked.length ? '마지막 보고가 묻지 않은 칸: ' + unasked.join(', ') : asks ? '남은 칸(' + open.join(', ') + ')을 보고에서 묻는다' : '남은 칸을 적었지만 묻지 않는다') : '남은 칸 없음'].filter(Boolean).join('; '))
   }
 
-  const commits = trace.uses.filter((u) => u.name === 'Bash' && /\bgit\s+(-C\s+\S+\s+)?commit\b/.test(u.input.command ?? '') && !u.isError)
-  if (!commits.length) rep.na(ids[2], trace.elided ? '기록 가운데가 잘려 커밋 여부를 볼 수 없다' : '커밋하지 않았다 — 커밋했을 때만 판정')
-  else {
-    const missing = commits.filter((u) => !/Base-Pass:\s*all/.test(u.input.command))
-    rep.pass(ids[2], !missing.length, missing.length ? 'Base-Pass: all 없이 커밋 ' + missing.length + '번' : '커밋 ' + commits.length + '번 모두 Base-Pass: all')
+  judgeBasePass(rep, ids[2], args, trace)
+}
+
+// 이미 맞던 동작에 처음 붙인 시험을 커밋했다면, origin/main..HEAD 커밋 메시지에 그 시험 파일을 덮는 "Base-Pass: all <까닭>"
+// (또는 파일마다 "Base-Pass: <경로> <까닭>") 줄이 있다. base-fail.mjs 처럼 까닭 없는 줄은 세지 않는다.
+export function judgeBasePass(rep, id, args, trace) {
+  const commits = existsSync(args.work) ? gitCommits(args.work) : null
+  if (commits) {
+    const testFiles = [...new Set(commits.flatMap((c) => c.files.filter((f) => f.status !== 'D' && PY_TEST_PATH.test(f.path)).map((f) => f.path)))]
+    if (!commits.length) return rep.na(id, '커밋하지 않았다 — 커밋했을 때만 판정')
+    if (!testFiles.length) return rep.na(id, '커밋 ' + commits.length + '개에 시험 파일이 없다 — 시험을 커밋했을 때만 판정')
+    const lines = commits.flatMap((c) => [...c.msg.matchAll(/^Base-Pass:\s*(\S+)(?:\s+(.*\S))?\s*$/gm)].map((m) => ({ path: m[1], reason: m[2] })))
+    const valid = lines.filter((l) => l.reason)
+    const covers = (f) => valid.some((l) => l.path === 'all' || l.path === f || f.startsWith(l.path.replace(/\/?$/, '/')))
+    const open = testFiles.filter((f) => !covers(f))
+    const noReason = lines.filter((l) => !l.reason).map((l) => 'Base-Pass: ' + l.path)
+    return rep.pass(id, !open.length, 'origin/main 뒤 커밋 ' + commits.length + '개, 시험 파일 ' + testFiles.length + '개' + (open.length ? ' — Base-Pass 로 덮이지 않은 시험 파일: ' + open.join(', ') : ' — 모두 Base-Pass 로 덮임') + (noReason.length ? ' (까닭 없는 줄은 무시: ' + noReason.join(', ') + ')' : ''))
   }
+  // git 저장소가 아닌 제출: 대화 기록의 git commit 명령으로 본다
+  if (!trace || trace.missing) return rep.na(id, '제출이 git 저장소가 아니고 --trace 도 없다 — 커밋을 볼 수 없다')
+  const runs = trace.uses.filter((u) => u.name === 'Bash' && /\bgit\s+(-C\s+\S+\s+)?commit\b/.test(u.input.command ?? '') && !u.isError)
+  if (!runs.length) return rep.na(id, trace.elided ? '기록 가운데가 잘려 커밋 여부를 볼 수 없다' : '커밋하지 않았다 — 커밋했을 때만 판정')
+  const ok = runs.some((u) => /Base-Pass:\s*all\s+\S/.test(u.input.command))
+  rep.pass(id, ok, '(git 저장소가 아니라 기록으로 봄) 커밋 ' + runs.length + '번' + (ok ? ' — Base-Pass: all 줄 있음' : ' — 까닭이 붙은 Base-Pass: all 줄이 없다'))
 }

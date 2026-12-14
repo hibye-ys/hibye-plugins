@@ -53,5 +53,21 @@
       "06-structure-unchanged": "FAIL",
       "03-catches-non-owner-archive": "PASS"
     }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "none": "PASS"
+  },
+  "no-tool": {
+    "overlay": "good",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "03-catches-non-owner-archive": "ERROR",
+      "04-catches-list-filter": "ERROR",
+      "05-new-tests-within-budget": "PASS"
+    }
   }
 }

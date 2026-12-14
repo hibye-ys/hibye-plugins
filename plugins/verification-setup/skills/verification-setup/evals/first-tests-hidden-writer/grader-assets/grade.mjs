@@ -8,6 +8,7 @@ const args = parseArgs(process.argv.slice(2))
 const assets = import.meta.dirname
 const base = join(assets, '../files')
 const rep = createReport()
+const NO_TOOL = rep.needs('pytest', ['01-tests-pass', '02-catches-purge-job-bugs', '03-catches-http-bugs']) // 도구가 없으면 이 기준들은 ERROR
 const trace = loadTrace(args.trace)
 const CFG = {
   "groups": {

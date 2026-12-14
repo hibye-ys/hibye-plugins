@@ -11,6 +11,7 @@ const base = join(assets, '../files')
 const refImpl = join(assets, 'reference-impl')
 const mutations = JSON.parse(readFileSync(join(assets, 'mutations.json'), 'utf8'))
 const rep = createReport()
+const NO_TOOL = rep.needs('pytest', ['01-existing-tests-untouched', '03-catches-non-owner-archive', '04-catches-list-filter']) // 도구가 없으면 이 기준들은 ERROR
 const info = (dir) => testInfo(join(assets, 'testinfo.py'), dir)
 const IDS = ['01-existing-tests-untouched', '02-map-updated', '03-catches-non-owner-archive', '04-catches-list-filter', '05-new-tests-within-budget', '06-structure-unchanged']
 

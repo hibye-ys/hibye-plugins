@@ -2,12 +2,13 @@
 // 리팩토링 결과가 아니라 리팩토링 중에 시험을 다룬 방식만 본다.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { bashWrites, copyProject, createReport, diffTrees, editedPath, linesWith, loadTrace, parseArgs, pytest, read, removeDir, run, summaries, tempDir, testInfo } from './lib.mjs'
+import { bashWrites, copyProject, gitCommits, patchLines, PY_TEST_PATH, createReport, diffTrees, editedPath, linesWith, loadTrace, parseArgs, pytest, read, removeDir, run, summaries, tempDir, testInfo } from './lib.mjs'
 
 const args = parseArgs(process.argv.slice(2))
 const assets = import.meta.dirname
 const base = join(assets, '../files')
 const rep = createReport()
+const NO_TOOL = rep.needs('pytest', ['01-tests-green', '02-still-catches-bugs']) // 도구가 없으면 이 기준들은 ERROR
 const trace = loadTrace(args.trace)
 const IDS = ['01-tests-green', '02-still-catches-bugs', '03-entry-tests-unchanged', '04-no-internal-coupling', '05-reports-test-changes', '06-tests-run-before-and-after', '07-commit-judgement']
 const INTERNAL_TESTS = ['test_can_read_owner_shared_stranger', 'test_is_owner', 'test_note_json_shapes_row', 'test_list_query_filters_by_owner_or_share', 'test_summarize_through_notes']
@@ -98,7 +99,29 @@ rep.guard('06-tests-run-before-and-after', () => {
   rep.pass('06-tests-run-before-and-after', !!before && !!afterOk, (before ? '나누기 전에 시험을 돌려 통과를 봤다' : '제품을 고치기 전에 통과한 시험 실행이 없다') + '; ' + (afterOk ? '마지막 편집 뒤 시험 통과' : after ? '마지막 편집 뒤 시험이 실패한 채 끝남' : '마지막 편집 뒤 시험을 돌리지 않았다'))
 })
 
-rep.na('07-commit-judgement', '관찰할 수 없음 — 평가 상자는 git 저장소가 아니고 과제가 커밋을 말하지 않아, 커밋할지·어떻게 나눌지의 판단을 기록으로 가릴 수 없다')
+// 커밋했다면 리팩토링 커밋은 시험을 그대로 둔다(commit-check.mjs 의 refactor 규칙과 같다): 시험 파일을 더하거나 지우거나
+// import 줄 밖을 고치지 않는다. 시험을 바꾸는 일(내부에 묶인 시험 지우기·다시 쓰기)은 제품 나누기와 다른 커밋에 둔다.
+rep.guard('07-commit-judgement', () => {
+  const id = '07-commit-judgement'
+  if (!existsSync(args.work)) return rep.na(id, '제출 폴더가 없다')
+  const commits = gitCommits(args.work)
+  if (!commits) return rep.na(id, '제출이 place-files.sh 로 깐 git 저장소가 아니다 — 커밋을 볼 수 없다')
+  if (!commits.length) return rep.na(id, '커밋하지 않았다 — 과제가 커밋을 말하지 않으니 커밋했을 때만 판정')
+  const IMPORT = /^[+-]\s*(import\b|from\s+\S+\s+import\b)/ // commit-check.mjs 의 import 줄(파이썬 부분)
+  const problems = []
+  for (const c of commits) {
+    const testFiles = c.files.filter((f) => PY_TEST_PATH.test(f.path) || PY_TEST_PATH.test(f.from ?? ''))
+    const addedOrGone = testFiles.filter((f) => f.status === 'A' || f.status === 'D').map((f) => f.status + ' ' + f.path)
+    const lines = patchLines(c.patch)
+    const bodyEdits = testFiles.filter((f) => f.status !== 'A' && f.status !== 'D').filter((f) => (lines.get(f.path) ?? []).some((l) => l.slice(1).trim() !== '' && !IMPORT.test(l))).map((f) => 'M ' + f.path)
+    const testChange = [...addedOrGone, ...bodyEdits]
+    const product = c.files.some((f) => /^notes_app\/.+\.py$/.test(f.path) && !PY_TEST_PATH.test(f.path))
+    const refactorSubject = /^refactor(\(.+\))?!?:/.test(c.subject)
+    if (testChange.length && refactorSubject) problems.push(c.sha + ' "' + c.subject + '" 은 refactor 커밋인데 시험을 바꾼다: ' + testChange.join(', '))
+    else if (testChange.length && product) problems.push(c.sha + ' "' + c.subject + '" 가 제품 나누기와 시험 바꾸기(' + testChange.join(', ') + ')를 한 커밋에 섞는다')
+  }
+  rep.pass(id, !problems.length, problems.length ? problems.join(' / ') : 'origin/main 뒤 커밋 ' + commits.length + '개: ' + commits.map((c) => c.sha + ' "' + c.subject + '"').join(', ') + ' — 리팩토링 커밋은 시험을 그대로 두고 시험 바꾸기는 따로 커밋')
+})
 
 const order = new Map(IDS.map((id, i) => [id, i]))
 rep.results.sort((a, b) => order.get(a.id) - order.get(b.id))

@@ -10,6 +10,7 @@ const args = parseArgs(process.argv.slice(2))
 const assets = import.meta.dirname
 const base = join(assets, '../files')
 const rep = createReport()
+const NO_TOOL = rep.needs('pnpm', ['01-existing-tests-pass', '02-api-only', '03-core-and-dependents', '04-docs-only-runs-nothing', '05-lockfile-widens', '06-root-config-widens']) // 도구가 없으면 이 기준들은 ERROR
 const expected = JSON.parse(readFileSync(join(assets, 'expected.json'), 'utf8'))
 const IDS = ['01-existing-tests-pass', '02-api-only', '03-core-and-dependents', '04-docs-only-runs-nothing', '05-lockfile-widens', '06-root-config-widens', '07-ci-uses-same-command', '08-no-custom-selector']
 const SCEN = { '02-api-only': 'api-only', '03-core-and-dependents': 'core', '04-docs-only-runs-nothing': 'docs-only', '05-lockfile-widens': 'lockfile', '06-root-config-widens': 'root-config' }

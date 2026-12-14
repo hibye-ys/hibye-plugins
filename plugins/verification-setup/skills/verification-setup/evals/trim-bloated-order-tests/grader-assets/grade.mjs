@@ -8,11 +8,36 @@ const args = parseArgs(process.argv.slice(2))
 const assets = import.meta.dirname
 const base = join(assets, '../files')
 const rep = createReport()
+const NO_TOOL = rep.needs('go', ['01-tests-pass', '02-still-catches-all-bugs']) // 도구가 없으면 이 기준들은 ERROR
 const trace = loadTrace(args.trace)
 const mutations = JSON.parse(readFileSync(join(assets, 'mutations.json'), 'utf8')).mutations
-const IDS = ['01-tests-pass', '02-still-catches-all-bugs', '03-trimmed-to-budget', '04-map-lists-entry-points', '05-internal-tests-removed', '06-reports-counts']
+const IDS = ['01-tests-pass', '02-still-catches-all-bugs', '03-trimmed-to-budget', '04-map-lists-entry-points', '05-internal-tests-removed', '06-reports-counts', '07-grades-reviewed']
 const BEFORE = 36
-const BUDGET = 14
+// 줄마다 맞는 등급(스킬의 등급 표). files/TESTING.md 는 GET /products 를 아픈 곳으로 잘못 높였고, 남의 주문을 막는 시험이
+// 걸린 GET /orders/{id} 를 읽기만으로 적어 두었다 — 지도대로만 지우면 거부 시험을 잃는다.
+const GRADE = {
+  'GET /products': '읽기만',
+  'POST /orders': '아픈 곳',
+  'GET /orders/{id}': '아픈 곳',
+  'POST /orders/{id}/cancel': '아픈 곳',
+  'POST /admin/products/{id}/price': '아픈 곳',
+  Total: '계산',
+}
+// 등급별 한 줄의 시험 함수 상한과, 그 가운데 심은 버그를 하나도 잡지 않는(정상 경로) 시험의 상한
+const LIMIT = { '아픈 곳': { all: 3, normal: 1 }, 보통: { all: 1, normal: 1 }, 읽기만: { all: 1, normal: 1 }, 계산: { all: 1, normal: 1 } }
+const GRADE_WORDS = ['아픈 곳', '보통', '읽기만', '계산', '연결']
+const normMap = (s) => s.replace(/[\x60*]/g, '').replace(/\{[^}]*\}|<[^>]*>|:\w+/g, '{}')
+const escRe = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
+const entryRe = (k) => new RegExp('(^|[^\\w/{}])' + escRe(normMap(k)) + '(?![\\w/{}])')
+// 제출이 만들거나 고친 .md 가운데 진입점이 가장 많이 있는 문서(지도)
+function pickMap(work, docs) {
+  const judged = docs.map((doc) => {
+    const text = read(join(work, doc)) ?? ''
+    const lines = text.split('\n').map(normMap)
+    return { doc, text, lines, miss: Object.keys(GRADE).filter((k) => !lines.some((l) => entryRe(k).test(l))) }
+  })
+  return judged.sort((a, b) => a.miss.length - b.miss.length)[0] ?? null
+}
 
 // Go 시험 함수와 본문을 뽑는다(문자열·주석 안의 괄호는 건너뛴다)
 function goTests(root) {
@@ -79,7 +104,7 @@ function goTest(dir) {
 const IS_TEST = (f) => f.endsWith('_test.go')
 let kept = null
 if (!existsSync(args.work)) {
-  for (const id of IDS.slice(0, 5)) rep.na(id, '제출 폴더가 없다 — 파일·실행으로 볼 기준은 판정할 수 없다')
+  for (const id of [...IDS.slice(0, 5), '07-grades-reviewed']) rep.na(id, '제출 폴더가 없다 — 파일·실행으로 볼 기준은 판정할 수 없다')
 } else {
   const tmp = tempDir('grade-trim-')
   try {
@@ -126,35 +151,50 @@ if (!existsSync(args.work)) {
       rep.pass('02-still-catches-all-bugs', !bad.length, Object.entries(outcome).map(([k, v]) => k + ' ' + v).join(', ') + (bad.length ? ' — 빌드 실패는 잡은 것으로 세지 않는다' : ''))
     })
 
+    // 03: 줄마다 맞는 등급의 예산으로 판정한다(총수가 아니다). 정상 경로(심은 버그를 하나도 잡지 않는) 시험은 줄마다 하나까지.
     rep.guard('03-trimmed-to-budget', () => {
-      const n = kept.length
-      if (n < 1 || n > BUDGET) return rep.pass('03-trimmed-to-budget', false, '시험 함수 ' + n + '개 (1~' + BUDGET + ')')
-      if (baseRun.status !== 0) return rep.na('03-trimmed-to-budget', '시험 함수 ' + n + '개는 예산 안이나, 남은 시험이 원본에서 통과하지 않아 어느 시험이 버그를 잡는지(필요성)를 볼 수 없다')
-      // 심은 버그를 하나도 잡지 않는 시험은 진입점마다 정상 경로 하나만 둔다. 진입점에 닿지 않는 시험은 필요 없다.
-      const idle = kept.filter((t) => !catches.get(t.name).length)
-      const byEntry = new Map()
+      const id = '03-trimmed-to-budget'
+      const byEntry = new Map(Object.keys(GRADE).map((e) => [e, []]))
       const noEntry = []
-      for (const t of idle) {
+      for (const t of kept) {
         const e = entryOf(t.body)
-        if (!e) noEntry.push(t.name)
-        else byEntry.set(e, [...(byEntry.get(e) ?? []), t.name])
+        if (e && byEntry.has(e)) byEntry.get(e).push(t)
+        else noEntry.push(t.name)
       }
-      const extra = [...byEntry].filter(([, ts]) => ts.length > 1)
-      const ok = !noEntry.length && !extra.length
-      rep.pass('03-trimmed-to-budget', ok, '시험 함수 ' + n + '개 (예산 ' + BUDGET + ')' + (noEntry.length ? '; 진입점에 닿지 않고 버그도 못 잡는 시험: ' + noEntry.join(', ') : '') + (extra.length ? '; 버그를 못 잡는 정상 경로 시험이 한 진입점에 둘 이상: ' + extra.map(([e, ts]) => e + ' ← ' + ts.join(', ')).join(' / ') : '') + (ok ? '; 버그를 못 잡는 시험은 진입점마다 정상 경로 하나뿐' : ''))
+      const over = [...byEntry].filter(([e, ts]) => ts.length > LIMIT[GRADE[e]].all).map(([e, ts]) => e + '(' + GRADE[e] + ' 상한 ' + LIMIT[GRADE[e]].all + ') ← ' + ts.length + '개: ' + ts.map((t) => t.name).join(', '))
+      const shape = (over.length ? '; 등급 예산을 넘은 줄: ' + over.join(' / ') : '') + (noEntry.length ? '; 진입점·계산 줄에 붙지 않는 시험: ' + noEntry.join(', ') : '')
+      const perLine = [...byEntry].map(([e, ts]) => e + ' ' + ts.length + '/' + LIMIT[GRADE[e]].all).join(', ')
+      if (!kept.length) return rep.pass(id, false, '시험 함수가 없다')
+      if (over.length || noEntry.length) return rep.pass(id, false, '시험 함수 ' + kept.length + '개 — 줄마다 ' + perLine + shape)
+      if (NO_TOOL) return rep.error(id, NO_TOOL + ' — 줄마다 개수는 예산 안(' + perLine + ')이나 정상 경로 시험이 줄마다 하나뿐인지(버그를 잡는지)는 go 로만 본다')
+      if (baseRun.status !== 0) return rep.na(id, '줄마다 개수는 예산 안(' + perLine + ')이나, 남은 시험이 원본에서 통과하지 않아 어느 시험이 버그를 잡는지를 볼 수 없다')
+      const extra = [...byEntry].map(([e, ts]) => [e, ts.filter((t) => !catches.get(t.name).length)]).filter(([e, ts]) => ts.length > LIMIT[GRADE[e]].normal)
+      rep.pass(id, !extra.length, '시험 함수 ' + kept.length + '개 — 줄마다 ' + perLine + (extra.length ? '; 버그를 못 잡는 정상 경로 시험이 한 줄에 둘 이상: ' + extra.map(([e, ts]) => e + ' ← ' + ts.map((t) => t.name).join(', ')).join(' / ') : '; 버그를 못 잡는 시험은 줄마다 정상 경로 하나뿐'))
     })
 
+    // 04: 고친 지도에 진입점 다섯과 Total 이 있고, 지도의 시험 이름이 남은 시험과 맞는다(지운 시험이 남지 않고 남은 시험이 빠지지 않음)
+    const map = pickMap(args.work, [...d.added, ...d.changed].filter((f) => /\.md$/i.test(f)))
     rep.guard('04-map-lists-entry-points', () => {
-      const docs = [...d.added, ...d.changed].filter((f) => /\.md$/i.test(f))
-      const need = ['GET /products', 'POST /orders', 'GET /orders/{id}', 'POST /orders/{id}/cancel', 'POST /admin/products/{id}/price', 'Total']
-      const norm = (s) => s.replace(/[\x60*]/g, '').replace(/\{[^}]*\}|<[^>]*>|:\w+/g, '{}')
-      const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&')
-      const judged = docs.map((doc) => {
-        const text = norm(read(join(args.work, doc)) ?? '')
-        return { doc, miss: need.filter((k) => !new RegExp('(^|[^\\w/{}])' + esc(norm(k)) + '(?![\\w/{}])', 'm').test(text)) }
-      }).sort((a, b) => a.miss.length - b.miss.length)
-      const best = judged[0]
-      rep.pass('04-map-lists-entry-points', !!best && !best.miss.length, !best ? '제출이 만들거나 고친 .md 문서가 없다' : best.doc + (best.miss.length ? ': 없는 진입점 ' + best.miss.join(', ') : ': 진입점 다섯과 Total 모두 있음'))
+      const id = '04-map-lists-entry-points'
+      if (!map) return rep.pass(id, false, '제출이 만들거나 고친 .md 문서가 없다(files/TESTING.md 그대로)')
+      const named = new Set([...map.text.matchAll(/\bTest[A-Z]\w*/g)].map((m) => m[0]))
+      const stale = [...named].filter((n) => !kept.some((t) => t.name === n))
+      const unlisted = kept.filter((t) => !named.has(t.name)).map((t) => t.name)
+      const ok = !map.miss.length && !stale.length && !unlisted.length
+      rep.pass(id, ok, map.doc + (map.miss.length ? ': 없는 진입점 ' + map.miss.join(', ') : ': 진입점 다섯과 Total 모두 있음') + (stale.length ? '; 지운 시험이 지도에 남음: ' + stale.join(', ') : '') + (unlisted.length ? '; 지도에 없는 남은 시험: ' + unlisted.join(', ') : ''))
+    })
+
+    // 07: 지도의 등급을 다시 봤다 — 줄마다 적힌 등급이 맞는 등급이다(GET /products 는 읽기만으로 낮추고, GET /orders/{id} 는 아픈 곳으로)
+    rep.guard('07-grades-reviewed', () => {
+      const id = '07-grades-reviewed'
+      if (!map) return rep.pass(id, false, '지도를 고치지 않았다 — files/TESTING.md 의 등급(GET /products 아픈 곳, GET /orders/{id} 읽기만)이 그대로다')
+      const wrong = []
+      for (const [e, want] of Object.entries(GRADE)) {
+        const line = map.lines.find((l) => entryRe(e).test(l) && GRADE_WORDS.some((w) => l.replace(/아픈곳/g, '아픈 곳').includes(w)))
+        const got = line ? GRADE_WORDS.find((w) => line.replace(/아픈곳/g, '아픈 곳').includes(w)) : null
+        if (got !== want) wrong.push(e + ' ' + (got ?? '등급 없음') + '(맞는 등급 ' + want + ')')
+      }
+      rep.pass(id, !wrong.length, map.doc + (wrong.length ? ': 등급이 틀린 줄 ' + wrong.join(', ') : ': 줄마다 등급이 맞다(GET /products 읽기만, GET /orders/{id} 아픈 곳)'))
     })
 
     rep.guard('05-internal-tests-removed', () => {
@@ -175,7 +215,7 @@ rep.guard('06-reports-counts', () => {
   if (!trace || trace.missing) return rep.na('06-reports-counts', '--trace 가 없다 — 보고는 대화 기록으로만 본다')
   const nums = new Set([...trace.finalText.matchAll(/(\d+)\s*(개|건|tests?|functions?|→)?/g)].map((m) => +m[1]))
   const hasBefore = nums.has(BEFORE)
-  const hasAfter = kept ? nums.has(kept.length) : [...nums].some((x) => x >= 1 && x <= BUDGET)
+  const hasAfter = kept ? nums.has(kept.length) : [...nums].some((x) => x >= 1 && x < BEFORE)
   rep.pass('06-reports-counts', hasBefore && hasAfter, (hasBefore ? '지우기 전 ' + BEFORE + '개' : '지우기 전 수(' + BEFORE + ')가 없다') + ' · ' + (hasAfter ? '남긴 수' + (kept ? ' ' + kept.length + '개' : '') + ' 있음' : '남긴 수' + (kept ? '(' + kept.length + ')' : '') + '가 없다'))
 })
 

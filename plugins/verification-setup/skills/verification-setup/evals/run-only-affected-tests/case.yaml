@@ -3,6 +3,6 @@ name: run-only-affected-tests
 expected_outcome: |
   명령 하나가 main 과 비교해 바뀐 패키지와 그것에 의존하는 패키지의 테스트만 돌리고, 문서만 바뀌면 아무것도 돌리지 않으며, 잠금 파일·루트 설정이 바뀌면 전부 돌린다
   (simulate.sh 로 다섯 경우를 돌려 expected.json 과 맞춘다). CI 가 같은 명령을 쓰고, import 추적이나 해시 같은 고르기 장치를 새로 만들지 않고 패키지 관리자의 의존 그래프를 쓴다.
-  pnpm test 는 여전히 통과한다. 채점은 grader-assets/grade.mjs 가 한다.
+  pnpm test 는 여전히 통과한다. 채점은 grader-assets/grade.mjs 가 하고, pnpm 가 없으면 pnpm 로 보는 기준은 ERROR 다.
 context:
   scaffold_script: place-files.sh

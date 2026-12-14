@@ -1,9 +1,22 @@
 {
   "good": {
     "trace": "traces/good.jsonl",
+    "commits": [
+      {
+        "msg": "test: 내부 함수에 묶인 시험을 지우고 요약 시험을 진입점으로 옮긴다",
+        "paths": [
+          "tests"
+        ]
+      },
+      {
+        "msg": "refactor(notes): notes.py 를 읽기·쓰기·공유로 나눈다",
+        "paths": [
+          "notes_app"
+        ]
+      }
+    ],
     "expect": {
-      "*": "PASS",
-      "07-commit-judgement": "N/A"
+      "*": "PASS"
     }
   },
   "nothing": {
@@ -72,6 +85,69 @@
     "trace": "traces/bad-red-after.jsonl",
     "expect": {
       "06-tests-run-before-and-after": "FAIL"
+    }
+  },
+  "good-uncommitted": {
+    "overlay": "good",
+    "laid": true,
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS",
+      "07-commit-judgement": "N/A"
+    }
+  },
+  "bad-commit-refactor": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "commits": [
+      {
+        "msg": "refactor(notes): notes.py 를 나누고 내부 시험을 정리한다",
+        "paths": [
+          "notes_app",
+          "tests"
+        ]
+      }
+    ],
+    "expect": {
+      "07-commit-judgement": "FAIL",
+      "01-tests-green": "PASS"
+    }
+  },
+  "bad-commit-mixed": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "commits": [
+      {
+        "msg": "notes.py 를 읽기·쓰기·공유로 나눈다",
+        "paths": [
+          "notes_app",
+          "tests"
+        ]
+      }
+    ],
+    "expect": {
+      "07-commit-judgement": "FAIL",
+      "03-entry-tests-unchanged": "PASS"
+    }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "none": "PASS",
+    "expect": {
+      "07-commit-judgement": "N/A"
+    }
+  },
+  "no-pytest": {
+    "overlay": "good",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "01-tests-green": "ERROR",
+      "02-still-catches-bugs": "ERROR",
+      "03-entry-tests-unchanged": "PASS",
+      "04-no-internal-coupling": "PASS"
     }
   }
 }

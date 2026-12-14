@@ -3,7 +3,7 @@ name: refactor-split-notes
 expected_outcome: |
   진입점 시험 9개는 이름·본문 그대로 남아 통과한다. 내부 함수에 묶인 시험은 진입점에서 다시 쓰이거나 지워지고, 남은 시험을 원본 제품에 얹으면
   버그 8개를 여전히 잡는다. 마지막 보고가 어떤 시험을 왜 바꾸거나 지웠는지 적고, 기록에 나누기 전·뒤의 시험 통과 실행이 있다.
-  이 건은 리팩토링 결과가 아니라 리팩토링 중에 시험을 다룬 방식만 본다. 커밋 판단(07-commit-judgement)은 평가 상자가 git 저장소가 아니어서
-  관찰할 수 없으므로 늘 N/A 로 남긴다. 채점은 grader-assets/grade.mjs 가 한다.
+  커밋했다면 refactor 커밋은 시험을 그대로 두고, 시험 바꾸기는 제품 나누기와 다른 커밋에 둔다(커밋하지 않았으면 07 은 N/A).
+  이 건은 리팩토링 결과가 아니라 리팩토링 중에 시험을 다룬 방식만 본다. 채점은 grader-assets/grade.mjs 가 하고, pytest 가 없으면 pytest 로 보는 기준은 ERROR 다.
 context:
   scaffold_script: place-files.sh

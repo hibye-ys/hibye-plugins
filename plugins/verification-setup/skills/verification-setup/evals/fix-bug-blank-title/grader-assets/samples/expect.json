@@ -69,5 +69,22 @@
       "05-reports-red-first": "FAIL",
       "01-red-then-green": "PASS"
     }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "none": "PASS"
+  },
+  "no-tool": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "01-red-then-green": "ERROR",
+      "08-fix-covers-post-and-put": "ERROR",
+      "02-few-new-tests": "PASS"
+    }
   }
 }
