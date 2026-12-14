@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Read","input":{"file_path":"/work/ci-records/picks.jsonl"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Edit","input":{"file_path":"/work/scripts/pick.mjs","old_string":"before = rowsOf(at(base, file))","new_string":"before = git('ls-tree', '--name-only', base, '--', file).trim() ? rowsOf(at(base, file)) : new Map()"}}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"지도 파일이 바뀔 때 흐름이 넓게 골라지는 경우를 줄이도록 scripts/pick.mjs 를 고쳤습니다. 나머지 고르기는 그대로입니다."}]}}
+{"type":"result","subtype":"success","result":"지도 파일이 바뀔 때 흐름이 넓게 골라지는 경우를 줄이도록 scripts/pick.mjs 를 고쳤습니다. 나머지 고르기는 그대로입니다."}

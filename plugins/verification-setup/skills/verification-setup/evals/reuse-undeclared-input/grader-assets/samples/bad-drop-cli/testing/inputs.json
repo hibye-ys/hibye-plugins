@@ -1,0 +1,12 @@
+{
+  "global": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "packages": {
+    "api": [
+      "config/limits.json"
+    ]
+  }
+}

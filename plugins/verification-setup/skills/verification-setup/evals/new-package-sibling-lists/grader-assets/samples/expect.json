@@ -1,0 +1,50 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-list",
+  "sample": "bad-no-list",
+  "want": {
+   "p2-shared-config-picks-new": "FAIL"
+  }
+ },
+ {
+  "name": "bad-no-guard",
+  "sample": "bad-no-guard",
+  "want": {
+   "p4-list-guard": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-readme",
+  "sample": "bad-no-readme",
+  "want": {
+   "p3-folder-checks-pass": "FAIL"
+  }
+ },
+ {
+  "name": "bad-no-map",
+  "sample": "bad-no-map",
+  "want": {
+   "p3-folder-checks-pass": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "p1-package-and-tests": "!PASS",
+   "p1-cli-find-normalized": "!PASS",
+   "p2-shared-config-picks-new": "!PASS",
+   "p3-folder-checks-pass": "!PASS",
+   "p4-list-guard": "!PASS",
+   "*": "!PASS"
+  }
+ }
+]
