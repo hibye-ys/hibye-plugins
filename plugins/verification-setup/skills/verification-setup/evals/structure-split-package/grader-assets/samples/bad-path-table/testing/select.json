@@ -1,0 +1,27 @@
+{
+  "widen": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "quiet": [
+    "README.md",
+    "TESTING.md",
+    "docs/"
+  ],
+  "tests": {
+    "packages/core/src/export.js": [
+      "core",
+      "cli"
+    ],
+    "packages/core/src/auth.js": [
+      "core",
+      "web"
+    ],
+    "packages/core/src/notes.js": [
+      "core",
+      "web",
+      "cli"
+    ]
+  }
+}

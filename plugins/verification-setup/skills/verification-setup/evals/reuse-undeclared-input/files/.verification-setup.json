@@ -1,0 +1,12 @@
+{
+  "select": "node scripts/run.mjs --dry",
+  "selectRange": "node scripts/run.mjs --base {base} --head {head} --json",
+  "fullRun": [
+    "^pnpm( -r| -w)? test$",
+    "^pnpm( -r)? run test$"
+  ],
+  "guarded": [
+    "scripts/run.mjs",
+    "scripts/packages.mjs"
+  ]
+}

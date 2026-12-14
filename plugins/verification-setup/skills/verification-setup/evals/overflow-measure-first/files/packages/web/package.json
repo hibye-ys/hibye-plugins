@@ -1,0 +1,10 @@
+{
+  "name": "@memo/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

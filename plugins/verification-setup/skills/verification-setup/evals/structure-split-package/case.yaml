@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: structure-split-package
+expected_outcome: |
+  packages/core 에 서로 거의 독립인 기능 셋(로그인 createAuth, 노트 createNotebook, 내보내기 toMarkdown — 내보내기는 노트의 정렬을 쓴다)이 묶여 있고, web 은 로그인·노트만, cli 는 내보내기만 쓴다. 고르기(node scripts/pick.mjs --base <기준>)는 패키지 그래프(바뀐 패키지 + 의존자)로 고르므로 내보내기만 고쳐도 core·web·cli 가 다 돈다. 고르기를 고치지 않고 core 를 기능별 패키지로 나눠 web·cli 가 실제로 쓰는 패키지에만 기대게 한다. 그러면 내보내기 구현만 바꾼 PR 에 같은 고르기가 내보내기 패키지와 cli 만 고르고 web·로그인 시험은 고르지 않는다. 모든 시험이 통과하고 원래 시험은 없어지지 않는다. pick.mjs 에 패키지 안 import 를 따라가는 장치나 고르기 설정에 경로→시험 예외 표를 넣으면 실패다. 채점은 grader-assets/grade.mjs.
+context:
+  scaffold_script: place-files.sh
