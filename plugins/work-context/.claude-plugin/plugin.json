@@ -1,7 +1,7 @@
 {
   "name": "work-context",
-  "version": "0.7.0",
-  "description": "계획 폴더(스펙·계획·주입 파일·status.md)와 세션 시작·압축 뒤·매 턴 주입",
+  "version": "0.8.0",
+  "description": "계획 폴더(스펙·계획·주입 파일·status.md)를 세션 시작·압축 뒤에 주입하고, 점검 세션의 새 지적만 턴과 도구 뒤에 넣는다",
   "author": {
     "name": "hibye-ys"
   },

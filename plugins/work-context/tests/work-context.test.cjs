@@ -774,8 +774,6 @@ test('intent column: titles with a phase word group under that word once per fil
   assert.ok(grouped.length < naive.length, `grouped ${grouped.length} chars, ungrouped ${naive.length} chars`)
   assert.equal(column.split('설계·구현').length - 1, 1, 'the phase word is written once')
   assert.doesNotMatch(text, /PRIVATE_NEW_SHAPE/, 'rule bodies stay in the files')
-  const skill = fs.readFileSync(path.resolve(__dirname, '../skills/work-context/SKILL.md'), 'utf8')
-  assert.ok(skill.includes('무리 사이는 `‖` 로 가른다'), 'SKILL.md names the group separator')
 })
 
 // --- check-memory ------------------------------------------------------------------
@@ -861,7 +859,7 @@ test('docs: the operating-decision / memory boundary is written where agents rea
   assert.ok(upkeep.includes('규칙 제목이 매 세션 운영 결정 인덱스로 들어오므로, 같은 말을 하는 노트는 매번 주입 칸에 두지 않고 주제 인덱스(작업별)로 내린다.'))
   assert.ok(upkeep.includes('규칙 제목이 매 세션 들어오지 않을 때만 매번 주입 칸에 둔다.'))
   // the table's other rows keep their meaning: spec, plan, goal rows still point where they did
-  for (const row of ['그 턴에 spec.md를 고치고 개정 번호를 올린 뒤 사용자에게 확인을 받는다.', '그 턴에 plan.md를 고치고 개정 번호를 올린다.', 'inject.md의 목표 칸에 사용자 원문을 따옴표째 그대로 옮긴다.']) assert.ok(skill.includes(row), row)
+  for (const row of ['spec 범위·합격 조건을 고치고 개정을 올린다.', 'plan 과업 표와 `지금:` 줄', 'inject 목표에 원문 그대로', 'spec 결정 줄을 settled 로']) assert.ok(skill.includes(row), row)
 })
 
 // --- 0.3.0: how the plan folder is written -------------------------------------------
@@ -1029,33 +1027,25 @@ test('shape cost: the shape checks run in the full injection only; a turn and a 
   assert.deepEqual(touched(other.seen), [])
 })
 
-test('docs 0.3.0: the structure agents copy — templates, sections, no leftover status table or table name', () => {
+test('docs 0.8.0: the structure agents copy — roles, templates, no user-quote or design file', () => {
   const dir = path.resolve(__dirname, '../skills/work-context')
   const read = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8')
   const skill = read('SKILL.md')
-  // sections: 11 is the split job, 5 stays the checklist (the hook names it), 12 and 13 follow
-  for (const heading of ['## 5. 점검 질문', '## 11. 갈래로 나눈 일', '## 12. 더 읽을 곳', '## 13. 스킬 자체가 문제일 때']) assert.ok(skill.split('\n').includes(heading), heading)
-  // templates
-  assert.match(read('assets/status-template.md'), /^계획: .*\n\n\{\{status\.md 는 머리만 둔다/m)
+  for (const heading of ['## 2. 문서 역할 — 한 사실은 한 곳', '## 4. 사용자 말을 적는 법', '## 6. 점검 세션과 완료 검토', '## 11. 더 읽을 곳', '## 12. 스킬 자체가 문제일 때']) assert.ok(skill.split('\n').includes(heading), heading)
+  // writing: answer first, judged by meaning, small work gets no folder, a card carries only its task
+  for (const line of ['먼저 대답한다.', '적을지는 말의 꼴이 아니라 뜻으로 가른다', '계획 폴더를 만들지 않는다', '계획 전체의 목표·지시는 옮겨 적지 않는다.']) assert.ok(skill.includes(line), line)
+  // templates: status is four head lines, plan has its 지금 line right above the task table
+  const status = read('assets/status-template.md').split('\n')
+  assert.deepEqual(status.slice(2, 6).map((l) => l.split(':')[0]), ['작업 id', '맡은 쪽', '상태', '브랜치'])
   assert.doesNotMatch(read('assets/status-template.md'), /^\|/m, 'the status template has no table')
-  assert.match(read('assets/plan-template.md'), /^## 이번에 바뀐 것\n/m)
-  assert.ok(read('assets/plan-template.md').includes('| 번호 | 결과 | 합격 조건 | 의존 | 상태 |'))
+  assert.match(read('assets/plan-template.md'), /^지금: .*\n## 과업\n/m)
+  assert.ok(read('assets/plan-template.md').includes('| 번호 | 결과 | 합격 조건 | 선행 | 상태 |'))
   assert.ok(read('assets/plan-template.md').includes('대기 · 진행 · 막힘 · 확인 필요 · 끝남 #PR'))
-  assert.match(read('assets/decisions-template.md'), /^## d1 · /m)
-  assert.match(read('assets/design-template.md'), /^상태: \{\{초안 \| 확정 \| 구현 끝\}\} · 기준 커밋: /m)
-  // the example's plan table sits under `## 과업`, where the hook looks for it, and it has no status table
-  assert.match(read('assets/small-example.md'), /^## 과업\n\| 번호 \| 결과 \| 합격 조건 \| 의존 \| 상태 \|/m)
-  assert.doesNotMatch(read('assets/small-example.md'), /\| 과업 \| 상태 \| 맡은 쪽 \|/)
-  // the old name of the file that no longer has a table
-  for (const rel of ['SKILL.md', 'references/writing.md', 'references/execution.md', 'assets/status-template.md', 'assets/plan-template.md', 'assets/small-example.md']) assert.doesNotMatch(read(rel), /진행 표/, rel)
-  // the split job: its folder lists, and a closing that never sends an instruction where nothing is injected
-  const split = skill.slice(skill.indexOf('## 11. 갈래로 나눈 일'), skill.indexOf('## 12.'))
-  assert.match(split, /evidence\/ · design 문서/)
-  assert.match(split, /주입되지 않는 곳으로 보내지 않는다/)
-  // the two rules a reader acts on in the table of 4절: waiting questions live in spec, assignment lives on the card
-  assert.ok(skill.includes('답을 기다리는 질문은 결정 칸의 proposed 줄이다. status.md에 기다림 절을 두지 않는다.'))
-  assert.ok(skill.includes('맡는 쪽이면 그 과업 카드의 맡은 쪽 칸을 고친다'))
-  assert.match(read('references/writing.md'), /과업 표는 목록이다\./)
+  for (const gone of ['assets/decisions-template.md', 'assets/design-template.md', 'assets/small-example.md']) assert.equal(fs.existsSync(path.join(dir, gone)), false, gone)
+  for (const rel of ['SKILL.md', 'references/writing.md', 'references/execution.md', 'assets/plan-template.md', 'assets/task-template.md']) assert.doesNotMatch(read(rel), /decisions\.md|design\.md|\(d[0-9N]\)|다음 단계 입력/, rel)
+  // extra planning goes into spec; a second redo stops the review loop
+  assert.ok(read('references/writing.md').includes('설계만 담는 파일을 따로 만들지 않는다.'))
+  assert.ok(read('references/writing.md').includes('같은 설계가 검토에서 두 번 "다시" 면 다음 판을 맡기지 않고 사용자에게 방식부터 말한다'))
 })
 
 // --- 0.4.0: stale directives keep warning every turn ----------------------------------
