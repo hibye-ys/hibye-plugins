@@ -1,5 +1,5 @@
 // 점검 세션 도우미 — 작업 세션 worktree 의 <git-dir>/work-context/ 를 읽고 쓴다.
-// 점검 세션은 findings.jsonl·checker.json·checker.lock 만 쓴다. session.json·delivered.json 은 읽기만 한다.
+// 점검 세션은 findings.jsonl·resolutions.jsonl·results.jsonl·checker.json·checker.lock 만 쓴다. session.json·delivered.json 은 읽기만 한다.
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, realpathSync, renameSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -100,6 +100,37 @@ function read() {
   say([head, ...note, ...body, to < complete ? `남음: ${complete - to}줄 — 이 점검을 \`end --line ${to}\` 로 닫고 다시 read 한다` : `끝: end --line ${to}`].join('\n'))
 }
 
+// 사용자 물음 뒤 첫 답 전에 부른 도구 수(점검표 가3). 물음꼴만 본다 — 지시("계속해")는 도구부터 해도 된다.
+const QUESTION = /([?？]|(맞아|했어|됐어|뭐해|왜|어떻게|언제|어디|몇|있어|없어|인가|일까|나요|니|냐|까))\s*[?？]?\s*$/
+function turns() {
+  const dir = wcDir()
+  const session = readJson(path.join(dir, 'session.json'))
+  if (!session?.transcript_path) return say('기록 없음: session.json 이 없거나 transcript_path 가 없다', 1)
+  let text
+  try { text = readFileSync(session.transcript_path, 'utf8') } catch (e) { return say(`기록 없음: ${session.transcript_path} 를 읽지 못함(${e.code ?? e.message})`, 1) }
+  const checker = readJson(path.join(dir, 'checker.json'), {})
+  const from = arg('--from') !== undefined ? Number(arg('--from')) : (argv.includes('--all') ? 0 : (checker.session_id === session.session_id ? Number(checker.last_line) || 0 : 0))
+  const max = Number(arg('--max-tools', '0'))
+  const lines = text.split('\n')
+  const out = []
+  let q = null
+  const flush = () => { if (q && q.tools > max) out.push(`★ ${q.line} ${q.at} 물음 "${cut(q.text, 50)}" — 첫 답 전에 도구 ${q.tools}번${q.answered ? '' : '(답 없음)'}`); q = null }
+  for (let i = from; i < lines.length - 1; i++) {
+    const o = readJsonLine(lines[i])
+    const msg = o?.message ?? (o?.payload?.type === 'message' ? o.payload : null)
+    const role = msg?.role ?? o?.type
+    const content = msg?.content
+    const isHuman = role === 'user' && (typeof content === 'string' || (Array.isArray(content) && content.some((c) => ['text', 'input_text'].includes(c.type)) && !content.some((c) => c.type === 'tool_result')))
+    if (isHuman) { flush(); const t = textOf(content).trim(); if (QUESTION.test(t)) q = { line: i + 1, at: (o.timestamp ?? '').slice(11, 16), text: t, tools: 0, answered: false }; continue }
+    if (!q) continue
+    const parts = Array.isArray(content) ? content : []
+    if (parts.some((c) => c.type === 'tool_use') || ['function_call', 'custom_tool_call'].includes(o?.payload?.type)) { q.tools += parts.filter((c) => c.type === 'tool_use').length || 1; continue }
+    if (role === 'assistant' && (typeof content === 'string' ? content.trim() : parts.some((c) => ['text', 'output_text'].includes(c.type) && c.text?.trim()))) { q.answered = true; flush() }
+  }
+  flush()
+  say(out.length ? out.join('\n') : '없음', out.length ? 1 : 0)
+}
+
 // 경과 시간 기준 점검 차례. 0 점검 · 1 기다림·겹침 · 3 멈춤·끝남.
 function due() {
   const dir = wcDir()
@@ -146,7 +177,60 @@ function begin() {
   const lock = path.join(dir, 'checker.lock')
   if (existsSync(lock)) unlinkSync(lock)
   try { writeFileSync(lock, JSON.stringify({ at: iso(), pid: process.ppid }) + '\n', { flag: 'wx' }) } catch { return say('겹침 — 다른 점검이 방금 시작했다', 1) }
-  say('점검 시작 ' + iso())
+  const open = openFindings(dir)
+  say('점검 시작 ' + iso() + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : ''))
+}
+
+// 지난 지적의 처리. 고침·기각으로 닫고, 남음(전달됐는데 안 고침)은 급함 지적을 새로 남긴다. 전달 전은 다음 점검에 다시 본다.
+const RES_STATES = ['고침', '기각', '남음', '전달 전']
+const resolutions = (dir) => (existsSync(path.join(dir, 'resolutions.jsonl')) ? readFileSync(path.join(dir, 'resolutions.jsonl'), 'utf8').split('\n').map(readJsonLine).filter(Boolean) : [])
+function openFindings(dir) {
+  const closed = new Set(resolutions(dir).filter((r) => r.state === '고침' || r.state === '기각').map((r) => r.id))
+  return findings(dir).filter((f) => f.kind === 'finding' && !f.follows && !closed.has(f.id))
+}
+function open() {
+  const list = openFindings(wcDir())
+  say(list.length ? list.map((f) => `${f.id} · ${f.at} · ${f.severity} · ${f.text}`).join('\n') : '없음')
+}
+function resolve() {
+  const dir = wcDir()
+  const id = arg('--id'), state = arg('--state'), evidence = arg('--evidence')
+  const f = findings(dir).find((x) => x.id === id && x.kind === 'finding')
+  if (!f) return say(`--id 는 지적 id(F<n>) — ${id ?? '없음'} 를 찾지 못함`, 2)
+  if (!RES_STATES.includes(state)) return say('--state 는 ' + RES_STATES.join('·'), 2)
+  if (!evidence) return say('--evidence 가 필요하다(고친 커밋·기록 줄·기각 까닭)', 2)
+  appendFileSync(path.join(dir, 'resolutions.jsonl'), JSON.stringify({ id, at: iso(), state, evidence }) + '\n')
+  if (state !== '남음') return say(`${id} ${state}`)
+  const urgent = append({ kind: 'finding', severity: 'urgent', plan_rev: f.plan_rev ?? null, follows: id, text: `${id} 를 고치지 않았다(다시 지적) — ${f.text}` })
+  say(`${id} 남음 · 급함 ${urgent.id} — 작업 세션과 사용자에게 바로 알린다`, 0)
+}
+
+// 결과 표. 줄마다 "- <항목> · <상태> · 근거: <…> · 고칠 것: <…>".
+const ITEMS = ['가1', '가2', '가3', '가4', '가5', '가6', '나1', '나2', '나3', '나4', '나5', '나6', '나7']
+const STATES = ['이상 없음', '위반', '확인 불가', '해당 없음']
+function readResults(file, projectFile, dir) {
+  const items = []
+  const problems = []
+  for (const l of readFileSync(file, 'utf8').split('\n')) {
+    const m = l.match(/^\s*-\s*(가\d+|나\d+|P\d+)\s*·\s*([^·]+?)\s*·\s*근거\s*:\s*(.*?)(?:\s*·\s*고칠 것\s*:\s*(.*))?\s*$/)
+    if (!m) continue
+    const [, id, state, evidence, fix] = m
+    items.push({ id, state, evidence, fix: fix ?? '' })
+    if (!STATES.includes(state)) problems.push(`${id}: 상태 "${state}" — ${STATES.join('·')} 가운데 하나`)
+    if (!evidence.trim()) problems.push(`${id}: 근거 없음 — 이상 없음도 읽은 기록 줄·명령 출력을 단다`)
+    if (state === '위반') {
+      if (!(fix ?? '').trim()) problems.push(`${id}: 위반인데 고칠 것 없음`)
+      const ids = [...l.matchAll(/\bF(\d+)\b/g)].map((x) => 'F' + x[1])
+      const known = new Set(findings(dir).map((f) => f.id))
+      if (!ids.some((x) => known.has(x))) problems.push(`${id}: 위반인데 지적 id 없음 — add 로 남기고 그 id(F<n>)를 이 줄에 단다`)
+    }
+  }
+  const want = [...ITEMS]
+  if (projectFile) for (const m of readFileSync(projectFile, 'utf8').matchAll(/^\s*-\s*\*{0,2}(P\d+)\b/gm)) if (!want.includes(m[1])) want.push(m[1])
+  const have = new Set(items.map((x) => x.id))
+  const missing = want.filter((x) => !have.has(x))
+  if (missing.length) problems.push('빠진 항목: ' + missing.join(' '))
+  return { items, problems }
 }
 
 function end() {
@@ -155,12 +239,23 @@ function end() {
     for (const f of ['checker.lock', 'checker.json']) try { unlinkSync(path.join(dir, f)) } catch {}
     return say('정리함 — checker.json·checker.lock 을 지웠다. findings.jsonl 은 작업 세션 훅이 마저 넣도록 남긴다')
   }
+  const resultsFile = arg('--results')
+  if (!resultsFile || !existsSync(resultsFile)) return say('닫지 않음 — 결과 표가 없다: --results <파일> 에 항목마다 "- <항목> · <상태> · 근거: … · 고칠 것: …" 를 쓴다', 2)
+  const { items, problems } = readResults(resultsFile, arg('--project'), dir)
+  const lock = readJson(path.join(dir, 'checker.lock'), {})
+  const started = lock.at ? Date.parse(lock.at) : nowMs()
+  const doneNow = new Set(resolutions(dir).filter((r) => Date.parse(r.at) >= started).map((r) => r.id))
+  const owed = openFindings(dir).filter((f) => Date.parse(f.at) < started && !doneNow.has(f.id)).map((f) => f.id)
+  if (owed.length) problems.push('지난 지적 처리 안 함: ' + owed.join(' ') + ' — resolve 로 고침·기각·남음·전달 전을 적는다')
+  if (problems.length) return say('닫지 않음 —\n' + problems.join('\n'), 2)
   const session = readJson(path.join(dir, 'session.json'), {})
   const old = readJson(path.join(dir, 'checker.json'), {})
   const line = arg('--line') !== undefined ? Number(arg('--line')) : (old.session_id === session.session_id ? old.last_line ?? 0 : 0)
+  appendFileSync(path.join(dir, 'results.jsonl'), JSON.stringify({ at: iso(), line, items }) + '\n')
   writeJson(path.join(dir, 'checker.json'), { session_id: session.session_id ?? null, last_line: line, at: iso() })
   try { unlinkSync(path.join(dir, 'checker.lock')) } catch {}
-  say(`점검 끝 · 줄 ${line} 까지 읽음`)
+  const bad = items.filter((x) => x.state === '위반').map((x) => x.id)
+  say(`점검 끝 · 줄 ${line} 까지 읽음 · 위반 ${bad.length ? bad.join(' ') : '없음'}`)
 }
 
 function add() {
@@ -198,7 +293,7 @@ const commands = {
   where: () => say(wcDir()),
   read,
   due: () => { const d = due(); say(d.text, d.code) },
-  begin, end, add, review, reviews,
+  begin, end, add, review, reviews, open, resolve, turns,
 }
-if (!commands[cmd]) say('명령: where · read · due · begin · end · add · review · reviews', 2)
+if (!commands[cmd]) say('명령: where · read · turns · due · begin · open · resolve · add · review · reviews · end', 2)
 else commands[cmd]()

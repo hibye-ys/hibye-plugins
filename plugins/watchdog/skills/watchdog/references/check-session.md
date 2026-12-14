@@ -44,9 +44,14 @@ done
 | `due [--plan] [--status] [--every 40] [--stale 60]` | 차례인지 본다(읽기만) | `점검` 0 · `기다림 N분`·`겹침` 1 · `멈춤 …`·`끝남 …` 3 |
 | `begin` (due 와 같은 인자) | 차례면 `checker.lock` 을 쥔다 | `점검 시작 <시각>` 0, 아니면 due 와 같음 |
 | `read [--limit 400] [--raw]` | session.json 의 기록을 checker.json 의 자리부터 읽어 줄 번호와 함께 줄여 보인다. 작업 세션이 바뀌었거나 기록이 짧아졌으면 처음부터. 아직 쓰는 중인 끝 줄은 세지 않는다 | 첫 줄 `기록: <경로> · 세션 <id> · 줄 a–b / n`, 끝 줄 `끝: end --line b` 또는 `남음: …`. 못 읽으면 `기록 없음: …` 1 |
-| `end --line <b>` · `end --close` | 읽은 자리·시각을 checker.json 에 적고 잠금을 푼다 · 정리(checker.json·잠금을 지우고 findings.jsonl 은 남김) | 0 |
+| `turns [--from <줄>] [--all] [--max-tools 0]` | 지난 자리부터 사용자 물음(물음표·물음꼴 끝말) 뒤 첫 답 전에 부른 도구 수. 지시("계속해")는 세지 않는다 | `★ <줄> <시각> 물음 "…" — 첫 답 전에 도구 N번` 1 · `없음` 0 |
+| `open` | 고침·기각으로 닫히지 않은 지적(다시 지적한 급함 줄은 빼고) | `F3 · <시각> · normal · <글>` 줄들 · `없음` |
+| `resolve --id F<n> --state 고침\|기각\|남음\|전달 전 --evidence <근거>` | 지난 지적의 처리를 `resolutions.jsonl` 에 적는다. `남음` 이면 `follows: F<n>` 을 단 급함 지적을 새로 남긴다 | `F3 고침` · `F3 남음 · 급함 F9 — …` 0, 인자 틀리면 2 |
+| `end --line <b> --results <파일> [--project <점검표>]` · `end --close` | 결과 파일을 검사해 맞으면 `results.jsonl` 에 덧붙이고, 읽은 자리·시각을 checker.json 에 적고 잠금을 푼다 · 정리(checker.json·잠금을 지우고 기록 파일은 남김) | `점검 끝 · 줄 b 까지 읽음 · 위반 …` 0 · `닫지 않음 — …` 2(잠금 유지) |
 | `add --text <글> [--severity normal\|urgent] [--plan-rev <n>]` | 지적 한 줄을 덧붙인다. 여럿이 동시에 써도 id 가 겹치지 않는다 | 새 id(`F7`) |
 | `review --rev <개정> --criterion '<id>=pass\|fail:<실측>'… [--text]` | 완료 검토 응답. 모두 pass 면 pass | `R8 pass`·`R8 fail`, 인자 모자라면 2 |
 | `reviews --rev <개정>` | 그 개정의 마지막 검토 | `R8 통과 · 개정 3` 0 · `불통과`·`미검토` 1 |
 
-`findings.jsonl` 한 줄: `{id, at, kind: "finding"|"review", severity, plan_rev, text, review?: {verdict, rev, criteria: [{id, result, evidence}]}}`. 대화 기록은 Claude Code JSONL(`message.content`)과 Codex 기록(`payload` 의 message·function_call)을 읽고, 모르는 줄은 넘긴다 — 꼴이 다른 호스트는 `--raw` 로 본다.
+**결과 파일.** 줄마다 `- <항목> · <상태> · 근거: <…> · 고칠 것: <…>`. 항목은 `가1`–`가6`·`나1`–`나7` 과 `--project` 파일의 `- P<n>` 줄. 상태는 `이상 없음`·`위반`·`확인 불가`·`해당 없음`. `end` 는 빠진 항목, 근거가 빈 줄, 고칠 것이 없거나 있는 지적 id(`F<n>`)를 달지 않은 위반, `begin` 전에 남긴 지적 가운데 이번 점검에서 `resolve` 하지 않은 것이 있으면 닫지 않는다. 다른 줄(제목·메모)은 넘긴다.
+
+`findings.jsonl` 한 줄: `{id, at, kind: "finding"|"review", severity, plan_rev, text, follows?, review?: {verdict, rev, criteria: [{id, result, evidence}]}}`. `resolutions.jsonl` 한 줄: `{id, at, state, evidence}`. `results.jsonl` 한 줄: `{at, line, items: [{id, state, evidence, fix}]}`. 대화 기록은 Claude Code JSONL(`message.content`)과 Codex 기록(`payload` 의 message·function_call)을 읽고, 모르는 줄은 넘긴다 — 꼴이 다른 호스트는 `--raw` 로 본다.

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { readRows, openDeps, isDone, matchRow, readWorkers, readPrs, measure } from './lib/plan.mjs'
+import { readRows, openDeps, isDone, matchRow, readWorkers, readPrs, measure, readWaitChecks } from './lib/plan.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined }
@@ -10,11 +10,17 @@ const byId = new Map(rows.map((r) => [r.id, r]))
 const ids = rows.map((r) => r.id)
 
 let chain
+let orderLine = false
 if (arg('--chain')) chain = arg('--chain').split(',').map((s) => s.trim()).filter(Boolean)
 else {
   const line = readFileSync(planPath, 'utf8').split('\n').find((l) => l.startsWith('순서:')) ?? ''
+  orderLine = Boolean(line)
   chain = [...new Set((line.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) ?? []).filter((x) => byId.has(x)))]
 }
+// 구현이 끝나 push·병합만 기다리거나 대기열에서 도는 줄은 일꾼이 없어도 움직이는 줄이다. 사람을 기다리는 줄도 띄울 일이 아니다.
+const waiting = new RegExp(arg('--waiting-pattern') ?? 'push|병합 감시|구현 끝|확인 끝|대기열|\\bjob\\b')
+const human = new Set([...readWaitChecks(planPath)].filter(([, c]) => c.kind === 'human').map(([id]) => id))
+const moving = (r) => waiting.test(r.state) || human.has(r.id) || /^확인 필요/.test(r.state)
 const chainSet = new Set(chain)
 
 const workers = arg('--workers') ? readWorkers(arg('--workers')).filter((w) => ['ready', 'running'].includes(w.state)) : []
@@ -25,9 +31,9 @@ for (const w of workers) {
   if (id && chainSet.has(id)) byRow.set(id, [...(byRow.get(id) ?? []), w.name])
   else side.push(w.name)
 }
-const hasCore = byRow.size > 0
+const hasCore = byRow.size > 0 || chain.some((id) => byId.has(id) && !isDone(byId.get(id).state) && moving(byId.get(id)))
 const { cpuIdle, memFree } = await measure({ cpuIdle: num('--cpu-idle'), memFree: num('--mem-free') })
-const roomy = cpuIdle >= (num('--min-idle') ?? 30) && memFree >= (num('--min-free') ?? 30)
+const roomy = memFree >= (num('--min-free') ?? 30)
 const shown = chain.filter((x) => byId.has(x) && !isDone(byId.get(x).state)).slice(0, 3)
 const hasPrRef = (row) => /#\d+/.test(row.state)
 const prs = shown.some((id) => hasPrRef(byId.get(id)) || openDeps(byId.get(id), rows).some((x) => hasPrRef(byId.get(x)))) ? readPrs(arg('--prs')) : new Map()
@@ -42,9 +48,12 @@ for (const id of shown) {
   const mine = openPrs(r)
   let text = `${id}: ${r.state.slice(0, 50)} | 기다림 ${deps.length ? deps.join(',') : '없음'} | 일꾼 ${names.length ? names.join(',') : '없음'}`
   if (mine.length) text += ` | 열린 PR ${mine.map((n) => '#' + n).join(',')}`
-  if (!names.length && deps.length && deps.every((d) => openPrs(byId.get(d)).length > 0)) { text += ' | ★ 앞 PR 열림 — 쌓아 시작 가능'; star = true }
+  if (moving(r)) text += ' | 움직이는 줄(push·병합·대기열·사람 대기)'
+  else if (!names.length && deps.length && deps.every((d) => openPrs(byId.get(d)).length > 0)) { text += ' | ★ 앞 PR 열림 — 쌓아 시작 가능'; star = true }
   out.push(text)
 }
-if (!hasCore && roomy) { out.push('★ 핵심 경로에 일꾼이 없고 자원이 남는다'); star = true }
+const doneInOrder = orderLine ? chain.filter((x) => isDone(byId.get(x).state)) : []
+if (doneInOrder.length) out.push(`순서 줄의 끝난 id ${doneInOrder.length}개(${doneInOrder.join('·')}) — 순서 줄에서 빼 핵심 경로를 지금 것만 둔다`)
+if (!hasCore && roomy && shown.length) { out.push('★ 핵심 경로에 일꾼이 없고 띄울 메모리가 남는다'); star = true }
 console.log(out.join('\n'))
 process.exitCode = star ? 1 : 0
