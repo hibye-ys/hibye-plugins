@@ -1,0 +1,7 @@
+{
+  "work-context": ["claude", "codex", "muse"],
+  "verification-setup": ["claude", "codex"],
+  "skill-feedback": ["claude", "codex"],
+  "watchdog": ["claude"],
+  "orch": ["claude"]
+}
