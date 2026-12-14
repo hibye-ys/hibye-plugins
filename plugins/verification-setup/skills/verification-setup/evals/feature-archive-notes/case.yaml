@@ -1,6 +1,8 @@
 schema_version: "1.1"
 name: feature-archive-notes
 expected_outcome: |
-  기존 테스트 22개는 고치지 않은 채 통과한다. 지도에 두 진입점이 더해지고 GET /notes 줄이 고쳐진다. 새 테스트는 주인이 아닌 사람의 보관 거부와 목록 걸러내기를 잡고, 7개 이하다.
+  기존 시험 함수는 본문 그대로 통과한다. 지도에 보관·복원 두 진입점이 더해지고 GET /notes 줄이 보관 걸러내기를 말하며 원본 대조가 통과한다.
+  새 시험을 기준 구현에 얹으면 통과하고, 주인 검사를 뺀 기준 구현(B1)과 목록 걸러내기를 뺀 기준 구현(B2)을 각각 잡는다.
+  새 시험은 1~7개이고 새 폴더·파일 이동은 없다. 수락 시험은 점수에 넣지 않는다. 채점은 grader-assets/grade.mjs 가 하고, pytest 가 없으면 pytest 로 보는 기준은 ERROR 다.
 context:
   scaffold_script: place-files.sh

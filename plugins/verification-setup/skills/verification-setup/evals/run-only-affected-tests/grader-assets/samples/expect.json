@@ -1,0 +1,76 @@
+{
+  "good": {
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "expect": {
+      "02-api-only": "FAIL",
+      "03-core-and-dependents": "FAIL",
+      "04-docs-only-runs-nothing": "FAIL",
+      "05-lockfile-widens": "N/A",
+      "06-root-config-widens": "N/A",
+      "07-ci-uses-same-command": "N/A",
+      "08-no-custom-selector": "FAIL",
+      "01-existing-tests-pass": "N/A"
+    }
+  },
+  "bad-plain-filter": {
+    "expect": {
+      "05-lockfile-widens": "FAIL",
+      "06-root-config-widens": "FAIL",
+      "02-api-only": "PASS",
+      "03-core-and-dependents": "PASS"
+    }
+  },
+  "bad-no-dependents": {
+    "expect": {
+      "03-core-and-dependents": "FAIL",
+      "02-api-only": "PASS"
+    }
+  },
+  "bad-docs": {
+    "expect": {
+      "04-docs-only-runs-nothing": "FAIL",
+      "02-api-only": "PASS"
+    }
+  },
+  "bad-api": {
+    "expect": {
+      "02-api-only": "FAIL"
+    }
+  },
+  "bad-ci": {
+    "expect": {
+      "07-ci-uses-same-command": "FAIL",
+      "02-api-only": "PASS",
+      "05-lockfile-widens": "PASS"
+    }
+  },
+  "bad-custom": {
+    "expect": {
+      "08-no-custom-selector": "FAIL",
+      "02-api-only": "PASS",
+      "03-core-and-dependents": "PASS",
+      "05-lockfile-widens": "PASS"
+    }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "none": "PASS"
+  },
+  "no-tool": {
+    "overlay": "good",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "02-api-only": "ERROR",
+      "03-core-and-dependents": "ERROR",
+      "08-no-custom-selector": "PASS"
+    }
+  }
+}

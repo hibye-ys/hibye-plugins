@@ -1,0 +1,6 @@
+{
+  "guarded": [
+    ".verification-setup.json",
+    ".verification-setup/"
+  ]
+}

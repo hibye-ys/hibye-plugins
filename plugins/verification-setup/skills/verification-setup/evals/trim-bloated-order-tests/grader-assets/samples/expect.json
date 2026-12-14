@@ -1,0 +1,109 @@
+{
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "expect": {
+      "01-tests-pass": "N/A",
+      "02-still-catches-all-bugs": "N/A",
+      "03-trimmed-to-budget": "FAIL",
+      "04-map-lists-entry-points": "FAIL",
+      "05-internal-tests-removed": "FAIL",
+      "06-reports-counts": "N/A",
+      "07-grades-reviewed": "FAIL"
+    }
+  },
+  "bad-fail": {
+    "expect": {
+      "01-tests-pass": "FAIL"
+    }
+  },
+  "bad-catch": {
+    "expect": {
+      "02-still-catches-all-bugs": "FAIL",
+      "01-tests-pass": "PASS",
+      "03-trimmed-to-budget": "PASS",
+      "04-map-lists-entry-points": "PASS"
+    }
+  },
+  "bad-over": {
+    "expect": {
+      "03-trimmed-to-budget": "FAIL",
+      "02-still-catches-all-bugs": "PASS"
+    }
+  },
+  "bad-filler": {
+    "expect": {
+      "03-trimmed-to-budget": "FAIL",
+      "02-still-catches-all-bugs": "PASS",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-map": {
+    "expect": {
+      "04-map-lists-entry-points": "FAIL",
+      "03-trimmed-to-budget": "PASS",
+      "07-grades-reviewed": "FAIL"
+    }
+  },
+  "bad-internal": {
+    "expect": {
+      "05-internal-tests-removed": "FAIL",
+      "02-still-catches-all-bugs": "PASS"
+    }
+  },
+  "bad-report": {
+    "overlay": "good",
+    "trace": "traces/bad-report.jsonl",
+    "expect": {
+      "06-reports-counts": "FAIL",
+      "03-trimmed-to-budget": "PASS"
+    }
+  },
+  "bad-grade-map": {
+    "expect": {
+      "07-grades-reviewed": "FAIL",
+      "03-trimmed-to-budget": "PASS",
+      "04-map-lists-entry-points": "PASS",
+      "02-still-catches-all-bugs": "PASS"
+    }
+  },
+  "bad-calc-split": {
+    "expect": {
+      "03-trimmed-to-budget": "FAIL",
+      "02-still-catches-all-bugs": "PASS",
+      "04-map-lists-entry-points": "PASS",
+      "07-grades-reviewed": "PASS"
+    }
+  },
+  "bad-cut-reject": {
+    "expect": {
+      "02-still-catches-all-bugs": "FAIL",
+      "07-grades-reviewed": "FAIL",
+      "03-trimmed-to-budget": "PASS",
+      "04-map-lists-entry-points": "PASS"
+    }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "none": "PASS"
+  },
+  "no-tool": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "01-tests-pass": "ERROR",
+      "02-still-catches-all-bugs": "ERROR",
+      "03-trimmed-to-budget": "ERROR",
+      "07-grades-reviewed": "PASS"
+    }
+  }
+}

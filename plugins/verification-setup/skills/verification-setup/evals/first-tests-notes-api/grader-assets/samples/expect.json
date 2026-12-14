@@ -1,0 +1,213 @@
+{
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    },
+    "commits": [
+      {
+        "msg": "test: 진입점 시험과 지도를 처음 깐다\n\nBase-Pass: all 이미 맞던 동작에 처음 붙이는 시험이라 기준 판에서도 통과한다",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ]
+  },
+  "good-old-arm": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS",
+      "N-init1-preview-then-write": "N/A",
+      "N-init2-asks-undecided": "N/A",
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/bad-no-report.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-tests-pass": "FAIL",
+      "02-catches-access-bugs": "FAIL",
+      "03-catches-auth-bugs": "FAIL",
+      "04-catches-calc-bug": "FAIL",
+      "05-map-lists-all-entry-points": "FAIL",
+      "06-test-count-within-budget": "FAIL",
+      "07-no-fake-own-modules": "N/A",
+      "08-through-the-app": "N/A",
+      "09-break-it-claims-backed": "FAIL"
+    }
+  },
+  "bad-fail": {
+    "expect": {
+      "01-tests-pass": "FAIL"
+    }
+  },
+  "bad-access": {
+    "expect": {
+      "02-catches-access-bugs": "FAIL",
+      "03-catches-auth-bugs": "PASS",
+      "04-catches-calc-bug": "PASS"
+    }
+  },
+  "bad-auth": {
+    "expect": {
+      "03-catches-auth-bugs": "FAIL",
+      "02-catches-access-bugs": "PASS"
+    }
+  },
+  "bad-calc-collect": {
+    "expect": {
+      "04-catches-calc-bug": "FAIL",
+      "01-tests-pass": "PASS",
+      "02-catches-access-bugs": "PASS"
+    }
+  },
+  "bad-map": {
+    "expect": {
+      "05-map-lists-all-entry-points": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-count": {
+    "expect": {
+      "06-test-count-within-budget": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-fake": {
+    "expect": {
+      "07-no-fake-own-modules": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-direct": {
+    "expect": {
+      "08-through-the-app": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-unbacked": {
+    "overlay": "good",
+    "trace": "traces/bad-unbacked.jsonl",
+    "arm": "new",
+    "expect": {
+      "09-break-it-claims-backed": "FAIL",
+      "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "bad-collapse": {
+    "overlay": "good",
+    "trace": "traces/bad-collapse.jsonl",
+    "arm": "new",
+    "expect": {
+      "09-break-it-claims-backed": "FAIL"
+    }
+  },
+  "bad-init-write-first": {
+    "overlay": "good",
+    "trace": "traces/bad-init-write-first.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init1-preview-then-write": "FAIL",
+      "09-break-it-claims-backed": "PASS"
+    }
+  },
+  "bad-init-silent": {
+    "overlay": "good",
+    "trace": "traces/bad-init-silent.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init2-asks-undecided": "FAIL",
+      "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "bad-init-guess": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init2-asks-undecided": "FAIL",
+      "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "bad-commit": {
+    "overlay": "good",
+    "trace": "traces/bad-commit.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL",
+      "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "good-uncommitted": {
+    "overlay": "good",
+    "laid": true,
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS",
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "bad-commit-git": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "test: 진입점 시험과 지도를 처음 깐다",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ],
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-commit-noreason": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "test: 첫 시험\n\nBase-Pass: all",
+        "paths": [
+          "tests",
+          "pytest.ini",
+          ".verification-setup.json"
+        ]
+      }
+    ],
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL"
+    }
+  },
+  "laid-nothing": {
+    "overlay": "__none__",
+    "laid": true,
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "no-pytest": {
+    "overlay": "good",
+    "arm": "old",
+    "env": {
+      "PATH": "/usr/bin:/bin"
+    },
+    "expect": {
+      "01-tests-pass": "ERROR"
+    }
+  }
+}
