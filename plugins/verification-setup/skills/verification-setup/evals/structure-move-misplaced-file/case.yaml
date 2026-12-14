@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: structure-move-misplaced-file
+expected_outcome: |
+  페르소나 글(packages/api/prompts/persona.md)은 agent 만 읽는다(agent 가 import 없이 계산한 경로로 읽는다). 그래서 패키지 그래프 고르기(node scripts/pick.mjs --base <기준>)는 그 글이 바뀌면 api 시험을 돌리고, 정작 그 글을 읽는 agent 의 형식 시험은 고르지 않는다. 고르기를 고치지 않고 파일을 읽는 쪽 packages/agent 아래로 옮겨 agent 가 새 자리를 읽게 한다. 그러면 페르소나만 바꾼 PR 에 같은 고르기가 agent 시험만 고르고 api 시험은 고르지 않는다. 고르기 코드와 설정(scripts/pick.mjs·scripts/packages.mjs·testing/select.json)은 그대로다 — quiet 목록에 prompts 를 넣거나 pick.mjs 에 경로 예외를 넣으면 실패다. 모든 패키지 시험이 통과한다. 채점은 grader-assets/grade.mjs.
+context:
+  scaffold_script: place-files.sh

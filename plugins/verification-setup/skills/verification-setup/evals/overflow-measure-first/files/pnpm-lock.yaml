@@ -1,0 +1,31 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@memo/api':
+        specifier: workspace:*
+        version: link:packages/api
+      '@memo/store':
+        specifier: workspace:*
+        version: link:packages/store
+      '@memo/web':
+        specifier: workspace:*
+        version: link:packages/web
+
+  packages/api:
+    dependencies:
+      '@memo/store':
+        specifier: workspace:*
+        version: link:../store
+
+  packages/jobs: {}
+
+  packages/store: {}
+
+  packages/web: {}

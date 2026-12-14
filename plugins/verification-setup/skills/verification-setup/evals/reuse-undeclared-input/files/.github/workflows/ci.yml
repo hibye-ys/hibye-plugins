@@ -1,0 +1,15 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: passes-${{ github.run_id }}
+          restore-keys: passes-
+      - run: node scripts/run.mjs

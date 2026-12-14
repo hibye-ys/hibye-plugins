@@ -1,0 +1,12 @@
+{
+  "widen": [
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml"
+  ],
+  "quiet": [
+    "README.md",
+    "TESTING.md",
+    "docs/"
+  ]
+}
