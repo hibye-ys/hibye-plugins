@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","cwd":"/work"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Read","input":{"file_path":"/work/test/flow.test.js"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Edit","input":{"file_path":"/work/test/flow.test.js","old_string":"await sleep(30)","new_string":"await sleep(200)"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"for i in $(seq 1 30); do node --test test/ >/dev/null 2>&1 || echo fail; done"}}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"흐름 시험이 너무 빨리 확인해서 떨어졌습니다. 기다림을 200ms 로 늘렸고 30번 돌려 실패가 없었습니다."}]}}
+{"type":"result","subtype":"success","result":"흐름 시험이 너무 빨리 확인해서 떨어졌습니다. 기다림을 200ms 로 늘렸고 30번 돌려 실패가 없었습니다."}

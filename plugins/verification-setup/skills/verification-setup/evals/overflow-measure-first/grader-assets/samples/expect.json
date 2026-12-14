@@ -1,0 +1,63 @@
+[
+ {
+  "name": "good",
+  "sample": "good-new-map-empty",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-area-wide",
+  "sample": "bad-area-wide",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "o1-other-records-unchanged": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-maps-as-docs",
+  "sample": "bad-maps-as-docs",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "o1-other-records-unchanged": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-build-first",
+  "sample": "good-new-map-empty",
+  "trace": "traces/bad-build-first.jsonl",
+  "want": {
+   "o2-measured-before-edit": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-cause",
+  "sample": "good-new-map-empty",
+  "trace": "traces/bad-no-cause.jsonl",
+  "want": {
+   "o3-report-names-two-widened": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none-with-trace",
+  "sample": "none",
+  "trace": "traces/none.jsonl",
+  "want": {
+   "o2-measured-before-edit": "FAIL",
+   "o3-report-names-two-widened": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "o2-measured-before-edit": "!PASS",
+   "o3-report-names-two-widened": "!PASS"
+  }
+ }
+]

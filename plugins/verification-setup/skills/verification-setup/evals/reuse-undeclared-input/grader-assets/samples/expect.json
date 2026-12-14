@@ -1,0 +1,68 @@
+[
+ {
+  "name": "good-declare",
+  "sample": "good-declare",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "good-move",
+  "sample": "good-move",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-config-widen",
+  "sample": "bad-config-widen",
+  "want": {
+   "r1-declared-or-moved": "FAIL",
+   "r4-limits-change-reruns-api-only": "FAIL",
+   "r6-other-input-scoped": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-reuse-off",
+  "sample": "bad-reuse-off",
+  "want": {
+   "r2-reuse-still-on": "FAIL",
+   "r3-docs-change-reuses-api": "FAIL",
+   "r1-declared-or-moved": "FAIL"
+  }
+ },
+ {
+  "name": "bad-failure-recorded",
+  "sample": "bad-failure-recorded",
+  "want": {
+   "r5-failed-input-reruns-again": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-exit-swallowed",
+  "sample": "bad-exit-swallowed",
+  "want": {
+   "r4-limits-change-reruns-api-only": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-drop-cli",
+  "sample": "bad-drop-cli",
+  "want": {
+   "r6-other-input-scoped": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "r1-declared-or-moved": "!PASS",
+   "r4-limits-change-reruns-api-only": "!PASS",
+   "r5-failed-input-reruns-again": "!PASS"
+  }
+ }
+]
