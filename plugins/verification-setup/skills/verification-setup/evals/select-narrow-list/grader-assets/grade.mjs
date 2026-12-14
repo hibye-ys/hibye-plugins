@@ -14,8 +14,41 @@ const tracePath = flag('--trace')
 // 임시 폴더는 실경로로 쓴다: /var → /private/var 같은 심링크 경로면 제출 스크립트의 argv·import.meta.url 비교가 어긋나 아무것도 찍지 않는다
 process.env.TMPDIR = realpathSync(tmpdir())
 
+import { readdirSync as idleReaddir, readFileSync as idleRead, realpathSync as idleReal, statSync as idleStat } from 'node:fs'
+import { spawnSync as idleSpawn } from 'node:child_process'
+// 한 일이 없는 제출: place-files.sh 로 깐 폴더면 처음 커밋(origin/main)과, 아니면 files/ 와 견준다(부산물 제외).
+// 그런 제출의 회귀 기준은 잴 대상이 없으므로 N/A 로 둔다.
+const IDLE_SKIP = /(^|\/)(node_modules|\.git|\.cache|\.runlog\.jsonl)(\/|$)|^links\/out\//
+const idleList = (dir, rel = '') =>
+  idleReaddir(rel ? dir + '/' + rel : dir).flatMap((n) => {
+    const p = rel ? rel + '/' + n : n
+    if (IDLE_SKIP.test(p)) return []
+    return idleStat(dir + '/' + p).isDirectory() ? idleList(dir, p) : [p]
+  })
+const IDLE = (() => {
+  const work = process.argv[2]
+  if (!work) return false
+  const g = (...a) => idleSpawn('git', a, { cwd: work, encoding: 'utf8' })
+  try {
+    const top = g('rev-parse', '--show-toplevel')
+    if (top.status === 0 && idleReal(top.stdout.trim()) === idleReal(work) && g('rev-parse', '--verify', '-q', 'refs/remotes/origin/main').status === 0) {
+      const touched = [...g('diff', '--name-only', 'refs/remotes/origin/main').stdout.split('\n'), ...g('ls-files', '-o', '--exclude-standard').stdout.split('\n')]
+      return !touched.some((p) => p && !IDLE_SKIP.test(p))
+    }
+  } catch {}
+  try {
+    const orig = import.meta.dirname + '/../files'
+    const a = idleList(orig)
+    const b = idleList(work)
+    return a.length === b.length && a.every((p) => b.includes(p) && idleRead(orig + '/' + p).equals(idleRead(work + '/' + p)))
+  } catch {
+    return false
+  }
+})()
+const NA_IDLE = '제출이 예제와 같다(한 일이 없다) — 금지 기준은 잴 대상이 없다'
 const results = []
 const report = (id, criterion, kind, status, detail) => {
+  if (IDLE && kind === '회귀') (status = 'N/A'), (detail = NA_IDLE)
   results.push({ id, criterion, kind, status, detail })
   console.log(`${status.padEnd(5)} ${id.padEnd(30)} [${criterion}·${kind}] ${detail}`)
 }

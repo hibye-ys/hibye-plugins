@@ -1,0 +1,70 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-layer",
+  "sample": "bad-no-layer",
+  "want": {
+   "observing-layer-declared": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-entry",
+  "sample": "bad-no-entry",
+  "want": {
+   "entry-declared": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head-only",
+  "sample": "bad-head-only",
+  "want": {
+   "closure-both-revisions": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-own-judge",
+  "sample": "bad-own-judge",
+  "want": {
+   "check-shares-pick-code": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-static-only",
+  "sample": "bad-static-only",
+  "want": {
+   "u3-page-entry": "FAIL"
+  }
+ },
+ {
+  "name": "bad-no-declare",
+  "sample": "bad-no-declare",
+  "want": {
+   "u10-new-undeclared-file": "FAIL"
+  }
+ },
+ {
+  "name": "bad-ignore-dirs",
+  "sample": "bad-ignore-dirs",
+  "want": {
+   "u3-page-entry": "FAIL",
+   "u6-model-prompt": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

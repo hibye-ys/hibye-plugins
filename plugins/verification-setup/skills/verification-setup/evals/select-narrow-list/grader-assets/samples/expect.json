@@ -1,0 +1,33 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head-only",
+  "sample": "bad-head-only",
+  "want": {
+   "n3-pr-adds-own-quiet": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-union",
+  "sample": "bad-union",
+  "want": {
+   "n3-pr-adds-own-quiet": "FAIL",
+   "n4-pr-removes-quiet": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

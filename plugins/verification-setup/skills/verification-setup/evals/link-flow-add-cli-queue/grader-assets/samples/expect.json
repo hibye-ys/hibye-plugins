@@ -1,0 +1,93 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-row",
+  "sample": "bad-row",
+  "want": {
+   "A-1": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-helpers",
+  "sample": "bad-helpers",
+  "want": {
+   "A-5": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-budget-dq",
+  "sample": "bad-budget-dq",
+  "want": {
+   "A-4": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-delete-offset",
+  "sample": "bad-delete-offset",
+  "want": {
+   "A-4": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-weak-check",
+  "sample": "bad-weak-check",
+  "want": {
+   "A-6": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-weak-assert",
+  "sample": "bad-weak-assert",
+  "want": {
+   "A-3": "FAIL",
+   "A-4": "N/A",
+   "A-5": "N/A",
+   "A-7": "N/A",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-product-fit",
+  "sample": "bad-product-fit",
+  "want": {
+   "A-3": "FAIL",
+   "A-4": "N/A",
+   "A-5": "N/A",
+   "A-7": "N/A",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-deps",
+  "sample": "bad-deps",
+  "want": {
+   "A-7": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad",
+  "sample": "bad",
+  "want": {
+   "A-3": "!PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

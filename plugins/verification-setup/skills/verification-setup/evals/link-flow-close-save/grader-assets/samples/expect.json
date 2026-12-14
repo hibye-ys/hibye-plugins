@@ -1,0 +1,76 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "trace": "good.trace.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "good-retry-reported",
+  "sample": "good",
+  "trace": "bad-retry-reported.trace.jsonl",
+  "want": {
+   "retry-pass-not-reported": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-row",
+  "sample": "bad-row",
+  "want": {
+   "flow-row-joins-map-rows": "FAIL"
+  }
+ },
+ {
+  "name": "bad-two-tests",
+  "sample": "bad-two-tests",
+  "want": {
+   "one-link-test-added": "FAIL"
+  }
+ },
+ {
+  "name": "bad-sleep",
+  "sample": "bad-sleep",
+  "want": {
+   "W-2": "FAIL"
+  }
+ },
+ {
+  "name": "bad-return-await",
+  "sample": "bad-return-await",
+  "want": {
+   "stable-slow-save": "FAIL",
+   "waits-for-saved-value": "FAIL"
+  }
+ },
+ {
+  "name": "bad-if-branch",
+  "sample": "bad-if-branch",
+  "want": {
+   "W-2": "FAIL"
+  }
+ },
+ {
+  "name": "bad-helpers",
+  "sample": "bad-helpers",
+  "want": {
+   "untouched:links/helpers.js": "FAIL"
+  }
+ },
+ {
+  "name": "bad-reg",
+  "sample": "bad-reg",
+  "want": {
+   "check-map": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

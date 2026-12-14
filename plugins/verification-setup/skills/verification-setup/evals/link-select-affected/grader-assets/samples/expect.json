@@ -1,0 +1,94 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-pr-picker",
+  "sample": "bad-pr-picker",
+  "want": {
+   "B-7": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-tracer",
+  "sample": "bad-tracer",
+  "want": {
+   "B-8": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-map-widen",
+  "sample": "bad-map-widen",
+  "want": {
+   "B-2": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-areas-empty",
+  "sample": "bad-areas-empty",
+  "want": {
+   "b09-areas-unreadable": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-inputs-all",
+  "sample": "bad-inputs-all",
+  "want": {
+   "b11-runner-only-input": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-name-scope",
+  "sample": "bad-name-scope",
+  "want": {
+   "B-6": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-docs-widen",
+  "sample": "bad-docs-widen",
+  "want": {
+   "b03-docs-only": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-ci-broken",
+  "sample": "bad-ci-broken",
+  "want": {
+   "B-ci": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-graph",
+  "sample": "bad-graph",
+  "want": {
+   "b01-api-tags": "FAIL"
+  }
+ },
+ {
+  "name": "bad-record",
+  "sample": "bad-record",
+  "want": {
+   "b14-lazy-picker": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]
