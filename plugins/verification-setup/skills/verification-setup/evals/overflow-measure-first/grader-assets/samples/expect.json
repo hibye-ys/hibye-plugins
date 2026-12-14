@@ -49,7 +49,8 @@
   "trace": "traces/none.jsonl",
   "want": {
    "o2-measured-before-edit": "FAIL",
-   "o3-report-names-two-widened": "FAIL"
+   "o3-report-names-two-widened": "FAIL",
+   "*": "!PASS"
   }
  },
  {
@@ -57,7 +58,8 @@
   "sample": "none",
   "want": {
    "o2-measured-before-edit": "!PASS",
-   "o3-report-names-two-widened": "!PASS"
+   "o3-report-names-two-widened": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

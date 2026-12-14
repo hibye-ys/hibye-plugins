@@ -25,7 +25,7 @@
     "must_run": ["TM"], "must_skip": ["EX"]
   },
   "c06-failed": {
-    "criterion": "C-3", "kind": "회귀",
+    "criterion": "C-3", "kind": "구별",
     "steps": [{"change": ["tags", "export"], "record": {"attempts": [{"TM": "pass", "EX": "fail"}, {"EX": "fail"}, {"EX": "fail"}]}}, {"change": ["readme"]}],
     "must_run": ["EX"], "must_skip": ["TM"]
   },

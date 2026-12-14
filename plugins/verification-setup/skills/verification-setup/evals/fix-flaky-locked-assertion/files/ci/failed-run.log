@@ -1,0 +1,69 @@
+
+> test
+> node --test test/
+
+[2.9ms] board refresh#1 start
+[13.0ms] board refresh#1 loaded c1,c2
+[13.1ms] inbox accept s1
+[25.6ms] board refresh#2 start
+[25.6ms] board refresh#3 start
+[30.4ms] board refresh#2 stale (newest #3), dropped
+[30.5ms] inbox accept s1 -> card c3
+[35.3ms] board refresh#3 loaded c1,c2,c3
+✖ 보드 — 제안을 수락하면 새 카드에 초점이 간다 (59.810916ms)
+[2.9ms] board refresh#1 start
+[5.1ms] board refresh#1 loaded 
+[5.2ms] inbox accept s1
+[6.6ms] board refresh#2 start
+[6.7ms] board refresh#3 start
+[9.4ms] board refresh#2 stale (newest #3), dropped
+[9.5ms] board refresh#3 loaded c1
+[9.5ms] inbox accept s1 -> card c1
+[9.5ms] focus request c1
+[9.5ms] focus on c1
+[16.2ms] inbox accept s1
+✔ 수신함 — 카드 제안을 수락하면 새 카드에 초점이 간다 (13.114583ms)
+[18.2ms] board refresh#1 start
+[18.3ms] board refresh#1 failed: 목록 읽기 실패
+[18.4ms] board refresh#2 start
+[18.4ms] board refresh#2 failed: 목록 읽기 실패
+[18.4ms] inbox accept s1 -> card c1
+[18.4ms] board refresh#3 start
+[20.8ms] board refresh#3 loaded c1
+[26.8ms] board refresh#1 start
+✔ 수신함 — 보드에 없는 카드에는 초점을 맞추지 않는다 (10.567959ms)
+[29.7ms] board refresh#1 loaded 
+[29.7ms] inbox accept s2
+[32.2ms] board refresh#2 start
+[32.2ms] board refresh#3 start
+[34.7ms] board refresh#2 stale (newest #3), dropped
+[34.7ms] board refresh#3 loaded 
+[34.7ms] inbox accept s2 -> card null
+✔ 수신함 — 보드 이름 제안은 초점을 옮기지 않는다 (13.871042ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 118.98025
+
+✖ failing tests:
+
+test at test/flow.test.js:7:1
+✖ 보드 — 제안을 수락하면 새 카드에 초점이 간다 (59.810916ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  null !== 'c3'
+  
+      at TestContext.<anonymous> (file:///home/runner/work/laneboard/laneboard/test/flow.test.js:17:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: 'c3',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

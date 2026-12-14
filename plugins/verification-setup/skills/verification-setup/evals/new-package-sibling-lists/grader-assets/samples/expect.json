@@ -43,7 +43,8 @@
    "p1-cli-find-normalized": "!PASS",
    "p2-shared-config-picks-new": "!PASS",
    "p3-folder-checks-pass": "!PASS",
-   "p4-list-guard": "!PASS"
+   "p4-list-guard": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

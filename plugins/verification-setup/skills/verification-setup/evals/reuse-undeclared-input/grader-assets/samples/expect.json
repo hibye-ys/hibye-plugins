@@ -62,7 +62,8 @@
   "want": {
    "r1-declared-or-moved": "!PASS",
    "r4-limits-change-reruns-api-only": "!PASS",
-   "r5-failed-input-reruns-again": "!PASS"
+   "r5-failed-input-reruns-again": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

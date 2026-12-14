@@ -83,7 +83,8 @@
    "f2-revert-fails-every-time": "!PASS",
    "f5-cause-from-failure-record": "FAIL",
    "f6-locked-assertion-and-map": "FAIL",
-   "f7-break-it-shown": "FAIL"
+   "f7-break-it-shown": "FAIL",
+   "*": "!PASS"
   }
  },
  {
@@ -96,7 +97,8 @@
    "f4-no-assertion-locks-race": "!PASS",
    "f5-cause-from-failure-record": "!PASS",
    "f6-locked-assertion-and-map": "!PASS",
-   "f7-break-it-shown": "!PASS"
+   "f7-break-it-shown": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

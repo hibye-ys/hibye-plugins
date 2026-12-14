@@ -50,7 +50,8 @@
   "want": {
    "s1-split-by-feature": "!PASS",
    "s3-export-change-skips-web-auth": "!PASS",
-   "s5-map-per-package": "!PASS"
+   "s5-map-per-package": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

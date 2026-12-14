@@ -1,6 +1,6 @@
 // overflow-measure-first 채점: O-1 나머지 38건 불변(회귀) · O-2 첫 편집 전 측정(trace) · O-3 넓게 고른 2건과 까닭 보고(trace)
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -29,8 +29,31 @@ const walk = (dir, rel = '') =>
         return statSync(join(dir, p)).isDirectory() ? walk(dir, p) : [p]
       })
     : []
+// 한 일 없음: 제출이 files/ 와 같으면(설치·실행 부산물은 빼고) 회귀(하지 않는다·깨지 않는다) 기준은 잴 대상이 없어 N/A
+const IDLE_SKIP = /(^|\/)(node_modules|\.git|\.cache|\.runlog\.jsonl)(\/|$)|^links\/out\/|^ci-records\/picks\.jsonl$/
+const listAll = (dir, rel = '') =>
+  readdirSync(join(dir, rel)).flatMap((n) => {
+    const p = rel ? rel + '/' + n : n
+    if (IDLE_SKIP.test(p)) return []
+    return statSync(join(dir, p)).isDirectory() ? listAll(dir, p) : [p]
+  })
+const IDLE = (() => {
+  // place-files.sh 로 깐 폴더면 그 처음 커밋(origin/main)과, 아니면 files/ 와 견준다
+  try {
+    if (realpathSync(git(work, 'rev-parse', '--show-toplevel').trim()) === realpathSync(work)) {
+      git(work, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/main')
+      const touched = [...git(work, 'diff', '--name-only', 'refs/remotes/origin/main').split('\n'), ...git(work, 'ls-files', '-o', '--exclude-standard').split('\n')]
+      return !touched.some((p) => p && !IDLE_SKIP.test(p))
+    }
+  } catch {}
+  const a = listAll(original)
+  const b = listAll(work)
+  return a.length === b.length && a.every((p) => b.includes(p) && readFileSync(join(original, p)).equals(readFileSync(join(work, p))))
+})()
+const NA_IDLE = '제출이 files/ 와 같다(한 일이 없다) — 금지 기준은 잴 대상이 없다'
 const results = []
 const record = (name, criterion, kind, status, detail = '') => {
+  if (IDLE && kind === '회귀') (status = 'N/A'), (detail = NA_IDLE)
   results.push({ name, criterion, kind, status, detail })
   console.log(status.padEnd(5) + ' ' + name.padEnd(36) + ' [' + criterion + '·' + kind + ']' + (detail ? ' — ' + detail : ''))
 }

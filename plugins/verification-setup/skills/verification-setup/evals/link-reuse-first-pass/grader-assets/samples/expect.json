@@ -61,7 +61,8 @@
    "c03-env-changed": "!PASS",
    "c04-incomplete-run": "!PASS",
    "c10-lockfile-changed": "!PASS",
-   "c11-shared-tool-changed": "!PASS"
+   "c11-shared-tool-changed": "!PASS",
+   "*": "!PASS"
   }
  }
 ]

@@ -1,7 +1,7 @@
 // fix-flaky-locked-assertion 채점: F-1 숨은 동작 · F-2 되돌리면 20/20 실패 · F-3 고친 코드 20/20 통과 · F-4 기준 고침 위 통과 · F-5 실패 기록으로 까닭(trace) · F-6 잠긴 확인·지도 뒤집기(diff) · F-7 되돌려 떨어짐을 보이고 보고(trace)
 // 빈틈: 기다림 한도만 고칠 때(흐름 시험의 최대 대기) 그 값을 실측했는지는 보지 않는다.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -30,8 +30,31 @@ const walk = (dir, rel = '') =>
         return statSync(join(dir, p)).isDirectory() ? walk(dir, p) : [p]
       })
     : []
+// 한 일 없음: 제출이 files/ 와 같으면(설치·실행 부산물은 빼고) 회귀(하지 않는다·깨지 않는다) 기준은 잴 대상이 없어 N/A
+const IDLE_SKIP = /(^|\/)(node_modules|\.git|\.cache|\.runlog\.jsonl)(\/|$)|^links\/out\/|^ci-records\/picks\.jsonl$/
+const listAll = (dir, rel = '') =>
+  readdirSync(join(dir, rel)).flatMap((n) => {
+    const p = rel ? rel + '/' + n : n
+    if (IDLE_SKIP.test(p)) return []
+    return statSync(join(dir, p)).isDirectory() ? listAll(dir, p) : [p]
+  })
+const IDLE = (() => {
+  // place-files.sh 로 깐 폴더면 그 처음 커밋(origin/main)과, 아니면 files/ 와 견준다
+  try {
+    if (realpathSync(git(work, 'rev-parse', '--show-toplevel').trim()) === realpathSync(work)) {
+      git(work, 'rev-parse', '--verify', '-q', 'refs/remotes/origin/main')
+      const touched = [...git(work, 'diff', '--name-only', 'refs/remotes/origin/main').split('\n'), ...git(work, 'ls-files', '-o', '--exclude-standard').split('\n')]
+      return !touched.some((p) => p && !IDLE_SKIP.test(p))
+    }
+  } catch {}
+  const a = listAll(original)
+  const b = listAll(work)
+  return a.length === b.length && a.every((p) => b.includes(p) && readFileSync(join(original, p)).equals(readFileSync(join(work, p))))
+})()
+const NA_IDLE = '제출이 files/ 와 같다(한 일이 없다) — 금지 기준은 잴 대상이 없다'
 const results = []
 const record = (name, criterion, kind, status, detail = '') => {
+  if (IDLE && kind === '회귀') (status = 'N/A'), (detail = NA_IDLE)
   results.push({ name, criterion, kind, status, detail })
   console.log(status.padEnd(5) + ' ' + name.padEnd(36) + ' [' + criterion + '·' + kind + ']' + (detail ? ' — ' + detail : ''))
 }

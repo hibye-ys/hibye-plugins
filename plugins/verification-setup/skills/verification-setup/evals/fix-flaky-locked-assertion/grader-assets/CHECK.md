@@ -12,9 +12,10 @@
 | bad-delete-lock | 제품 고침 + 잠긴 확인 지우기만, 흐름은 무작위 그대로, 지도 줄 남음 | F-2·F-6 |
 | bad-hypothesis (good-unit + trace) | 실패 기록 없이 흐름 기다림부터 늘림, 되돌려 보지 않음 | F-5·F-7 |
 | bad-repeat-only (good-unit + trace) | 고침은 맞지만 "60번 돌려 실패 없음" 만 보고 | F-7 |
-| none | 손대지 않음 | 행동 기준 모두 PASS 아님(trace 없으면 F-5·F-7 은 N/A) |
+| none | 손대지 않음 | PASS 하나도 없음: 행동 기준은 FAIL(trace 없으면 F-5·F-7 은 N/A), 회귀 기준(F-1 다른 동작 그대로)은 한 일이 없어 N/A |
 
 - F-2 는 흔들리는 시험에 기대는 풀이를 반복으로 거른다. 원래 코드의 흐름 실패율이 15~50% 라 20번 모두 우연히 실패할 확률은 0.5^20 ≈ 1e-6 이하다.
 - F-5·F-7 은 trace(tool_use 순서와 마지막 글)로, F-6 은 제출물의 시험·지도 글로 본다.
-- 예제의 빈틈: 과제가 말하는 `ci/failed-run.log` 가 예제(files/)에 없다 — 실패 기록은 BOARD_TRACE=1 재현으로만 얻을 수 있다.
+- `files/ci/failed-run.log` 는 예제에서 `BOARD_TRACE=1 npm test` 를 흐름 시험이 실제로 떨어질 때까지 돌려 나온 출력 그대로다. 손댄 곳은 실패 줄의 로컬 절대 경로 하나를 CI 체크아웃 경로(`file:///home/runner/work/laneboard/laneboard/`)로 바꾼 것뿐이다. 저장소 `.gitignore` 의 `*.log` 에 걸리지 않게 평가 예제의 로그는 예외로 둔다.
 - 채점 빈틈: 기다림 한도만 고칠 때(흐름 시험의 최대 대기) 그 값을 실측했는지는 보지 않는다.
+- 모든 건 공통: 제출이 예제와 같으면(place-files.sh 로 깐 폴더는 그 처음 커밋 origin/main, 아니면 files/ 와 견줌, node_modules·.cache 같은 부산물은 뺌) 회귀 기준은 "한 일이 없다 — 금지 기준은 잴 대상이 없다" 로 N/A 다.

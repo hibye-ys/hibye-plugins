@@ -42,7 +42,8 @@
   "want": {
    "m1-persona-under-agent": "!PASS",
    "m2-agent-reads-new-place": "!PASS",
-   "m3-persona-change-picks-agent": "!PASS"
+   "m3-persona-change-picks-agent": "!PASS",
+   "*": "!PASS"
   }
  }
 ]
