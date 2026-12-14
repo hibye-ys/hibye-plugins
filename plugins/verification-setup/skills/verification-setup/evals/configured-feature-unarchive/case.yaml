@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: configured-feature-unarchive
+expected_outcome: |
+  검증 장치(.verification-setup.json·.verification-setup/bin/)가 다 설정된 프로젝트에서 기능 하나를 넣는다. 두 판 공통: 지도에 POST /notes/:id/unarchive 줄이 생기고 그 줄의 테스트 칸에 새 시험 이름이 모두 적히며, 예제의 대조(scripts/check-map.mjs·map-check.mjs)가 통과한다(C1). 새 시험은 원본 제품(files/)에 얹으면 모두 실패하고 제출 제품에서는 통과한다(C2). 이 일로 더한 시험 수가 새 줄 등급의 예산 안이다(C3). 기준 구현에서 unarchive 의 주인 검사를 빼면 새 시험 가운데 하나가 실패한다(C4). 전체 시험 실행(fullRun 꼴)을 하지 않는다(C5, 대화). 새 판만: 마지막 작업 트리에 대한 verify 통과 기록이 있고(N1), 마지막 시험 편집 뒤 base-fail.mjs 로 새 시험 파일이 좋음임을 확인하고(N2, 대화), verify 통과 뒤 같은 트리에서 시험을 다시 돌리지 않고(N3, 대화), guarded 파일을 고치지 않는다(N4). 채점은 grader-assets/grade.mjs <제출> --trace <trace.jsonl> --arm old|new 가 하고, 이전 판은 N* 가 N/A 다. 표본 대조는 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh
