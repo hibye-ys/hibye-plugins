@@ -89,6 +89,9 @@ test('cd 뒤·변수 대입 뒤·여러 명령 사이의 전체 실행도 거부
     'echo start | pnpm -w test': 'pnpm -w test',
     'pnpm lint\npnpm test': 'pnpm test',
     'pnpm test 2>&1 | tail -20': 'pnpm test',
+    'timeout 600 pnpm test': 'pnpm test',
+    'env CI=1 pnpm test': 'pnpm test',
+    'time pnpm test 2>&1': 'pnpm test',
     '  pytest  ': 'pytest',
   }
   for (const [command, piece] of Object.entries(cases)) {
@@ -101,6 +104,7 @@ test('좁은 실행과 인용 안의 글은 허용한다', () => {
   const commands = [
     'pnpm test -- src/a.test.ts',
     'pnpm test src/a.test.ts',
+    'timeout 600 pnpm test -- src/a.test.ts',
     'pytest tests/test_a.py',
     'npx vitest run src/a.test.ts',
     'echo "pnpm test"',

@@ -55,7 +55,10 @@ function splitCommand(command) {
 function normalizePiece(piece) {
   let text = piece.trim()
   for (;;) {
-    const next = text.replace(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s*/, '')
+    const next = text
+      .replace(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s*/, '')
+      .replace(/^(?:env|command|exec|nohup|nice|time|sudo)(?:\s+|$)/, '')
+      .replace(/^timeout\s+\S+(?:\s+|$)/, '')
     if (next === text) break
     text = next
   }
