@@ -16,7 +16,7 @@ const USAGE = [
   '읽는 칸 (저장소 루트의 .verification-setup.json): maps · entrypoints · tests · testNames · budget · minTests',
   '  maps         지도 폴더("/" 로 끝남) 또는 지도 파일 하나',
   '  entrypoints  표준 출력에 JSON 글 배열을 내는 명령. 없으면 1·2 를 건너뛴다',
-  '  tests        시험 파일 글롭 배열. 파일에서 test(·it(·describe( 다음 첫 글자 인자를 이름으로 뽑는다',
+  '  tests        시험 파일 글롭 배열. 파일에서 test(·it( 다음 첫 글자 인자를 이름으로 뽑는다',
   '  testNames    [{"name","file"}] JSON 을 내는 명령. 있으면 tests 대신 쓴다',
   '  budget       {"등급": 한 줄의 테스트 수 상한}. 없으면 상한 검사를 건너뛴다',
   '  minTests     {"등급": 하한}',
@@ -169,7 +169,7 @@ function listTestFiles(root, globs) {
   return [...new Set(run.stdout.split('\0').filter(Boolean))].filter((f) => matchGlob(globs, f) && existsSync(join(root, f))).sort()
 }
 
-const TEST_CALL = /\b(?:test|it|describe)\s*\(\s*(['"\x60])((?:\\.|(?!\1)[^\\])*)\1/g
+const TEST_CALL = /\b(?:test|it)\s*\(\s*(['"\x60])((?:\\.|(?!\1)[^\\])*)\1/g
 
 function extractTests(root, files) {
   const tests = []

@@ -192,11 +192,11 @@ test('map-check 4: 지도에 없는 테스트 이름을 잡고, " — " 없는 �
   assert.match(result.out, /4\. 지도에 없는 테스트: POST \/notes 만 같다/)
 })
 
-test('map-check: 시험 이름은 test(·it(·describe( 의 작은·큰·역따옴표 첫 인자에서 뽑는다', () => {
+test('map-check: 시험 이름은 test(·it( 의 작은·큰·역따옴표 첫 인자에서 뽑는다', () => {
   const root = makeRepo(
     {
       'maps/m.md': md('| 진입점 | 등급 | 지키는 동작 | 테스트 |\n|---|---|---|---|\n| ~z~ | 보통 | x | 없음 — 일부러 |\n'),
-      'src/a.test.js': md("test('a — 작은', () => {})\nit(\"b — 큰\", () => {})\ndescribe(~c — 역따옴표~, () => {})\ntest(fn)\n"),
+      'src/a.test.js': md("test('a — 작은', () => {})\nit(\"b — 큰\", () => {})\ntest(~c — 역따옴표~, () => {})\ntest(fn)\n"),
     },
     { maps: 'maps/', tests: ['src/**/*.test.js'], budget: { 보통: 5 } },
   )
@@ -205,6 +205,37 @@ test('map-check: 시험 이름은 test(·it(·describe( 의 작은·큰·역따�
   assert.match(result.out, /지도에 없는 테스트: a — 작은/)
   assert.match(result.out, /지도에 없는 테스트: b — 큰/)
   assert.match(result.out, /지도에 없는 테스트: c — 역따옴표/)
+})
+
+test('map-check: describe 안쪽 시험이 줄 이름으로 시작하면 4번이 걸리지 않고 예산에 1 로 센다', () => {
+  const root = makeRepo(
+    {
+      'maps/m.md': md('| 진입점 | 등급 | 지키는 동작 | 테스트 |\n|---|---|---|---|\n| ~POST /notes~ | 보통 | 만든다 | ~POST /notes — 주인이 만든다~ |\n'),
+      'src/a.test.js': "describe('POST /notes', () => {\n  test('POST /notes — 주인이 만든다', () => {})\n})\n",
+    },
+    { maps: 'maps/', tests: ['src/**/*.test.js'], budget: { 보통: 1 } },
+  )
+  const ok = check(root)
+  assert.equal(ok.status, 0, ok.out)
+  assert.match(ok.lines.at(-1), /^대조: 문제 0/)
+
+  put(root, 'src/a.test.js', (t) => t.replace('})\n})\n', "})\n  test('POST /notes — 하나 더', () => {})\n})\n"))
+  const over = check(root)
+  assert.deepEqual(problemNumbers(over), ['3'])
+  assert.match(over.out, /3\. 예산 넘침: POST \/notes 테스트 2개 > 1개/)
+})
+
+test('map-check: describe 이름은 무엇이든 시험으로 세지 않는다', () => {
+  const root = makeRepo(
+    {
+      'maps/m.md': md('| 진입점 | 등급 | 지키는 동작 | 테스트 |\n|---|---|---|---|\n| ~POST /notes~ | 보통 | 만든다 | ~POST /notes — 주인이 만든다~ |\n'),
+      'src/a.test.js': "describe('아무 이름이나', () => {\n  test('POST /notes — 주인이 만든다', () => {})\n})\ndescribe('POST /notes — 이것도 세지 않는다', () => {})\n",
+    },
+    { maps: 'maps/', tests: ['src/**/*.test.js'], budget: { 보통: 1 } },
+  )
+  const result = check(root)
+  assert.equal(result.status, 0, result.out)
+  assert.match(result.lines.at(-1), /^대조: 문제 0/)
 })
 
 test('map-check: testNames 명령이 있으면 그 목록을 쓴다', () => {
