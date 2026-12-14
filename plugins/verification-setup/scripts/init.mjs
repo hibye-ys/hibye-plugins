@@ -13,7 +13,7 @@ const USAGE = [
   '',
   '하는 일',
   '  1. 생태계(pnpm·npm/yarn·turbo·nx·Python·Go·Gradle·Bazel)와 패키지 목록을 알아본다',
-  '  2. .verification-setup.json 초안(select·selectRange·fullRun·tests·guarded)을 만든다. 파일이 있으면 없는 칸만 더한다',
+  '  2. .verification-setup.json 초안(select·selectRange·fullRun·tests·baseSetup·guarded)을 만든다. 파일이 있으면 없는 칸만 더한다',
   '  3. 알 수 없는 칸(maps·entrypoints·verify·runTests·budget)은 채우지 않고 "아직 정할 것" 으로 적는다',
   '  4. scripts/*.mjs 를 <저장소>/.verification-setup/bin/ 에 복사하고 bin/VERSION 에 플러그인 판을 쓴다',
   '  5. 복사본에 commit-check.mjs 가 있으면 git commit-msg 훅을 건다. 훅 관리자(core.hooksPath·husky·lefthook·pre-commit)가 있거나 commit-msg 훅이 이미 있으면 쓰지 않고 넣을 줄을 낸다',
@@ -350,6 +350,12 @@ const FULL_RUN = {
   gradle: ['^(\\./)?gradlew( test| check| build)$'],
 }
 
+const BASE_SETUP = {
+  pnpm: 'pnpm install --frozen-lockfile --offline',
+  npm: 'npm ci --offline',
+  yarn: 'yarn install --immutable',
+}
+
 const TESTS = {
   js: ['**/*.test.*', '**/*.spec.*'],
   python: ['**/test_*.py', '**/*_test.py'],
@@ -390,6 +396,8 @@ function draftConfig(root, ws, existing) {
   if (eco.has('go')) tests.push(...TESTS.go)
   if (eco.has('gradle')) tests.push(...TESTS.gradle)
   if (tests.length > 0) draft.tests = tests
+  const installer = ['pnpm', 'yarn', 'npm'].find((id) => eco.has(id))
+  if (installer) draft.baseSetup = BASE_SETUP[installer]
   const maps = typeof existing.maps === 'string' ? existing.maps : null
   draft.guarded = ['.verification-setup.json', '.verification-setup/', ...(maps ? [maps] : [])]
   if (!draft.select) notes.push('select')

@@ -21,7 +21,11 @@ const HELP = [
   '  2. 기준 커밋을 임시 worktree 로 꺼내(baseSetup 이 있으면 한 번 돌린다) 파일마다 지금 내용을',
   '     덮어쓰고 runTests 로 그 파일 하나만 돌린다. 끝 0 이 아니어야 좋음.',
   '  3. 지금 판에서도 같은 파일을 돌려 통과하는지 본다.',
-  '  4. 임시 worktree 는 늘 지운다.',
+  '  4. 좋음으로 세기 전에 대조를 돌린다. 기준에 이미 있던 파일은 기준 내용 그대로 돌려 통과해야 하고,',
+  '     새 파일은 기준과 지금이 같은 시험 파일 하나(같은 패키지 폴더 우선)를 기준 판에서 돌려 통과해야 한다.',
+  '     대조가 실패하거나 대조할 시험이 없으면 판단 못 함이다(준비가 안 된 기준 판의 실패를 좋음으로 세지 않는다).',
+  '     같은 대조 파일은 한 번만 돌린다.',
+  '  5. 임시 worktree 는 늘 지운다.',
   '',
   '면제: 기준..HEAD 커밋 메시지의 "Base-Pass: <경로|all> <까닭>" 줄.',
   '  이미 맞던 동작에 시험을 처음 붙일 때 쓴다. 까닭이 없는 줄은 무시한다. 면제한 파일은 돌리지 않는다.',
@@ -32,8 +36,8 @@ const HELP = [
   '  baseSetup      선택. 기준 판에서 한 번 돌릴 준비 명령',
   '  baseTimeoutSec 선택. 명령 하나의 시간 한도 초 (기본 300)',
   '',
-  'JSON result 값: fail-at-base(좋음) · pass-at-base · fail-now · exempt · setup-failed · timeout',
-  '끝 코드: 0 문제 없음 · 1 기준에서도 통과·지금 판에서 실패·시간 초과가 있음 · 2 준비 실패·설정 없음·인자 오류',
+  'JSON result 값: fail-at-base(좋음, control 에 대조 파일) · pass-at-base · fail-now · exempt · setup-failed · timeout · cannot-judge(판단 못 함)',
+  '끝 코드: 0 문제 없음 · 1 기준에서도 통과·지금 판에서 실패·시간 초과가 있음 · 2 준비 실패·판단 못 함·설정 없음·인자 오류',
 ].join('\n')
 
 const LABELS = {
@@ -43,6 +47,7 @@ const LABELS = {
   exempt: '면제',
   'setup-failed': '준비 실패',
   timeout: '시간 초과',
+  'cannot-judge': '판단 못 함',
 }
 
 function fail(message, code = 2) {
@@ -119,6 +124,14 @@ function failLine(text, code) {
   const lines = (text || '').split('\n').map((l) => l.trim()).filter(Boolean)
   const hit = lines.find((l) => /✖|not ok|FAIL|AssertionError|Error/.test(l))
   return hit || '끝 코드 ' + code
+}
+
+function commonDirs(a, b) {
+  const x = a.split('/').slice(0, -1)
+  const y = b.split('/').slice(0, -1)
+  let n = 0
+  while (n < x.length && n < y.length && x[n] === y[n]) n++
+  return n
 }
 
 function lastLine(text) {
@@ -313,16 +326,49 @@ async function main() {
           }
         }
 
+        const restore = () => {
+          const cleanArgs = ['clean', '-fdq']
+          for (const name of keep) cleanArgs.push('-e', '/' + name)
+          git(wt, ['checkout', '--', '.'])
+          git(wt, cleanArgs)
+        }
+        const targetSet = new Set(targets)
+        const inBase = (p) => git(root, ['cat-file', '-e', mergeBase + ':' + p], { allowFail: true }) !== null
+        let baseTests = null
+        const unchangedControl = (path) => {
+          if (baseTests === null) {
+            const listed = git(root, ['ls-tree', '-r', '--name-only', '-z', mergeBase]).split('\0').filter(Boolean)
+            baseTests = listed.filter((p) => matchesAny(testGlobs, p) && !targetSet.has(p) && existsSync(join(root, p)))
+          }
+          const ranked = baseTests
+            .map((p) => ({ p, n: commonDirs(p, path) }))
+            .sort((a, b) => b.n - a.n || (a.p < b.p ? -1 : a.p > b.p ? 1 : 0))
+          for (const { p } of ranked) {
+            const same = git(root, ['show', mergeBase + ':' + p], { allowFail: true }) === readFileSync(join(root, p), 'utf8')
+            if (same) return p
+          }
+          return null
+        }
+        const controlRuns = new Map()
+        const controlFor = async (path) => {
+          const control = inBase(path) ? path : unchangedControl(path)
+          if (control === null) return { ok: false, path: null, reason: '대조할 시험 없음 — 판단 못 함' }
+          if (!controlRuns.has(control)) {
+            const ran = await run(commandFor(runTests, control), wt, timeoutMs)
+            restore()
+            const why = ran.timedOut ? timeoutSec + '초 안에 끝나지 않았다' : failLine(ran.output, ran.code)
+            controlRuns.set(control, ran.code === 0 && !ran.timedOut ? { ok: true } : { ok: false, reason: '기준 판을 돌리지 못함: ' + why + (control === path ? '' : ' (대조 ' + control + ')') })
+          }
+          return { ...controlRuns.get(control), path: control }
+        }
+
         if (!setupFailed) {
           for (const path of toRun) {
             const dest = join(wt, path)
             mkdirSync(dirname(dest), { recursive: true })
             copyFileSync(join(root, path), dest)
             const base = await run(commandFor(runTests, path), wt, timeoutMs)
-            const cleanArgs = ['clean', '-fdq']
-            for (const name of keep) cleanArgs.push('-e', '/' + name)
-            git(wt, ['checkout', '--', '.'])
-            git(wt, cleanArgs)
+            restore()
 
             const now = await run(commandFor(runTests, path), root, timeoutMs)
             if (now.timedOut) {
@@ -334,7 +380,12 @@ async function main() {
             } else if (base.code === 0) {
               results.push({ path, result: 'pass-at-base', reason: '기준에서도 통과 — 이 시험은 이번 변경을 지키지 않는다' })
             } else {
-              results.push({ path, result: 'fail-at-base', reason: '기준에서 실패: ' + failLine(base.output, base.code) })
+              const control = await controlFor(path)
+              if (control.ok) {
+                results.push({ path, result: 'fail-at-base', reason: '기준에서 실패: ' + failLine(base.output, base.code), control: control.path })
+              } else {
+                results.push({ path, result: 'cannot-judge', reason: control.reason })
+              }
             }
           }
         }
@@ -356,11 +407,11 @@ async function main() {
     process.stdout.write(
       '합계 ' + results.length + ': 좋음 ' + count('fail-at-base') + ' · 기준에서도 통과 ' + count('pass-at-base') +
         ' · 지금 판에서 실패 ' + count('fail-now') + ' · 면제 ' + count('exempt') + ' · 시간 초과 ' + count('timeout') +
-        ' · 준비 실패 ' + count('setup-failed') + '\n',
+        ' · 준비 실패 ' + count('setup-failed') + ' · 판단 못 함 ' + count('cannot-judge') + '\n',
     )
   }
 
-  if (setupFailed) return 2
+  if (setupFailed || results.some((r) => r.result === 'cannot-judge')) return 2
   return results.some((r) => r.result === 'pass-at-base' || r.result === 'fail-now' || r.result === 'timeout') ? 1 : 0
 }
 
