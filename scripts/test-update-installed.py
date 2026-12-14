@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -206,6 +207,15 @@ class UpdateInstalledTest(unittest.TestCase):
         os.utime(base / '0.2.0', (2000, 2000))
         (base / 'current').symlink_to('0.1.0', target_is_directory=True)
         self.assertEqual(update_installed.installed_version('codex', 'a'), '0.2.0')
+
+    def test_run_sync_cuts_long_line(self):
+        os.environ['PLUGIN_SYNC_CMD'] = shlex.join(
+            [sys.executable, '-c', "print('NOT SYNCHRONIZED: ' + 'x' * 500)"])
+        code, line = update_installed.run_sync(self.root, [])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(line), 201)
+        self.assertTrue(line.startswith('NOT SYNCHRONIZED: xxx'))
+        self.assertTrue(line.endswith('…'))
 
 
 if __name__ == '__main__':

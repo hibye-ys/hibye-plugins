@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MARKETPLACE = 'hibye-plugins'
 HOSTS = ('claude', 'codex', 'muse')
+LINE_LIMIT = 200
 
 
 def claude_home():
@@ -145,6 +146,12 @@ def status(root, fetch):
         return 0
 
 
+def cut(line):
+    if len(line) <= LINE_LIMIT:
+        return line
+    return line[:LINE_LIMIT] + '…'
+
+
 def run_sync(root, args):
     command = os.environ.get('PLUGIN_SYNC_CMD')
     if command:
@@ -155,10 +162,10 @@ def run_sync(root, args):
     lines = (result.stdout + result.stderr).splitlines()
     for candidate in lines:
         if candidate.startswith('NOT SYNCHRONIZED'):
-            return result.returncode, candidate
+            return result.returncode, cut(candidate)
     for candidate in reversed(lines):
         if candidate:
-            return result.returncode, candidate
+            return result.returncode, cut(candidate)
     return result.returncode, ''
 
 
