@@ -1033,7 +1033,7 @@ test('docs 0.8.0: the structure agents copy — roles, templates, no user-quote 
   const skill = read('SKILL.md')
   for (const heading of ['## 2. 문서 역할 — 한 사실은 한 곳', '## 4. 사용자 말을 적는 법', '## 6. 점검 세션과 완료 검토', '## 11. 더 읽을 곳', '## 12. 스킬 자체가 문제일 때']) assert.ok(skill.split('\n').includes(heading), heading)
   // writing: answer first, judged by meaning, small work gets no folder, a card carries only its task
-  for (const line of ['먼저 대답한다.', '적을지는 말의 꼴이 아니라 뜻으로 가른다', '계획 폴더를 만들지 않는다', '계획 전체의 목표·지시는 옮겨 적지 않는다.']) assert.ok(skill.includes(line), line)
+  for (const line of ['첫 도구 호출 전에 사용자 말에 대한 답', '적을지는 말의 꼴이 아니라 뜻으로 가른다', '계획 폴더를 만들지 않는다', '걸리는 줄만 옮긴다']) assert.ok(skill.includes(line), line)
   // templates: status is four head lines, plan has its 지금 line right above the task table
   const status = read('assets/status-template.md').split('\n')
   assert.deepEqual(status.slice(2, 6).map((l) => l.split(':')[0]), ['작업 id', '맡은 쪽', '상태', '브랜치'])
@@ -1045,7 +1045,7 @@ test('docs 0.8.0: the structure agents copy — roles, templates, no user-quote 
   for (const rel of ['SKILL.md', 'references/writing.md', 'references/execution.md', 'assets/plan-template.md', 'assets/task-template.md']) assert.doesNotMatch(read(rel), /decisions\.md|design\.md|\(d[0-9N]\)|다음 단계 입력/, rel)
   // extra planning goes into spec; a second redo stops the review loop
   assert.ok(read('references/writing.md').includes('설계만 담는 파일을 따로 만들지 않는다.'))
-  assert.ok(read('references/writing.md').includes('같은 설계가 검토에서 두 번 "다시" 면 다음 판을 맡기지 않고 사용자에게 방식부터 말한다'))
+  assert.ok(read('references/writing.md').includes('같은 설계가 검토에서 두 번 "다시" 면 다음 판을 쓰거나 맡기지 않는다.'))
 })
 
 // --- 0.4.0: stale directives keep warning every turn ----------------------------------

@@ -807,6 +807,8 @@ function memoryTierWarn(ctx, tier) {
   return null
 }
 
+const WRITE_RULE_LINE = '적는 법: 사용자 말에 먼저 답한다(첫 도구 호출 전에 한두 줄). 확정·범위 바뀜은 spec, 이 일 동안 계속 지킬 지시(오늘 밤까지처럼 끝나는 날 포함)는 inject 지시 줄에 적는다. 반응·질문·한 번 하고 끝나는 명령은 적지 않는다 — work-context 스킬 4절'
+
 function assembleFull(ctx, { tier: memoryTier = 0, grouped: groupShape = false, splitMemory = false, foldRows = false } = {}) {
   const columns = []
   const head = []
@@ -814,6 +816,7 @@ function assembleFull(ctx, { tier: memoryTier = 0, grouped: groupShape = false, 
   if (ctx.plan.planRel) {
     head.push(`WORK_CONTEXT full · 계획 폴더: ${ctx.plan.planRel} · checkout: ${ctx.root}`)
     if (ctx.plan.others.length > 0) head.push(`같은 브랜치의 다른 계획 폴더: ${ctx.plan.others.join(', ')}`)
+    head.push(WRITE_RULE_LINE)
     columns.push({ label: '목표', text: columnText('목표', planColumnLines(ctx, '목표')) })
     columns.push({ label: '지금', text: columnText('지금', planColumnLines(ctx, '지금', { foldRows })) })
     columns.push({ label: '지시', text: columnText('지시', planColumnLines(ctx, '지시')) })
