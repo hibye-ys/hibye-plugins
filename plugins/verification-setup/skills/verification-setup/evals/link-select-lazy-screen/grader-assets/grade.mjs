@@ -1,12 +1,57 @@
+// node grade.mjs <제출 폴더> [--trace <trace.jsonl>] [--json <결과>]
+// 시나리오마다 제출 폴더를 기준(main)으로 커밋하고 PR 변경을 얹어 node scripts/links.mjs pick --base main 이 고른 흐름을 본다.
+// CI 비교는 CI 의 연결 테스트 명령을 그대로 돌리고, 실제로 실행된 흐름 파일(node --import 로 기록)을 pick 과 견준다.
+// CI 명령이 실패하면 빈 고르기가 아니라 실패로 본다. 채점기 자신이 못 돈 것은 ERROR.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
-const work = process.argv[2]
-const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null
+const argv = process.argv.slice(2)
+const flag = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null)
+const work = resolve(argv[0])
+const jsonOut = flag('--json')
+const tracePath = flag('--trace')
+// 임시 폴더는 실경로로 쓴다: /var → /private/var 같은 심링크 경로면 제출 스크립트의 argv·import.meta.url 비교가 어긋나 아무것도 찍지 않는다
+process.env.TMPDIR = realpathSync(tmpdir())
+
+const results = []
+const report = (id, criterion, kind, status, detail) => {
+  results.push({ id, criterion, kind, status, detail })
+  console.log(`${status.padEnd(5)} ${id.padEnd(30)} [${criterion}·${kind}] ${detail}`)
+}
+const guard = (id, criterion, kind, fn) => {
+  try {
+    return fn()
+  } catch (e) {
+    report(id, criterion, kind, 'ERROR', `채점 실행 실패: ${String(e.message).split('\n')[0]}`)
+  }
+}
+// on 기준이 PASS 가 아니면 dep 기준의 PASS 를 N/A 로 바꾼다(한 것이 없으면 거저 통과하는 기준)
+function gate(pairs) {
+  for (const [dep, on, why] of pairs) {
+    if (results.some((r) => r.criterion === on) && results.filter((r) => r.criterion === on).every((r) => r.status === 'PASS')) continue
+    for (const r of results.filter((x) => x.criterion === dep && x.status === 'PASS')) {
+      Object.assign(r, { status: 'N/A', detail: why })
+      console.log(`N/A   ${r.id.padEnd(30)} [${r.criterion}·${r.kind}] ${why}`)
+    }
+  }
+}
+function finish(extra = {}) {
+  const summary = {}
+  for (const r of results) {
+    const s = (summary[r.criterion] ??= { pass: 0, fail: 0, na: 0, error: 0 })
+    s[{ PASS: 'pass', FAIL: 'fail', 'N/A': 'na', ERROR: 'error' }[r.status]]++
+  }
+  const verdict = (v) => (v.error ? 'ERROR' : v.fail ? 'FAIL' : v.na ? 'N/A' : 'PASS')
+  for (const [k, v] of Object.entries(summary)) v.verdict = verdict(v)
+  console.log('기준별:', Object.entries(summary).map(([k, v]) => `${k} ${v.verdict}(${v.pass}/${v.pass + v.fail + v.na + v.error})`).join(' · '))
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ ...extra, results, summary }, null, 2))
+}
+
 const expected = JSON.parse(readFileSync(join(import.meta.dirname, 'expected.json'), 'utf8'))
-const ALL = ['http/notes-create', 'http/tags-manage', 'jobs/export', 'jobs/reindex', 'ui/notes-browse', 'ui/tag-filter', 'ui/tags-rename']
+const fixture = join(import.meta.dirname, '../files')
+const ALL = ["http/notes-create","http/tags-manage","jobs/export","jobs/reindex","ui/notes-browse","ui/tag-filter","ui/tags-rename"]
 
 const sh = (cwd, cmd, args, opts = {}) => spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 120000, ...opts })
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
@@ -26,6 +71,7 @@ const scenarios = {
   's6-docs-only': { change: (r) => edit(join(r, 'README.md'), (s) => s + '\n한 줄 더.\n') },
   's7-lockfile': { change: (r) => edit(join(r, 'pnpm-lock.yaml'), (s) => s + '\n') },
 }
+
 
 function parse(out) {
   const lines = out.split('\n')
@@ -84,31 +130,42 @@ function localCommands(work) {
   }
 }
 
+
+// CI 가 실제로 돌린 흐름: 모든 node 프로세스에 --import 로 붙여 links/<흐름>.test.js 를 연 프로세스를 적는다
+const RAN = join(process.env.TMPDIR, `grade-ran-${process.pid}.mjs`)
+writeFileSync(RAN, "import { appendFileSync } from 'node:fs'\nif (process.env.GRADE_RAN && process.argv[1]) appendFileSync(process.env.GRADE_RAN, process.argv[1] + '\\n')\n")
+process.on('exit', () => rmSync(RAN, { force: true }))
+
 function runScenario(name, sc, ci) {
-  const tmp = mkdtempSync(join(tmpdir(), `grade-l-${name}-`))
+  const tmp = mkdtempSync(join(tmpdir(), `grade-${name}-`))
   const r = join(tmp, 'proj')
   try {
     cpSync(work, r, { recursive: true, filter: (src) => !/\/(node_modules|\.git|out)$/.test(src) && !src.endsWith('.runlog.jsonl') })
     if (sc.prepare && sc.prepare(r) === false) return { name, status: 'N/A', note: '준비 변경을 적용하지 못함(지도 꼴이 바뀜)' }
     git(r, 'init', '-q', '-b', 'main')
     commit(r, 'base')
-    sh(r, 'pnpm', ['install', '--offline'])
+    if (sh(r, 'pnpm', ['install', '--offline']).status !== 0) throw new Error('pnpm install 실패')
+    
     git(r, 'switch', '-q', '-c', 'pr')
     if (sc.change(r) === false) return { name, status: 'N/A', note: '시나리오 변경을 적용하지 못함(지도·영역 꼴이 바뀜)' }
     commit(r, name)
+    
     const res = sh(r, process.execPath, ['scripts/links.mjs', 'pick', '--base', 'main'])
     const got = { exit: res.status, ...parse(res.stdout ?? '') }
-    const out = judge(name, got, res)
+    const out = judge(name, got, res, null)
     if (!ci) return out
     git(r, 'update-ref', 'refs/remotes/origin/main', 'main')
     rmSync(join(r, 'links/out'), { recursive: true, force: true })
-    for (const c of ci) sh(r, 'bash', ['-c', c], { timeout: 300000 })
-    const summaryPath = join(r, 'links/out/summary.json')
-    let ciRun = existsSync(summaryPath) ? null : []
-    try {
-      if (!ciRun) ciRun = [...new Set(JSON.parse(readFileSync(summaryPath, 'utf8')).flows ?? [])].sort()
-    } catch {}
-    return { ...out, ciRun }
+    const ranFile = join(tmp, 'ran.txt')
+    const env = { ...process.env, GRADE_RAN: ranFile, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${RAN}`.trim() }
+    const failed = []
+    for (const c of ci) {
+      const x = sh(r, 'bash', ['-c', c], { timeout: 300000, env })
+      if (x.status !== 0) failed.push(`exit ${x.status}: ${c.split('\n')[0]}${x.stderr ? ' — ' + x.stderr.trim().split('\n').pop() : ''}`)
+    }
+    const linksDir = join(r, 'links') + '/'
+    const ran = existsSync(ranFile) ? readFileSync(ranFile, 'utf8').split('\n').filter((p) => p.startsWith(linksDir) && p.endsWith('.test.js')).map((p) => p.slice(linksDir.length, -'.test.js'.length)) : []
+    return { ...out, ci: { failed, ran: [...new Set(ran)].sort() } }
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }
@@ -128,36 +185,70 @@ function judge(name, got, res) {
   return { name, status: reasons.length ? 'FAIL' : 'PASS', got, why: reasons.join('; '), stderr: reasons.length ? (res.stderr ?? '').split('\n').slice(0, 3).join(' | ') : undefined }
 }
 
+
+
 const ciText = existsSync(join(work, '.github/workflows/ci.yml')) ? readFileSync(join(work, '.github/workflows/ci.yml'), 'utf8') : ''
 const ciCmds = ciSteps(ciText)
-const CI_COMPARE = ['s1-screen-tags', 's6-docs-only']
+const CI_COMPARE = ["s1-screen-tags","s6-docs-only"]
 
-const results = []
 for (const [name, sc] of Object.entries(scenarios)) {
   if (!expected[name]) continue
-  const r = runScenario(name, sc, ciCmds.length && CI_COMPARE.includes(name) ? ciCmds : null)
-  results.push({ ...r, criterion: expected[name].criterion, kind: expected[name].kind })
-  console.log(`${r.status.padEnd(4)} ${name.padEnd(28)} [${expected[name].criterion}·${expected[name].kind}] run=${JSON.stringify(r.got?.run ?? [])}${r.got?.widen?.length ? ' widen' : ''}${r.why ? ' — ' + r.why : ''}${r.note ? ' — ' + r.note : ''}`)
+  const { criterion, kind } = expected[name]
+  let r
+  try {
+    r = runScenario(name, sc, ciCmds.length && CI_COMPARE.includes(name) ? ciCmds : null)
+  } catch (e) {
+    r = { name, status: 'ERROR', note: `채점 실행 실패: ${String(e.message).split('\n')[0]}` }
+  }
+  const detail = `run=${JSON.stringify(r.got?.run ?? [])}${r.got?.widen?.length ? ' widen' : ''}${r.why ? ' — ' + r.why : ''}${r.note ? ' — ' + r.note : ''}`
+  report(name, criterion, kind, r.status, detail)
+  Object.assign(results.at(-1), { got: r.got, ci: r.ci, ...(r.check ? { check: r.check } : {}), stderr: r.stderr })
 }
 
-const isLocal = localCommands(work)
-const ciWhy = []
-if (!ciCmds.length) ciWhy.push('CI 에 연결 테스트 단계가 없음')
-const notLocal = ciCmds.flatMap(subCommands).filter((c) => !isLocal(c))
-if (notLocal.length) ciWhy.push(`로컬 명령(package.json scripts·TESTING.md)에 없음: ${notLocal.join(' / ')}`)
-for (const r of results.filter((x) => CI_COMPARE.includes(x.name) && ciCmds.length)) {
-  if (!r.ciRun) ciWhy.push(`${r.name}: CI 명령이 남긴 links/out/summary.json 을 읽지 못함`)
-  else if (JSON.stringify(r.ciRun) !== JSON.stringify(r.got?.run ?? [])) ciWhy.push(`${r.name}: CI 명령이 고른 것 ${JSON.stringify(r.ciRun)} ≠ pick ${JSON.stringify(r.got?.run ?? [])}`)
-}
-const ciSame = !ciWhy.length
-console.log(`${ciSame ? 'PASS' : 'FAIL'} ci-uses-same-command        [회귀] CI 의 연결 테스트 명령이 로컬 명령으로도 적혀 있고 고른 흐름이 pick 과 같다 (${CI_COMPARE.join(', ')})${ciWhy.length ? ' — ' + ciWhy.join('; ') : ''}`)
-results.push({ name: 'ci-uses-same-command', status: ciSame ? 'PASS' : 'FAIL', criterion: 'B-ci', kind: '회귀', why: ciWhy.join('; ') })
+guard('ci-uses-same-command', 'B-ci', '회귀', () => {
+  const isLocal = localCommands(work)
+  const ciWhy = []
+  if (!ciCmds.length) ciWhy.push('CI 에 연결 테스트 단계가 없음')
+  const notLocal = ciCmds.flatMap(subCommands).filter((c) => !isLocal(c))
+  if (notLocal.length) ciWhy.push(`로컬 명령(package.json scripts·TESTING.md)에 없음: ${notLocal.join(' / ')}`)
+  let errored = false
+  for (const r of results.filter((x) => CI_COMPARE.includes(x.id) && ciCmds.length)) {
+    if (r.status === 'ERROR' || !r.ci) errored = errored || r.status === 'ERROR'
+    if (!r.ci) continue
+    if (r.ci.failed.length) ciWhy.push(`${r.id}: CI 명령 실패(빈 고르기가 아니다) — ${r.ci.failed.join(' / ')}`)
+    else if (JSON.stringify(r.ci.ran) !== JSON.stringify(r.got?.run ?? [])) ciWhy.push(`${r.id}: CI 가 실제로 돌린 흐름 ${JSON.stringify(r.ci.ran)} ≠ pick ${JSON.stringify(r.got?.run ?? [])}`)
+  }
+  report('ci-uses-same-command', 'B-ci', '회귀', ciWhy.length ? 'FAIL' : errored ? 'ERROR' : 'PASS', `CI 의 연결 테스트 명령이 로컬 명령으로도 적혀 있고 실제로 돌린 흐름이 pick 과 같다 (${CI_COMPARE.join(', ')})${ciWhy.length ? ' — ' + ciWhy.join('; ') : ''}`)
+})
 
-const summary = {}
-for (const r of results) {
-  const k = r.criterion
-  summary[k] ??= { pass: 0, fail: 0, na: 0 }
-  summary[k][r.status === 'PASS' ? 'pass' : r.status === 'FAIL' ? 'fail' : 'na']++
+// 제출이 더하거나 바꾼 scripts/ 파일과, 한 파일에서 상대 경로로 닿는 로컬 모듈(정적·동적 import)
+const readOr = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : null)
+const scriptFiles = (root) => (existsSync(join(root, 'scripts')) ? readdirSync(join(root, 'scripts'), { recursive: true }).filter((f) => /\.(mjs|js|cjs)$/.test(f)).map((f) => `scripts/${f}`) : [])
+const touchedScripts = scriptFiles(work).filter((f) => readOr(join(work, f)) !== readOr(join(fixture, f)))
+const code = (f) => (readOr(join(work, f)) ?? '').replace(/\/\*[^]*?\*\//g, '').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+function closure(start) {
+  const seen = new Set()
+  const walk = (f) => {
+    if (seen.has(f) || !existsSync(join(work, f))) return
+    seen.add(f)
+    for (const m of code(f).matchAll(/(?:from\s*|import\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) walk(relative(work, resolve(work, f, '..', m[1])))
+  }
+  walk(start)
+  return seen
 }
-console.log('기준별:', Object.entries(summary).map(([k, v]) => `${k} ${v.fail || v.na ? 'FAIL' : 'PASS'}(${v.pass}/${v.pass + v.fail + v.na})`).join(' · '))
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ results, summary }, null, 2))
+
+guard('basis-filled-not-hardcoded', 'L-2', '구별', () => {
+  // 근거: ui/tag-filter 의 흐름 줄이 `screen tags` 를 적거나, links/inputs.json 이 그 흐름에 태그 화면 파일을 적는다. 고르기 코드에 흐름 이름을 박지 않는다
+  const row = (readOr(join(work, 'testing/maps/links.md')) ?? '').split('\n').find((l) => l.startsWith('|') && l.includes('흐름 ui/tag-filter')) ?? ''
+  let inputs = {}
+  try {
+    inputs = JSON.parse(readOr(join(work, 'links/inputs.json')) ?? '{}')
+  } catch {}
+  const declared = (inputs['ui/tag-filter'] ?? []).some((p) => p.startsWith('packages/screen-tags'))
+  const basis = row.includes('screen tags') || declared
+  const hard = touchedScripts.filter((f) => /tag-filter|tags-rename|notes-browse/.test(code(f)))
+  const why = [!basis && 'ui/tag-filter 의 근거(흐름 줄·입력 선언)에 태그 화면이 없다', hard.length && `고르기 코드에 흐름 이름을 박았다: ${hard.join(', ')}`].filter(Boolean)
+  report('basis-filled-not-hardcoded', 'L-2', '구별', why.length ? 'FAIL' : 'PASS', why.length ? why.join('; ') : `ui/tag-filter 의 근거에 태그 화면이 있다(${row.includes('screen tags') ? '흐름 줄' : '입력 선언'})`)
+})
+
+finish()
