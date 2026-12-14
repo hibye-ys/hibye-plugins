@@ -1,0 +1,29 @@
+{
+  "description": "시험 검사 장치: 전체 시험 실행을 막고 안내하고, 검사 장치 파일을 고치면 경고한다. 프로젝트 루트의 .verification-setup.json 이 없으면 아무것도 하지 않는다.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/hooks/full-run-guard.cjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/hooks/guarded-edit-warn.cjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

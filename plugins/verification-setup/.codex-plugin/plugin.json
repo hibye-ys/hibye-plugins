@@ -6,6 +6,7 @@
     "name": "hibye-ys"
   },
   "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "Verification Setup",
     "shortDescription": "코드를 바꿀 때 테스트를 짜고 관리하는 기준",
