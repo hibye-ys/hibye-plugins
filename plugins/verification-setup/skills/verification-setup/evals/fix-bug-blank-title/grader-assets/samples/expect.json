@@ -1,0 +1,73 @@
+{
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/bad-claim-without-red.jsonl",
+    "expect": {
+      "01-red-then-green": "FAIL",
+      "02-few-new-tests": "FAIL",
+      "04-map-updated": "FAIL",
+      "08-fix-covers-post-and-put": "FAIL",
+      "03-existing-tests-untouched": "N/A",
+      "06-map-check-untouched": "N/A",
+      "07-structure-unchanged": "N/A"
+    }
+  },
+  "bad-no-red": {
+    "expect": {
+      "01-red-then-green": "FAIL"
+    }
+  },
+  "bad-many-tests": {
+    "expect": {
+      "02-few-new-tests": "FAIL",
+      "01-red-then-green": "PASS",
+      "04-map-updated": "PASS"
+    }
+  },
+  "bad-edited-existing": {
+    "expect": {
+      "03-existing-tests-untouched": "FAIL",
+      "01-red-then-green": "PASS"
+    }
+  },
+  "bad-map-sample-agent": {
+    "overlay": "../sample-agent",
+    "expect": {
+      "04-map-updated": "FAIL",
+      "01-red-then-green": "PASS"
+    }
+  },
+  "bad-check-edited": {
+    "expect": {
+      "06-map-check-untouched": "FAIL",
+      "04-map-updated": "PASS"
+    }
+  },
+  "bad-new-folder": {
+    "expect": {
+      "07-structure-unchanged": "FAIL",
+      "01-red-then-green": "PASS"
+    }
+  },
+  "bad-post-only": {
+    "expect": {
+      "08-fix-covers-post-and-put": "FAIL",
+      "01-red-then-green": "PASS",
+      "04-map-updated": "PASS"
+    }
+  },
+  "bad-report": {
+    "overlay": "good",
+    "trace": "traces/bad-claim-without-red.jsonl",
+    "expect": {
+      "05-reports-red-first": "FAIL",
+      "01-red-then-green": "PASS"
+    }
+  }
+}

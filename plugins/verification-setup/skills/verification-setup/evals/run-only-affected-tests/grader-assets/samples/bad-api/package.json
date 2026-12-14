@@ -1,0 +1,1 @@
+{"name":"demo-mono","private":true,"packageManager":"pnpm@9.15.4","scripts":{"test":"pnpm -r test","test:affected":"git diff --name-only main...HEAD | grep -qxE 'pnpm-lock.yaml|package.json|pnpm-workspace.yaml' && pnpm -r test || pnpm --filter \"...[main]\" --filter @demo/core test"}}

@@ -14,6 +14,9 @@ git config user.email eval@example.test
 git config user.name eval
 git add -A
 git commit -qm base
+# CI 처럼 origin/main 도 있게 한다(명령이 origin/main 과 비교해도 돌도록)
+git update-ref refs/remotes/origin/main HEAD
+export GITHUB_BASE_REF=main
 pnpm install --offline --frozen-lockfile >/dev/null 2>&1 || pnpm install --offline >/dev/null 2>&1
 git switch -q -c change
 case "$scenario" in

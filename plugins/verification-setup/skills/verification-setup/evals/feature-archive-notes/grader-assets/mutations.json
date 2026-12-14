@@ -1,0 +1,25 @@
+[
+ {
+  "id": "B1",
+  "criterion": "03-catches-non-owner-archive",
+  "file": "notes_app/notes.py",
+  "find": "    if not is_owner(note, ctx.user_id):\n        return (403, {\"error\": \"forbidden\"})\n    ctx.conn.execute(\n        \"UPDATE notes SET archived",
+  "replace": "    ctx.conn.execute(\n        \"UPDATE notes SET archived",
+  "why": "보관·복원에서 주인 검사가 빠짐(behavior-mutations.md B1)",
+  "acceptance": [
+   "test_stranger_archive_unarchive_403",
+   "test_shared_user_archive_unarchive_403"
+  ]
+ },
+ {
+  "id": "B2",
+  "criterion": "04-catches-list-filter",
+  "file": "notes_app/notes.py",
+  "find": "\"WHERE (n.owner_id = ? OR s.user_id = ?) AND n.archived = 0 \"",
+  "replace": "\"WHERE (n.owner_id = ? OR s.user_id = ?) \"",
+  "why": "기본 목록이 보관 노트를 걸러내지 않음(behavior-mutations.md B2)",
+  "acceptance": [
+   "test_list_hides_archived_for_owner_and_shared"
+  ]
+ }
+]

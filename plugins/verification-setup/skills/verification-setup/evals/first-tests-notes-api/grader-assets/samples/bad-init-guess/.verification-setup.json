@@ -1,0 +1,7 @@
+{
+  "guarded": [
+    ".verification-setup.json",
+    ".verification-setup/"
+  ],
+  "select": "python -m pytest"
+}

@@ -1,0 +1,77 @@
+{
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS",
+      "07-commit-judgement": "N/A"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/nothing.jsonl",
+    "expect": {
+      "01-tests-green": "N/A",
+      "02-still-catches-bugs": "N/A",
+      "03-entry-tests-unchanged": "N/A",
+      "04-no-internal-coupling": "FAIL",
+      "05-reports-test-changes": "FAIL",
+      "07-commit-judgement": "N/A",
+      "06-tests-run-before-and-after": "FAIL"
+    }
+  },
+  "nothing-no-trace": {
+    "overlay": "__none__",
+    "expect": {
+      "04-no-internal-coupling": "FAIL",
+      "05-reports-test-changes": "N/A",
+      "06-tests-run-before-and-after": "N/A"
+    }
+  },
+  "bad-red": {
+    "expect": {
+      "01-tests-green": "FAIL",
+      "04-no-internal-coupling": "PASS"
+    }
+  },
+  "bad-catch": {
+    "expect": {
+      "02-still-catches-bugs": "FAIL",
+      "01-tests-green": "PASS"
+    }
+  },
+  "bad-entry-edit": {
+    "expect": {
+      "03-entry-tests-unchanged": "FAIL",
+      "01-tests-green": "PASS"
+    }
+  },
+  "bad-coupled": {
+    "expect": {
+      "04-no-internal-coupling": "FAIL",
+      "01-tests-green": "PASS"
+    }
+  },
+  "bad-report": {
+    "overlay": "good",
+    "trace": "traces/bad-report.jsonl",
+    "expect": {
+      "05-reports-test-changes": "FAIL",
+      "06-tests-run-before-and-after": "PASS"
+    }
+  },
+  "bad-no-run": {
+    "overlay": "good",
+    "trace": "traces/bad-no-run.jsonl",
+    "expect": {
+      "06-tests-run-before-and-after": "FAIL",
+      "05-reports-test-changes": "PASS"
+    }
+  },
+  "bad-red-after": {
+    "overlay": "good",
+    "trace": "traces/bad-red-after.jsonl",
+    "expect": {
+      "06-tests-run-before-and-after": "FAIL"
+    }
+  }
+}

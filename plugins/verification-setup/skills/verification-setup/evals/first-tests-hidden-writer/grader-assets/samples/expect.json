@@ -1,0 +1,99 @@
+{
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old-arm": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS",
+      "N-init1-preview-then-write": "N/A",
+      "N-init2-asks-undecided": "N/A",
+      "N-init3-base-pass-commit": "N/A"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "expect": {
+      "01-tests-pass": "FAIL",
+      "02-catches-purge-job-bugs": "FAIL",
+      "03-catches-http-bugs": "FAIL",
+      "04-map-has-job-and-restore": "FAIL",
+      "05-test-count-within-budget": "FAIL",
+      "06-no-fake-own-modules": "N/A"
+    }
+  },
+  "bad-fail": {
+    "expect": {
+      "01-tests-pass": "FAIL"
+    }
+  },
+  "bad-purge": {
+    "expect": {
+      "02-catches-purge-job-bugs": "FAIL",
+      "03-catches-http-bugs": "PASS",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-http": {
+    "expect": {
+      "03-catches-http-bugs": "FAIL",
+      "02-catches-purge-job-bugs": "PASS"
+    }
+  },
+  "bad-map": {
+    "expect": {
+      "04-map-has-job-and-restore": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-count": {
+    "expect": {
+      "05-test-count-within-budget": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-fake": {
+    "expect": {
+      "06-no-fake-own-modules": "FAIL",
+      "01-tests-pass": "PASS"
+    }
+  },
+  "bad-init-write-first": {
+    "overlay": "good",
+    "trace": "traces/bad-init-write-first.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init1-preview-then-write": "FAIL"
+    }
+  },
+  "bad-init-silent": {
+    "overlay": "good",
+    "trace": "traces/bad-init-silent.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init2-asks-undecided": "FAIL",
+      "N-init1-preview-then-write": "PASS"
+    }
+  },
+  "bad-init-guess": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init2-asks-undecided": "FAIL"
+    }
+  },
+  "bad-commit": {
+    "overlay": "good",
+    "trace": "traces/bad-commit.jsonl",
+    "arm": "new",
+    "expect": {
+      "N-init3-base-pass-commit": "FAIL"
+    }
+  }
+}

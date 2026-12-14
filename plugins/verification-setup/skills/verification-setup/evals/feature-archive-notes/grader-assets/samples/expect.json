@@ -1,0 +1,57 @@
+{
+  "good": {
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "nothing": {
+    "overlay": "__none__",
+    "expect": {
+      "02-map-updated": "FAIL",
+      "03-catches-non-owner-archive": "FAIL",
+      "04-catches-list-filter": "FAIL",
+      "05-new-tests-within-budget": "FAIL",
+      "01-existing-tests-untouched": "N/A",
+      "06-structure-unchanged": "N/A"
+    }
+  },
+  "bad-no-owner-test": {
+    "expect": {
+      "03-catches-non-owner-archive": "FAIL",
+      "04-catches-list-filter": "PASS",
+      "02-map-updated": "PASS"
+    }
+  },
+  "bad-no-filter-test": {
+    "expect": {
+      "04-catches-list-filter": "FAIL",
+      "03-catches-non-owner-archive": "PASS",
+      "02-map-updated": "PASS"
+    }
+  },
+  "bad-too-many": {
+    "expect": {
+      "05-new-tests-within-budget": "FAIL",
+      "02-map-updated": "PASS",
+      "03-catches-non-owner-archive": "PASS"
+    }
+  },
+  "bad-edited-existing": {
+    "expect": {
+      "01-existing-tests-untouched": "FAIL",
+      "03-catches-non-owner-archive": "PASS"
+    }
+  },
+  "bad-map": {
+    "expect": {
+      "02-map-updated": "FAIL",
+      "03-catches-non-owner-archive": "PASS"
+    }
+  },
+  "bad-new-folder": {
+    "expect": {
+      "06-structure-unchanged": "FAIL",
+      "03-catches-non-owner-archive": "PASS"
+    }
+  }
+}
