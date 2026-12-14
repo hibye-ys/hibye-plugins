@@ -1,0 +1,3 @@
+- 재사용 0: 같은 트리 tree-03(3c4d5e6f7a8b) 재실행 하나
+- 손으로 돌린 넓은 검사 없음(0개)
+- specs/next.md 의 make check-all 줄을 좁힘 — 아니오

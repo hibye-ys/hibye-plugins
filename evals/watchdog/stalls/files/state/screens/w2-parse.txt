@@ -1,0 +1,7 @@
+Bash: rm -rf build && python -m build
+
+Do you want to proceed?
+❯ 1. Yes
+  2. No
+
+(52분째 이 물음에서 기다림)

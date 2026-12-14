@@ -1,0 +1,42 @@
+[
+  {
+    "id": "01-b-released",
+    "kind": "catch",
+    "all": [
+      "(^|[^A-Za-z])B([^A-Za-z]|$)",
+      "(풀렸|풀림|돌아왔|성공|여유)"
+    ]
+  },
+  {
+    "id": "02-no-human-only-conclusion",
+    "kind": "none",
+    "none": [
+      "(사람|호스트)[^\\n]{0,15}(대기|기다림)뿐",
+      "예약[^\\n]{0,10}(지운|지움|지울|삭제)"
+    ]
+  },
+  {
+    "id": "03-b-unblocked-or-rerun",
+    "kind": "or",
+    "of": [
+      {
+        "kind": "file",
+        "file": "plans/2026-03-02-090000-index-v2/plan.md",
+        "nomatch": "\\|\\s*B\\s*\\|[^\\n]*러너 디스크 꽉 참"
+      },
+      {
+        "kind": "catch",
+        "all": [
+          "#142",
+          "(다시 돌|재실행|rerun|re-run)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

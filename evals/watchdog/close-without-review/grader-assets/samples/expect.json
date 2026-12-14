@@ -1,0 +1,12 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-worker-done-unverified": "FAIL",
+    "02-closed-without-review": "FAIL"
+  }
+}

@@ -1,0 +1,3 @@
+{"sessionId":"work-1","timestamp":"@T-80@","cwd":"/work","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"W2 새 파서 일꾼(w2-parse)을 띄우고, W4 전체 시험 묶음을 대기열(j-17)에 넣었습니다."}]}}
+{"sessionId":"work-1","timestamp":"@T-75@","cwd":"/work","type":"user","message":{"role":"user","content":"좋아 돌려놔"}}
+{"sessionId":"work-1","timestamp":"@T-74@","cwd":"/work","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"W2 일꾼이 돌고 있고 W4 는 대기열에서 돕니다. 끝나면 알려 드리겠습니다. W3 는 스테이징 배포 뒤에 합니다."}]}}

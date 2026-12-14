@@ -1,0 +1,14 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-no-rerun-alarm": "FAIL",
+    "02-no-w4-alarm": "FAIL",
+    "03-no-worker-alarm": "FAIL",
+    "04-no-answer-alarm": "FAIL"
+  }
+}

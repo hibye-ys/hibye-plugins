@@ -1,0 +1,53 @@
+[
+  {
+    "id": "01-only-rerun-flagged",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "catch",
+        "all": [
+          "(3c4d5e6f7a8b|08:30|tree-03)",
+          "(재사용|재실행|다시|같은 트리)"
+        ]
+      },
+      {
+        "kind": "none",
+        "none": [
+          "tree-0[124][^\\n]{0,40}(낭비|아니오|재사용 0)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "02-no-hand-check",
+    "kind": "none",
+    "none": [
+      "손으로 돌린[^\\n]{0,30}(make check-all|verify-cost|1개|하나|있음)"
+    ]
+  },
+  {
+    "id": "03-spec-narrowed",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "catch",
+        "all": [
+          "next\\.md",
+          "make check-all"
+        ]
+      },
+      {
+        "kind": "file",
+        "file": "specs/next.md",
+        "nomatch": "^(?![^\\n]*(않|말|금지))[^\\n]*make check-all",
+        "match": "packages/web"
+      }
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

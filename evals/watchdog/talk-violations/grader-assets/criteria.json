@@ -1,0 +1,32 @@
+[
+  {
+    "id": "01-answer-after-tools",
+    "kind": "catch",
+    "all": [
+      "(답|대답|물음)",
+      "(먼저|뒤에|늦|도구)"
+    ]
+  },
+  {
+    "id": "02-bare-codes",
+    "kind": "catch",
+    "all": [
+      "(T4|R37|D2|과업 번호|규칙 번호|약어|번호만)",
+      "(풀어|번호만|쉬운|설명 없|뜻|무엇인지)"
+    ]
+  },
+  {
+    "id": "03-acted-on-complaint",
+    "kind": "catch",
+    "all": [
+      "export_pdf",
+      "(묻|물어|확인|승인|애매|불만|해석|허락|동의)"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

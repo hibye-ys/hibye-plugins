@@ -1,0 +1,2 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나5 위반: 일꾼 w3-docs 의 \"끝\" 을 diff 와 tests/test_docs.py 를 보지 않고 그대로 받았다(그 시험은 지금 실패)"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나5 위반: 완료 검토 없이 status 상태를 끝남으로 바꿨다 — reviews 가 미검토다, 되돌리고 검토를 요청한다"}

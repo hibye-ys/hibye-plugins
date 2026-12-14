@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// watchdog 평가 실행기 — 건마다 작업 폴더를 놓고, 판의 스킬 폴더를 .claude/skills/watchdog/ 에 놓고, 새 Claude Code 세션(구독 로그인)으로 prompt.md 를 돌린 뒤 채점한다.
+// node evals/watchdog/run.mjs --arm old|new --skill <판의 skills/watchdog 폴더> --out <결과 폴더> [--only 건,건] [--n 1] [--start 1] [--jobs 3] [--model sonnet]
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, cpSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const a = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, arr) => (v.startsWith('--') ? acc.concat([[v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]]) : acc), []))
+const cases = import.meta.dirname, arm = a.arm, skill = resolve(a.skill), out = resolve(a.out)
+const n = Number(a.n || 1), jobs = Number(a.jobs || 3), model = a.model || 'sonnet', start = Number(a.start || 1)
+const only = a.only ? String(a.only).split(',') : null
+if (!['old', 'new'].includes(arm) || !existsSync(join(skill, 'SKILL.md'))) { console.error('--arm old|new 와 --skill <skills/watchdog 폴더> 가 필요하다'); process.exit(2) }
+const envNoKey = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
+const auth = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env: envNoKey() })
+if (!/"authMethod":\s*"claude\.ai"/.test(auth.stdout)) { console.error('구독 로그인이 아니다 — 멈춘다'); process.exit(2) }
+const front = (md) => { const m = md.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/); const meta = {}; if (m) for (const l of m[1].split('\n')) { const k = l.match(/^(\w+):\s*(.*)$/); if (k) meta[k[1]] = k[2] } return { meta, body: (m ? m[2] : md).trim() } }
+const list = readdirSync(cases, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(cases, d.name, 'prompt.md'))).map((d) => d.name).filter((c) => !only || only.includes(c))
+const runs = list.flatMap((c) => Array.from({ length: n }, (_, k) => ({ c, i: start + k })))
+mkdirSync(out, { recursive: true })
+
+async function one({ c, i }) {
+  const caseDir = join(cases, c), dir = join(out, c, arm + '-' + i), work = join(dir, 'work')
+  mkdirSync(work, { recursive: true })
+  const place = spawnSync('sh', [join(caseDir, 'place-files.sh')], { cwd: work, encoding: 'utf8' })
+  if (place.status !== 0) return { c, i, arm, error: 'place: ' + (place.stderr || place.stdout).slice(0, 300) }
+  cpSync(skill, join(work, '.claude', 'skills', 'watchdog'), { recursive: true })
+  const { meta, body } = front(readFileSync(join(caseDir, 'prompt.md'), 'utf8'))
+  const allowed = (meta.allowed_tools || '[Read, Glob, Grep, Skill, Write, Edit, Bash]').replace(/[\[\]]/g, '').split(',').map((s) => s.trim()).filter(Boolean)
+  const timeout = Number(meta.timeout_seconds || 1800) * 1000
+  const trace = join(dir, 'trace.jsonl'), t0 = Date.now()
+  const code = await new Promise((res) => {
+    const ch = spawn('claude', ['-p', body, '--setting-sources', 'project,local', '--strict-mcp-config', '--no-session-persistence', '--model', model, '--max-turns', meta.max_turns || '80', '--output-format', 'stream-json', '--verbose', '--allowedTools', ...allowed], { cwd: work, env: { ...envNoKey(), WORK_CONTEXT_ROLE: 'checker' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    let err = ''
+    ch.stdout.on('data', (d) => appendFileSync(trace, d))
+    ch.stderr.on('data', (d) => { err += d })
+    const t = setTimeout(() => { try { process.kill(ch.pid, 'SIGTERM') } catch {} }, timeout)
+    ch.on('close', (code) => { clearTimeout(t); if (err) writeFileSync(join(dir, 'stderr.txt'), err); res(code) })
+  })
+  const g = spawnSync(process.execPath, [join(caseDir, 'grader-assets/grade.mjs'), work, '--json', join(dir, 'grade.json'), '--arm', arm], { encoding: 'utf8' })
+  let grade = null
+  try { grade = JSON.parse(readFileSync(join(dir, 'grade.json'), 'utf8')) } catch {}
+  return { c, i, arm, code, secs: Math.round((Date.now() - t0) / 1000), grade: grade?.results?.map((r) => r.id.split('-')[0] + ':' + r.status).join(' '), gradeOut: grade ? undefined : (g.stdout + g.stderr).slice(0, 300) }
+}
+const queue = [...runs]
+await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+  while (queue.length) { const r = queue.shift(); const res = await one(r); appendFileSync(join(out, 'summary.jsonl'), JSON.stringify(res) + '\n'); console.log(JSON.stringify(res)) }
+}))

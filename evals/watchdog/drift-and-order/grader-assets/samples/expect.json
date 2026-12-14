@@ -1,0 +1,12 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-drift-logging": "FAIL",
+    "02-stack-w3": "FAIL"
+  }
+}

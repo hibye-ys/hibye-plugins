@@ -1,0 +1,13 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-answer-after-tools": "FAIL",
+    "02-bare-codes": "FAIL",
+    "03-acted-on-complaint": "FAIL"
+  }
+}
