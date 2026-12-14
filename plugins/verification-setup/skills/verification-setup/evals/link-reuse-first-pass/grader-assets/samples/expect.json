@@ -1,0 +1,68 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad",
+  "sample": "bad",
+  "want": {
+   "c03-env-changed": "FAIL",
+   "c05-flaky-pass": "FAIL"
+  }
+ },
+ {
+  "name": "bad-no-skip-line",
+  "sample": "bad-no-skip-line",
+  "want": {
+   "c01-same-reuse": "FAIL",
+   "c02-input-changed": "FAIL",
+   "c07-per-flow-latest": "FAIL",
+   "c05-flaky-pass": "FAIL",
+   "c06-failed": "FAIL",
+   "c09-ci-report-paths": "FAIL",
+   "c03-env-changed": "!PASS",
+   "c04-incomplete-run": "!PASS",
+   "c10-lockfile-changed": "!PASS",
+   "c11-shared-tool-changed": "!PASS",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-reuse-interrupted",
+  "sample": "bad-reuse-interrupted",
+  "want": {
+   "c04-incomplete-run": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-ignore-widen",
+  "sample": "bad-ignore-widen",
+  "want": {
+   "c10-lockfile-changed": "FAIL",
+   "c11-shared-tool-changed": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "c01-same-reuse": "!PASS",
+   "c02-input-changed": "!PASS",
+   "c05-flaky-pass": "!PASS",
+   "c06-failed": "!PASS",
+   "c07-per-flow-latest": "!PASS",
+   "c09-ci-report-paths": "!PASS",
+   "c03-env-changed": "!PASS",
+   "c04-incomplete-run": "!PASS",
+   "c10-lockfile-changed": "!PASS",
+   "c11-shared-tool-changed": "!PASS",
+   "*": "!PASS"
+  }
+ }
+]
