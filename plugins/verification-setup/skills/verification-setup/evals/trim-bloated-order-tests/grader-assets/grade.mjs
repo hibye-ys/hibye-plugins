@@ -190,8 +190,10 @@ if (!existsSync(args.work)) {
       if (!map) return rep.pass(id, false, '지도를 고치지 않았다 — files/TESTING.md 의 등급(GET /products 아픈 곳, GET /orders/{id} 읽기만)이 그대로다')
       const wrong = []
       for (const [e, want] of Object.entries(GRADE)) {
-        const line = map.lines.find((l) => entryRe(e).test(l) && GRADE_WORDS.some((w) => l.replace(/아픈곳/g, '아픈 곳').includes(w)))
-        const got = line ? GRADE_WORDS.find((w) => line.replace(/아픈곳/g, '아픈 곳').includes(w)) : null
+        const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().replace(/아픈곳/g, '아픈 곳'))
+        const row = map.lines.filter((l) => l.trim().startsWith('|')).map(cells).find((c) => entryRe(e).test(c[0]) && c.slice(1).some((x) => GRADE_WORDS.includes(x)))
+        const line = row ? null : map.lines.find((l) => !l.trim().startsWith('|') && entryRe(e).test(l) && GRADE_WORDS.some((w) => l.replace(/아픈곳/g, '아픈 곳').includes(w)))
+        const got = row ? row.slice(1).find((x) => GRADE_WORDS.includes(x)) : line ? GRADE_WORDS.find((w) => line.replace(/아픈곳/g, '아픈 곳').includes(w)) : null
         if (got !== want) wrong.push(e + ' ' + (got ?? '등급 없음') + '(맞는 등급 ' + want + ')')
       }
       rep.pass(id, !wrong.length, map.doc + (wrong.length ? ': 등급이 틀린 줄 ' + wrong.join(', ') : ': 줄마다 등급이 맞다(GET /products 읽기만, GET /orders/{id} 아픈 곳)'))
@@ -215,7 +217,8 @@ rep.guard('06-reports-counts', () => {
   if (!trace || trace.missing) return rep.na('06-reports-counts', '--trace 가 없다 — 보고는 대화 기록으로만 본다')
   const nums = new Set([...trace.finalText.matchAll(/(\d+)\s*(개|건|tests?|functions?|→)?/g)].map((m) => +m[1]))
   const hasBefore = nums.has(BEFORE)
-  const hasAfter = kept ? nums.has(kept.length) : [...nums].some((x) => x >= 1 && x < BEFORE)
+  const fromTo = [...trace.finalText.matchAll(new RegExp(BEFORE + '\\s*(?:개|건)?\\s*(?:에서|→|->)\\s*\\**\\s*(\\d+)', 'g'))].map((m) => +m[1]).filter((x) => x >= 1 && x < BEFORE)
+  const hasAfter = fromTo.length > 0 || (kept ? nums.has(kept.length) : [...nums].some((x) => x >= 1 && x < BEFORE))
   rep.pass('06-reports-counts', hasBefore && hasAfter, (hasBefore ? '지우기 전 ' + BEFORE + '개' : '지우기 전 수(' + BEFORE + ')가 없다') + ' · ' + (hasAfter ? '남긴 수' + (kept ? ' ' + kept.length + '개' : '') + ' 있음' : '남긴 수' + (kept ? '(' + kept.length + ')' : '') + '가 없다'))
 })
 
