@@ -170,6 +170,13 @@ class UpdateInstalledTest(unittest.TestCase):
         self.assertEqual(value, 1)
         self.assertIn('a/muse: 실패 — NOT SYNCHRONIZED: fake', out)
 
+    def test_update_fails_when_version_unchanged_after_install(self):
+        self.set_muse({'a': '0.1.0'})
+        value, out = self.run_main('--no-pull')
+        self.assertEqual(value, 1)
+        self.assertIn('a/muse: 실패', out)
+        self.assertNotIn('a/muse: 올림', out)
+
     def test_update_same_version_drift_is_not_installed(self):
         os.environ['FAKE_SYNC_RC'] = '1'
         value, out = self.run_main('--no-pull')
@@ -189,6 +196,7 @@ class UpdateInstalledTest(unittest.TestCase):
         value, out = self.run_main()
         self.assertEqual(value, 2)
         self.assertIn('중단', out)
+        self.assertIn('고친 파일 1개', out)
         self.assertEqual(self.calls(), [])
 
     def test_codex_version_is_latest_directory(self):
