@@ -84,8 +84,6 @@ function output(result) {
   return JSON.parse(result.stdout).hookSpecificOutput
 }
 
-const SHORT_HOME = ['WORK_CONTEXT short · 목표: 픽스처 목표 첫 줄이다.', CHECKLIST].join('\n')
-
 test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores CLAUDE_PROJECT_DIR', t => {
   const repo = makeRepo(t)
   const other = makeRepo(t, { branch: 'other-branch' })
@@ -99,9 +97,7 @@ test('a) muse-hook session-start normalizes sessionID+workspacePaths and ignores
   assert.ok(full.additionalContext.includes('작업 id: FIXTURE-T03'), 'right repo plan injected')
   assert.ok(!full.additionalContext.includes('OTHER-PLAN'), 'CLAUDE_PROJECT_DIR repo ignored')
   assert.ok(full.additionalContext.includes(`checkout: ${fs.realpathSync(repo.root)}`))
-  const short = output(hookMuse('turn', { sessionID, workspacePaths: [repo.root], hook_event_name: 'UserPromptSubmit' }, env))
-  assert.equal(short.hookEventName, 'UserPromptSubmit')
-  assert.equal(short.additionalContext, SHORT_HOME)
+  assert.equal(hookMuse('turn', { sessionID, workspacePaths: [repo.root], hook_event_name: 'UserPromptSubmit' }, env).stdout, '', 'a turn with nothing new says nothing')
 })
 
 test('b) muse-hook keeps the envelope inside its byte budget with a visible cut note, memory narrowed before anything is cut', t => {
@@ -176,18 +172,22 @@ test('c) post-edit understands apply_patch tool_input', t => {
   assert.match(viaShell.additionalContext, /^WORK_CONTEXT update · 바뀐 칸: 읽을 곳\n/)
 })
 
-test('e) Codex hooks: tool names are the documented Bash and apply_patch, the limit is raised, and Claude gets no Codex-only field', t => {
+test('e) hooks: PostToolUse runs after every tool on both hosts, the Codex limit is raised, and Claude gets no Codex-only field', t => {
   const hooksDir = path.resolve(__dirname, '../hooks')
   const claude = JSON.parse(fs.readFileSync(path.join(hooksDir, 'hooks.json'), 'utf8'))
   const codex = JSON.parse(fs.readFileSync(path.join(hooksDir, 'codex.json'), 'utf8'))
-  assert.deepEqual(claude.hooks.PostToolUse[0].matcher.split('|'), ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'apply_patch', 'Bash'])
-  assert.deepEqual(codex.hooks.PostToolUse[0].matcher.split('|'), ['apply_patch', 'Bash'])
+  // no matcher: every tool, so findings reach a session that runs long without user input
+  for (const file of [claude, codex]) assert.ok(file.hooks.PostToolUse.every((group) => !('matcher' in group)))
   const handlers = (file) => Object.values(file.hooks).flatMap((groups) => groups.flatMap((group) => group.hooks))
   for (const handler of handlers(claude)) assert.ok(!('additionalContextLimit' in handler), `Claude Code has no such field: ${handler.command}`)
   for (const handler of handlers(codex)) assert.ok(handler.additionalContextLimit >= 10000, `Codex spills past 2,500 tokens unless raised: ${handler.command}`)
   // Claude Code alone splits the memory index into a hook of its own (each hook string has its own ceiling there)
-  const shared = handlers(claude).map((h) => h.command).filter((command) => !/ (session-start|turn)-memory$/.test(command)).map((command) => command.replace(/ --split-memory$/, ''))
-  assert.deepEqual(handlers(codex).map((h) => h.command), shared, 'same full-text commands on both hosts')
+  // the work-context commands (the pattern-kill guard is a Claude Code PreToolUse hook of its own)
+  const shared = handlers(claude).map((h) => h.command).filter((command) => command.includes('work-context.cjs') && !/ (session-start|turn)-memory$/.test(command)).map((command) => command.replace(/ --split-memory/, '').replace(/ --host \w+$/, ''))
+  assert.deepEqual(handlers(codex).map((h) => h.command.replace(/ --host \w+$/, '')), shared, 'same full-text commands on both hosts')
+  // Muse runs the same three modes through its adapter, one thin entry per event
+  const muse = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../.muse-plugin/plugin.json'), 'utf8'))
+  assert.deepEqual(muse.capabilities.hooks.map((h) => h.id), shared.map((command) => command.replace(/^.*work-context\.cjs" /, '')))
   // what Codex sends for a shell call: tool_name Bash, the command as one string
   const repo = makeRepo(t)
   const session_id = sid('e-shell')

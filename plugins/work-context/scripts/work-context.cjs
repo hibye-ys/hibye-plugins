@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict'
 /*
- * work-context — inject the active plan folder (status/inject files) plus the
- * intent and memory indexes into Claude Code conversations.
+ * work-context — inject the active plan folder (inject.md, the status head and plan.md's 지금 line)
+ * plus the intent and memory indexes at session start, re-inject only what changed after a plan-file
+ * edit, and pass on the check session's findings once each, at a turn or after a tool call.
  *
  * Plan folder: <plans.directory>/<slug>/{status.md,inject.md}. Opt-in config
  * `.work-context.json` at the checkout root. Git queries, path confinement,
@@ -29,24 +30,21 @@ const INJECT_FILE = 'inject.md'
 // So the full text stays under the Claude figure; Muse passes its own byte budget.
 const MAX_FULL_CHARS = 9000
 const HARD_FULL_CHARS = 9800
-const SHORT_GOAL_CHARS = 200
-const RECORD_VERSION = 2
+const RECORD_VERSION = 3
 const MAX_BROKEN_PLANS = 8
 const DIRECTIVE_LINE_LIMIT = 150
 const DIRECTIVE_SECTION_LIMIT = 1500
 const HEAD_FIELD_LIMIT = 150
 const PLAN_ROW_LIMIT = 300
 const WARN_NAME_COUNT = 3
-const MAX_EVIDENCE_FILES = 3000
-const MAX_PLAN_MD_FILES = 10000
-const DESIGN_STATUS_LINE = /^상태:\s*(초안|확정|구현 끝)(\s|·|$)/
-const DESIGN_HEAD_LINES = 6
+const PLAN_FILE = 'plan.md'
 const CHECKLIST_REL = 'skills/work-context/assets/checklist.md'
 const CUT_NOTE_RESERVE = 100
 const CHECKLIST_FILE = path.resolve(__dirname, '..', CHECKLIST_REL)
 
-// The checklist is one file (assets/checklist.md), injected as written. A
-// missing or empty file is reported in the injected text, never silently blank.
+// The checklist is one file (assets/checklist.md). The hook shows it only right after a checkpoint
+// command; the session-start text has no checklist column. A missing or empty file is reported in the
+// text, never silently blank.
 function checklistText() {
   try {
     const text = fs.readFileSync(CHECKLIST_FILE, 'utf8').trim()
@@ -57,8 +55,13 @@ function checklistText() {
   }
 }
 
+// Two head shapes. The new head is four lines and leaves progress to plan.md (its 지금 line and task
+// table); the old head is six lines and carries the stage itself. Folders in either shape keep working.
 const STATUS_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지', '브랜치', '상태'])
+const NEW_STATUS_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '상태', '브랜치'])
+const OLD_ONLY_FIELDS = Object.freeze(['지금 단계', '다음 한 가지'])
 const NOW_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지'])
+const NEW_NOW_FIELDS = Object.freeze(['작업 id', '맡은 쪽'])
 const CHECK_FIELD = '점검'
 const PLAN_LINK_FIELD = '계획'
 const DEFAULT_CHECKPOINT_COMMANDS = Object.freeze(['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start'])
@@ -176,32 +179,52 @@ function parseStatusHead(text, fileRel) {
   const start = found > 0 ? found : 2
   if (start !== 2) warnings.push(`${fileRel}: 머리가 ${start + 1}번째 줄에서 시작한다 — 제목 바로 다음 빈 줄 하나 뒤(3번째 줄)에 머리를 둔다`)
   else if (lines.length < 2 || lines[1].trim() !== '') errors.push(`${fileRel}: 제목 바로 다음 줄이 빈 줄이 아니다`)
-  STATUS_FIELDS.forEach((field, i) => {
-    const line = lines[start + i]
-    if (line === undefined) { errors.push(`${fileRel}: '${field}:' 줄이 없다`); return }
-    if (!line.startsWith(`${field}:`)) { errors.push(`${fileRel}: ${start + i + 1}번째 줄이 '${field}:'로 시작하지 않는다`); return }
+  // A head that names 지금 단계 or 다음 한 가지 is the old six-line head, read line by line in order.
+  const old = lines.slice(start, start + STATUS_FIELDS.length).some((line) => OLD_ONLY_FIELDS.some((field) => line.startsWith(`${field}:`)))
+  const take = (field, line) => {
     headLines.push(line)
     const value = line.slice(field.length + 1).trim()
     if (!value) { errors.push(`${fileRel}: '${field}:' 값이 비었다`); return }
     head[field] = value
-  })
+  }
+  let headLength
+  if (old) {
+    STATUS_FIELDS.forEach((field, i) => {
+      const line = lines[start + i]
+      if (line === undefined) { errors.push(`${fileRel}: '${field}:' 줄이 없다`); return }
+      if (!line.startsWith(`${field}:`)) { errors.push(`${fileRel}: ${start + i + 1}번째 줄이 '${field}:'로 시작하지 않는다`); return }
+      take(field, line)
+    })
+    headLength = STATUS_FIELDS.length
+  } else {
+    // The new head: its four fields, in any order.
+    const seen = new Set()
+    for (let i = start; i < start + NEW_STATUS_FIELDS.length && lines[i] !== undefined; i++) {
+      const field = NEW_STATUS_FIELDS.find((name) => lines[i].startsWith(`${name}:`))
+      if (!field || seen.has(field)) break
+      seen.add(field)
+      take(field, lines[i])
+    }
+    for (const field of NEW_STATUS_FIELDS) if (!seen.has(field)) errors.push(`${fileRel}: '${field}:' 줄이 없다`)
+    headLength = seen.size
+  }
   if (head['상태'] && !STATUS_VALUES.includes(head['상태'])) errors.push(`${fileRel}: '상태:' 값이 '진행|멈춤|끝남'이 아니다`)
-  // Optional seventh line: the latest check answer, rewritten in place.
-  const checkLine = lines[start + STATUS_FIELDS.length]
+  // Optional line after the head: the latest check answer, rewritten in place.
+  const checkLine = lines[start + headLength]
   if (checkLine !== undefined && checkLine.startsWith(`${CHECK_FIELD}:`)) {
     const value = checkLine.slice(CHECK_FIELD.length + 1).trim()
     // An optional line must never hide the plan folder: an empty one is only reported.
     if (!value) warnings.push(`${fileRel}: '${CHECK_FIELD}:' 줄이 비었다 — 줄을 지우거나 답 한 줄을 적는다`)
     else { headLines.push(checkLine); head[CHECK_FIELD] = value }
   }
-  return { head, headLines, errors, warnings, body: statusBody(lines, start) }
+  return { head, headLines, errors, warnings, format: old ? 'old' : 'new', body: statusBody(lines, start + headLength) }
 }
 
-// status.md is the head and nothing else. The head is the six fields, then at most the optional
+// status.md is the head and nothing else. The head is its fields, then at most the optional
 // 점검 and 계획 lines in either order (an empty 점검 line is still a head line). Whatever
 // non-blank text follows is body: counted here, reported by the full injection only.
-function statusBody(lines, start = 2) {
-  let at = start + STATUS_FIELDS.length
+function statusBody(lines, after) {
+  let at = after
   const seen = new Set()
   while (lines[at] !== undefined) {
     const field = [CHECK_FIELD, PLAN_LINK_FIELD].find((name) => lines[at].startsWith(`${name}:`))
@@ -512,6 +535,7 @@ function loadContext({ startDir = process.cwd(), env = process.env, ...options }
     statusAbs: null, injectAbs: null,
     statusText: null, statusParsed: null, statusError: null,
     injectText: null, injectParsed: null, injectError: null,
+    planMdAbs: null, planText: null, planParsed: null,
     ledger: null, intentError: null, memory: null, memoryError: null,
   }
   if (plan.planRel) {
@@ -525,6 +549,12 @@ function loadContext({ startDir = process.cwd(), env = process.env, ...options }
       ctx.injectText = fs.readFileSync(ctx.injectAbs, 'utf8')
       ctx.injectParsed = parseInject(ctx.injectText, plan.injectRel)
     } catch (error) { ctx.injectError = error.message }
+    // plan.md is optional: old folders may lack it, and nothing else in the folder is read here.
+    ctx.planMdAbs = confined(root, `${plan.planRel}/${PLAN_FILE}`, 'plan file')
+    try {
+      ctx.planText = fs.readFileSync(ctx.planMdAbs, 'utf8')
+      ctx.planParsed = parsePlan(ctx.planText)
+    } catch { ctx.planText = null }
   }
   if (settings.intent) {
     try {
@@ -551,13 +581,51 @@ function injectSectionLines(ctx, name) {
   return [body]
 }
 
-function nowLines(ctx, { withCheck = true } = {}) {
+// The 지금 column. An old head carries the stage itself (지금 단계 · 다음 한 가지). A new head leaves it
+// to plan.md: its 지금 line, then the task rows whose 상태 is 진행 (with their table header). foldRows
+// turns those rows into a count, for a host ceiling only.
+function nowLines(ctx, { withCheck = true, foldRows = false } = {}) {
   const fileRel = ctx.plan.statusRel
   if (ctx.statusText === null) return [`${fileRel} 없음${ctx.statusError ? ` (${ctx.statusError})` : ''}`]
   if (ctx.statusParsed.errors.length > 0) return [...ctx.statusParsed.errors]
-  const shown = withCheck ? [...NOW_FIELDS, CHECK_FIELD] : NOW_FIELDS
+  const old = ctx.statusParsed.format === 'old'
+  const fields = old ? NOW_FIELDS : NEW_NOW_FIELDS
+  const shown = withCheck ? [...fields, CHECK_FIELD] : fields
   const verbatim = ctx.statusParsed.headLines.filter((line) => shown.some((field) => line.startsWith(`${field}:`)))
-  return [...verbatim, `(source: ${fileRel})`]
+  const planRel = `${ctx.plan.planRel}/${PLAN_FILE}`
+  const now = ctx.planParsed?.now ? [ctx.planParsed.now] : []
+  if (old) return [...verbatim, ...now, `(source: ${fileRel}${now.length > 0 ? ` · ${planRel}` : ''})`]
+  const active = ctx.planParsed ? activeRowLines(ctx.planParsed.rows) : []
+  const rowCount = ctx.planParsed ? ctx.planParsed.rows.filter((row) => row.active).length : 0
+  const rows = foldRows && rowCount > 0 ? [`진행 줄 ${rowCount}개 — 한도에 맞춰 줄였다. ${planRel} 의 과업 표를 연다`] : active
+  return [...verbatim, ...now, ...rows, `(source: ${fileRel} · ${planRel})`]
+}
+
+// The 지금 line of plan.md: the nearest `지금:` line above the `## 과업` heading (anywhere when there is none).
+const NOW_LINE = /^지금:\s*\S/
+function parsePlan(text) {
+  const lines = text.split('\n')
+  const tasksAt = lines.findIndex((line) => /^##\s+과업/.test(line))
+  let now = null
+  for (let i = (tasksAt < 0 ? lines.length : tasksAt) - 1; i >= 0; i--) {
+    if (NOW_LINE.test(lines[i])) { now = lines[i].trim(); break }
+  }
+  return { now, rows: planTaskRows(text) }
+}
+
+// Rows whose 상태 is 진행, each table's header and separator kept above its rows.
+function activeRowLines(rows) {
+  const out = []
+  let header = null
+  for (const row of rows.filter((item) => item.active)) {
+    if (row.headerLine !== header) {
+      header = row.headerLine
+      out.push(row.headerLine)
+      if (row.separatorLine) out.push(row.separatorLine)
+    }
+    out.push(row.line)
+  }
+  return out
 }
 
 const PHASE_TITLE = /^([^:]+):\s*(.+)$/
@@ -623,8 +691,8 @@ function memoryLines(ctx, tier = 0) {
 
 // The four columns that live in plan files; post-edit re-injects only the ones that changed.
 const PLAN_COLUMNS = Object.freeze(['목표', '지금', '지시', '읽을 곳'])
-function planColumnLines(ctx, key, { withCheck = true } = {}) {
-  if (key === '지금') return nowLines(ctx, { withCheck })
+function planColumnLines(ctx, key, { withCheck = true, foldRows = false } = {}) {
+  if (key === '지금') return nowLines(ctx, { withCheck, foldRows })
   return injectSectionLines(ctx, key)
 }
 function columnText(heading, lines) {
@@ -652,18 +720,26 @@ function lengthWarnings(ctx) {
   }
   if (ctx.statusParsed && ctx.statusParsed.errors.length === 0) {
     for (const message of ctx.statusParsed.warnings) out.push({ key: '지금', text: `WORK_CONTEXT_WARN: ${message}` })
-    for (const field of ['지금 단계', '다음 한 가지']) {
-      const n = ctx.statusParsed.head[field].length
-      if (n > HEAD_FIELD_LIMIT) warn('지금', field, n, HEAD_FIELD_LIMIT)
+    if (ctx.statusParsed.format === 'old') {
+      for (const field of OLD_ONLY_FIELDS) {
+        const n = ctx.statusParsed.head[field].length
+        if (n > HEAD_FIELD_LIMIT) warn('지금', field, n, HEAD_FIELD_LIMIT)
+      }
+    } else if (!ctx.planParsed?.now) {
+      out.push({ key: '지금', text: `WORK_CONTEXT_WARN: ${ctx.plan.planRel}/${PLAN_FILE} 에 '지금:' 줄이 없다 — '## 과업' 바로 위에 '지금: <과업 id> — <다음 행동 또는 기다리는 조건>' 한 줄을 둔다` })
+    } else {
+      const n = ctx.planParsed.now.slice('지금:'.length).trim().length
+      if (n > HEAD_FIELD_LIMIT) warn('지금', '지금 줄', n, HEAD_FIELD_LIMIT)
     }
   }
   return out
 }
 
 // --- plan folder shape ---------------------------------------------------------------
-// Five checks on how the folder is written. They read the plan folder's files (plan.md, tasks/,
-// evidence/, design*.md), so only the full injection runs them: never a short turn, never a
-// plan-file edit. Each kind is one WARN line with a count and the first few names. Nothing blocks.
+// Three checks on how the folder is written: text under the status.md head, long plan rows, and task
+// cards left behind for finished tasks. They stat tasks/, so only the full injection runs them: never a
+// turn, never a plan-file edit. Each kind is one WARN line with a count and the first few names. Checks
+// on files the folder no longer keeps (design files, evidence links) are gone. Nothing blocks.
 function namesOf(items) {
   const shown = items.slice(0, WARN_NAME_COUNT).join(' · ')
   return items.length > WARN_NAME_COUNT ? `${shown} 외 ${items.length - WARN_NAME_COUNT}` : shown
@@ -674,106 +750,31 @@ const isSeparatorRow = (cells) => cells.length > 0 && cells.every((cell) => /^:?
 const rowId = (cell) => cell.replace(/^\[([^\]]*)\]\([^)]*\)$/, '$1').replace(/[`*]/g, '').trim()
 
 // Rows of the tables under `## 과업` in plan.md. A row is done when its 상태 column starts with
-// 끝남. An older table without a 상태 header counts a cell from the third column on that starts with
-// 끝남, so a result text that begins with 끝남 does not.
+// 끝남 and running when it starts with 진행. An older table without a 상태 header counts a cell from
+// the third column on that starts with 끝남, so a result text that begins with 끝남 does not; it has
+// no running rows.
 function planTaskRows(text) {
   const lines = text.split('\n')
   const start = lines.findIndex((line) => /^##\s+과업/.test(line))
   if (start < 0) return []
   const rows = []
   let header = null
+  let headerLine = null
+  let separatorLine = null
   let sawSeparator = false
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i]
     if (/^##\s/.test(line)) break
     if (!line.trimStart().startsWith('|')) { header = null; sawSeparator = false; continue }
     const cells = splitRow(line)
-    if (header === null) { header = cells; sawSeparator = false; continue }
-    if (!sawSeparator) { sawSeparator = isSeparatorRow(cells); if (sawSeparator) continue }
+    if (header === null) { header = cells; headerLine = line; separatorLine = null; sawSeparator = false; continue }
+    if (!sawSeparator) { sawSeparator = isSeparatorRow(cells); if (sawSeparator) { separatorLine = line; continue } }
     const statusColumn = header.indexOf('상태')
-    const done = statusColumn >= 0 ? (cells[statusColumn] || '').startsWith('끝남') : cells.slice(2).some((cell) => cell.startsWith('끝남'))
-    rows.push({ id: rowId(cells[0] || ''), length: line.length, done })
+    const state = statusColumn >= 0 ? (cells[statusColumn] || '') : null
+    const done = state !== null ? state.startsWith('끝남') : cells.slice(2).some((cell) => cell.startsWith('끝남'))
+    rows.push({ id: rowId(cells[0] || ''), length: line.length, done, active: state !== null && state.startsWith('진행'), line, headerLine, separatorLine })
   }
   return rows
-}
-
-// Files below dir (posix paths relative to it) that pass `accept`; stops at `max` accepted files.
-function listFilesBelow(dir, accept, max) {
-  const out = []
-  const walk = (abs, rel) => {
-    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
-      if (out.length >= max || entry.name.startsWith('.')) continue
-      const childRel = rel ? `${rel}/${entry.name}` : entry.name
-      if (entry.isDirectory()) walk(path.join(abs, entry.name), childRel)
-      else if (entry.isFile() && accept(childRel)) out.push(childRel)
-    }
-  }
-  walk(dir, '')
-  return out
-}
-
-// Where a markdown file points inside this plan folder: link targets (`](x)` and `](<x y>)`) are
-// resolved from the file's own folder, so `../p2/evidence/x.md` is another folder's file and counts
-// for nothing here. A bare `evidence/…` mention in prose is read from the plan folder root.
-const MARKDOWN_TARGET = /\]\((?:<([^>]+)>|([^)\s]+))/g
-const BARE_EVIDENCE = /(?<![\w./-])evidence\/[^\s)\]>"'`<|]+/g
-function cleanRef(raw) {
-  let ref = raw
-  try { ref = decodeURIComponent(ref) } catch { /* keep as written */ }
-  return ref.replace(/[#?].*$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,;:]+$/, '')
-}
-function evidenceTargets(text, rel) {
-  const found = []
-  const add = (target) => {
-    const resolved = path.posix.normalize(target).replace(/\/+$/, '')
-    if (resolved.startsWith('evidence/')) found.push(resolved.slice('evidence/'.length))
-  }
-  for (const match of text.matchAll(MARKDOWN_TARGET)) {
-    const raw = match[1] ?? match[2]
-    if (/^([a-z][a-z0-9+.-]*:|#)/i.test(raw)) continue
-    add(path.posix.join(path.posix.dirname(rel), cleanRef(raw)))
-  }
-  for (const match of text.replace(MARKDOWN_TARGET, '').matchAll(BARE_EVIDENCE)) add(cleanRef(match[0]))
-  return found
-}
-
-// Evidence files that no .md of the plan folder links to. A link to a folder covers what is inside.
-// What an evidence .md links to counts only once that .md is itself linked.
-function unlinkedEvidence(dir) {
-  const evidenceDir = path.join(dir, 'evidence')
-  let files
-  try { files = listFilesBelow(evidenceDir, () => true, MAX_EVIDENCE_FILES).sort() } catch { return [] }
-  if (files.length === 0) return []
-  const targetsOf = (rel) => {
-    try {
-      const abs = path.join(dir, rel)
-      if (fs.statSync(abs).size > 2_000_000) return []
-      return evidenceTargets(fs.readFileSync(abs, 'utf8'), rel)
-    } catch { return [] }
-  }
-  const referenced = new Set()
-  const covered = (file) => { const parts = file.split('/'); return parts.some((_, i) => referenced.has(parts.slice(0, i + 1).join('/'))) }
-  const mdOutside = listFilesBelow(dir, (file) => file.endsWith('.md') && !file.startsWith('evidence/'), MAX_PLAN_MD_FILES)
-  for (const rel of mdOutside) for (const target of targetsOf(rel)) referenced.add(target)
-  const evidenceMd = files.filter((file) => file.endsWith('.md'))
-  const read = new Set()
-  for (let grew = true; grew;) {
-    grew = false
-    for (const file of evidenceMd) {
-      if (read.has(file) || !covered(file)) continue
-      read.add(file)
-      for (const target of targetsOf(`evidence/${file}`)) if (!referenced.has(target)) { referenced.add(target); grew = true }
-    }
-  }
-  return files.filter((file) => !covered(file))
-}
-
-function designWithoutState(dir) {
-  let names
-  try { names = fs.readdirSync(dir).filter((name) => /^design(-[^/]+)?\.md$/.test(name)).sort() } catch { return [] }
-  return names.filter((name) => {
-    try { return !fs.readFileSync(path.join(dir, name), 'utf8').split('\n').slice(0, DESIGN_HEAD_LINES).some((line) => DESIGN_STATUS_LINE.test(line)) } catch { return false }
-  })
 }
 
 function structureWarnings(ctx) {
@@ -785,20 +786,15 @@ function structureWarnings(ctx) {
   const dir = path.dirname(ctx.statusAbs)
   const body = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed.body : null
   if (body && body.lines > 0) warn('머리 밑 본문', body.lines, `status.md 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — status.md 는 머리만 둔다`)
-  let rows = []
-  try { rows = planTaskRows(fs.readFileSync(path.join(dir, 'plan.md'), 'utf8')) } catch { /* no plan.md */ }
+  const rows = ctx.planParsed ? ctx.planParsed.rows : []
   const long = rows.filter((row) => row.length > PLAN_ROW_LIMIT)
   if (long.length > 0) warn('긴 plan 줄', long.length, `plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
   const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(dir, 'tasks', `${row.id}.md`)))
   if (leftover.length > 0) warn('남은 카드', leftover.length, `plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
-  const unlinked = unlinkedEvidence(dir)
-  if (unlinked.length > 0) warn('링크 없는 evidence', unlinked.length, `evidence/ 에 어디서도 링크되지 않은 파일 ${unlinked.length}개 — ${namesOf(unlinked)}`)
-  const bare = designWithoutState(dir)
-  if (bare.length > 0) warn('상태 없는 design', bare.length, `design 파일 머리에 상태 줄(상태: 초안 | 확정 | 구현 끝)이 없다 ${bare.length}개 — ${namesOf(bare)}`)
   return out
 }
 
-// The five shape warnings as one line, used only when the full text would not fit the host ceiling.
+// The shape warnings as one line, used only when the full text would not fit the host ceiling.
 function groupedShapeLine(shape) {
   const total = shape.reduce((sum, item) => sum + item.count, 0)
   return `WORK_CONTEXT_WARN: 계획 폴더 꼴 경고 ${total}건 — ${shape.map((item) => `${item.kind} ${item.count}`).join(' · ')} (render --mode full 로 전부 본다)`
@@ -811,17 +807,19 @@ function memoryTierWarn(ctx, tier) {
   return null
 }
 
-function assembleFull(ctx, memoryTier, groupShape = false, splitMemory = false) {
+const WRITE_RULE_LINE = '적는 법: 사용자 말에 먼저 답한다(첫 도구 호출 전에 한두 줄). 확정·범위 바뀜은 spec, 이 일 동안 계속 지킬 지시(오늘 밤까지처럼 끝나는 날 포함)는 inject 지시 줄에 적는다. 반응·질문·한 번 하고 끝나는 명령은 적지 않는다 — work-context 스킬 4절'
+
+function assembleFull(ctx, { tier: memoryTier = 0, grouped: groupShape = false, splitMemory = false, foldRows = false } = {}) {
   const columns = []
   const head = []
   const warns = []
   if (ctx.plan.planRel) {
     head.push(`WORK_CONTEXT full · 계획 폴더: ${ctx.plan.planRel} · checkout: ${ctx.root}`)
     if (ctx.plan.others.length > 0) head.push(`같은 브랜치의 다른 계획 폴더: ${ctx.plan.others.join(', ')}`)
+    head.push(WRITE_RULE_LINE)
     columns.push({ label: '목표', text: columnText('목표', planColumnLines(ctx, '목표')) })
-    columns.push({ label: '지금', text: columnText('지금', planColumnLines(ctx, '지금')) })
+    columns.push({ label: '지금', text: columnText('지금', planColumnLines(ctx, '지금', { foldRows })) })
     columns.push({ label: '지시', text: columnText('지시', planColumnLines(ctx, '지시')) })
-    columns.push({ label: '체크리스트', text: columnText('체크리스트', [checklistText()]) })
     columns.push({ label: '읽을 곳', text: columnText('읽을 곳', planColumnLines(ctx, '읽을 곳')) })
     warns.push(...lengthWarnings(ctx).map((w) => w.text))
     const shape = structureWarnings(ctx)
@@ -833,7 +831,6 @@ function assembleFull(ctx, memoryTier, groupShape = false, splitMemory = false) 
     if (resume.length > 0) missing.push(...resume, RESUME_ATTACH_LINE)
     missing.push(...brokenPlanLines(ctx.root, ctx.settings.plans.directory))
     columns.push({ label: null, text: missing.join('\n') })
-    columns.push({ label: '체크리스트', text: columnText('체크리스트', [checklistText()]) })
   }
   if (ctx.settings.intent) {
     const intent = intentLines(ctx)
@@ -869,26 +866,30 @@ function cutFull(built, keep) {
 
 // Every column is always injected, within the host ceiling. Past MAX_FULL_CHARS a WARN line gives each
 // column's size. Past the ceiling the shape warnings are first folded into one line (they are upkeep
-// notices, not what the work reads), then the memory index is narrowed (first section, then a pointer)
-// and only then is the text cut, with a note naming what was lost.
+// notices, not what the work reads), then the memory index is narrowed (first section, then a pointer),
+// then the running plan rows become a count, and only then is the text cut, with a note naming what was
+// lost. The goal, the 지금 line and the directives come first, so a cut reaches them only when they alone
+// are over the ceiling.
 // With splitMemory the memory index is left out: the host runs a second hook that carries it as its own
 // string (buildMemoryText), so nothing here has to shrink to make room for it.
 function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null, splitMemory = false } = {}) {
   const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson('UserPromptSubmit', text), 'utf8') <= maxEnvelopeBytes)
-  const foldable = ctx.plan.planRel && structureWarnings(ctx).length > 1
-  const attempts = [[0, false], ...(foldable ? [[0, true]] : []), [1, foldable], [2, foldable], [3, foldable]]
+  const foldable = Boolean(ctx.plan.planRel) && structureWarnings(ctx).length > 1
+  const withMemory = Boolean(ctx.settings.memory) && !splitMemory
+  const rows = ctx.planParsed ? ctx.planParsed.rows.some((row) => row.active) : false
+  const attempts = [{ tier: 0, grouped: false }]
+  if (foldable) attempts.push({ tier: 0, grouped: true })
+  if (withMemory) for (const tier of [1, 2, 3]) attempts.push({ tier, grouped: foldable })
+  if (rows) attempts.push({ tier: withMemory ? 3 : 0, grouped: foldable, foldRows: true })
   ctx.shapeGrouped = false
   let last = null
-  let lastGrouped = false
-  for (const [tier, grouped] of attempts) {
-    if (tier > 0 && (!ctx.settings.memory || splitMemory)) break
-    const built = assembleFull(ctx, tier, grouped, splitMemory)
+  for (const attempt of attempts) {
+    const built = assembleFull(ctx, { ...attempt, splitMemory })
     if (built === null) continue
-    if (fits(built.text)) { ctx.shapeGrouped = grouped; return built.text }
+    if (fits(built.text)) { ctx.shapeGrouped = attempt.grouped; return built.text }
     last = built
-    lastGrouped = grouped
+    ctx.shapeGrouped = attempt.grouped
   }
-  ctx.shapeGrouped = lastGrouped
   let keep = Math.min(maxChars - CUT_NOTE_RESERVE, last.text.length)
   let cut = cutFull(last, keep)
   while (!fits(cut) && keep > 0) { keep = Math.floor(keep * 0.97); cut = cutFull(last, keep) }
@@ -910,20 +911,10 @@ function buildMemoryText(ctx, { maxChars = HARD_FULL_CHARS } = {}) {
   return `${Array.from(text).slice(0, maxChars - CUT_NOTE_RESERVE).join('')}\n잘림: 메모리(일부)`
 }
 
-function renderShortText(ctx, extra = []) {
-  if (!ctx.plan.planRel) return checklistText()
-  let goal = ''
-  let changed = []
-  if (ctx.injectText !== null && !ctx.injectParsed.missing.includes('목표')) {
-    const stripped = (ctx.injectParsed.sections['목표'] || '').split('\n').map((line) => line.trim().replace(/^>\s*/, '').trim()).filter((line) => line !== '')
-    goal = stripped[0] || ''
-    changed = stripped.slice(1).filter((line) => line.startsWith('바뀜:'))
-  }
-  if (!goal) goal = `(${ctx.plan.injectRel}의 '## 목표' 없음)`
-  const cut = (line) => Array.from(line).slice(0, SHORT_GOAL_CHARS).join('')
-  // Directive and head warnings repeat every turn until the files are fixed.
-  const warns = lengthWarnings(ctx).map((w) => w.text)
-  return [`WORK_CONTEXT short · 목표: ${cut(goal)}`, ...changed.map(cut), ...warns, ...extra, checklistText()].join('\n')
+// The length and head-shape warnings, as text. A turn repeats them until the files are fixed; nothing
+// else is said on a turn but undelivered check findings.
+function warningText(ctx, skip = []) {
+  return lengthWarnings(ctx).map((w) => w.text).filter((text) => !skip.includes(text)).join('\n')
 }
 
 // --- fingerprint + per-session records -------------------------------------------
@@ -939,9 +930,11 @@ function columnPrints(ctx) {
   return Object.fromEntries(PLAN_COLUMNS.map((key) => [key, hashOf(planColumnLines(ctx, key, { withCheck: false }).join('\n'))]))
 }
 
+// The stage this session was last shown: plan.md's 지금 line for a new head, 지금 단계 for an old one.
 function headState(ctx) {
-  const head = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed.head : {}
-  return { stage: head['지금 단계'] ?? null, check: head[CHECK_FIELD] ?? null }
+  const parsed = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed : null
+  if (!parsed) return { stage: null }
+  return { stage: parsed.format === 'old' ? (parsed.head['지금 단계'] ?? null) : (ctx.planParsed?.now ?? null) }
 }
 
 function fingerprintOf(ctx) {
@@ -1013,7 +1006,206 @@ function startDirFromInput(input) {
   return process.cwd()
 }
 
-function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
+// --- check session files ------------------------------------------------------------
+// A work session and its check session share <git-dir>/work-context/ (outside git, one per worktree):
+//  - session.json   written here at session start: {session_id, transcript_path, host, cwd, at}
+//  - findings.jsonl appended by the check session, one finding per line: {id, at, kind, severity, plan_rev, text, review?}
+//  - delivered.json written here: {ids: [...], findings_size, findings_mtime_ms, at}. ids are the findings
+//    already injected; the size and time are those of findings.jsonl when every finding in it was injected,
+//    so a hook after a tool call can tell "nothing new" from two file stats.
+// A check session runs with WORK_CONTEXT_ROLE=checker: it gets the session-start text, and nothing here
+// writes session.json or delivered.json or injects findings or turn text for it.
+const STATE_DIR = 'work-context'
+const SESSION_FILE = 'session.json'
+const FINDINGS_FILE = 'findings.jsonl'
+const DELIVERED_FILE = 'delivered.json'
+const CHECKER_ROLE = 'checker'
+const LOCK_STALE_MS = 10000
+const isChecker = (env) => Boolean(env) && env.WORK_CONTEXT_ROLE === CHECKER_ROLE
+
+function writeJsonFile(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  // write beside, then rename: a reader never sees half a file
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, `${JSON.stringify(data)}\n`)
+  fs.renameSync(temp, file)
+}
+
+// The git dir found by walking up from startDir without running git: `.git` is the dir itself, or a
+// file whose `gitdir:` line names it (a linked worktree).
+function gitDirByWalk(startDir) {
+  let dir = path.resolve(startDir)
+  for (;;) {
+    const dotGit = path.join(dir, '.git')
+    try {
+      const stat = fs.statSync(dotGit)
+      if (stat.isDirectory()) return fs.realpathSync(dotGit)
+      const named = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'))
+      return named ? fs.realpathSync(path.resolve(dir, named[1].trim())) : null
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') return null
+    }
+    const up = path.dirname(dir)
+    if (up === dir) return null
+    dir = up
+  }
+}
+
+function writeSessionFile(ctx, input, host, env) {
+  // a subagent shares the session id of the session it serves; the work session's own line stays
+  if (isChecker(env) || !input || typeof input.session_id !== 'string' || !input.session_id || input.agent_id) return
+  try {
+    writeJsonFile(path.join(absoluteGitDir(ctx.root, { env }), STATE_DIR, SESSION_FILE), {
+      session_id: input.session_id,
+      transcript_path: typeof input.transcript_path === 'string' && input.transcript_path ? input.transcript_path : null,
+      host: host || 'unknown',
+      cwd: startDirFromInput(input),
+      at: new Date().toISOString(),
+    })
+  } catch { /* the check session reports a missing session file; injection goes on */ }
+}
+
+function readDelivered(dir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(dir, DELIVERED_FILE), 'utf8'))
+    if (data && Array.isArray(data.ids)) return { ...data, ids: data.ids.filter((id) => typeof id === 'string') }
+  } catch { /* none yet */ }
+  return { ids: [], findings_size: null, findings_mtime_ms: null }
+}
+
+// Two stats and one small read: true when findings.jsonl changed since every finding in it was injected.
+function findingsMayBeNew(dir) {
+  let stat
+  try { stat = fs.statSync(path.join(dir, FINDINGS_FILE)) } catch { return false }
+  const delivered = readDelivered(dir)
+  return !(delivered.findings_size === stat.size && delivered.findings_mtime_ms === stat.mtimeMs)
+}
+
+function acquireLock(lock) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx'))
+      return true
+    } catch (error) {
+      if (error.code !== 'EEXIST') return false
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs <= LOCK_STALE_MS) return false
+        fs.unlinkSync(lock)
+      } catch { /* gone meanwhile: try again */ }
+    }
+  }
+  return false
+}
+
+// Findings not injected yet, in file order. choose(pending) returns the ones that go out now; they are
+// marked delivered before the hook prints. A hook that finds another one holding the lock says nothing:
+// the findings go out once, at whichever hook gets there first.
+function takeFindings(dir, choose) {
+  const lock = path.join(dir, `${DELIVERED_FILE}.lock`)
+  if (!acquireLock(lock)) return []
+  try {
+    const findingsPath = path.join(dir, FINDINGS_FILE)
+    let stat
+    let text
+    try {
+      stat = fs.statSync(findingsPath)
+      text = fs.readFileSync(findingsPath, 'utf8')
+    } catch { return [] }
+    const delivered = readDelivered(dir)
+    const known = new Set(delivered.ids)
+    const pending = []
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue
+      let item
+      try { item = JSON.parse(line) } catch { continue }
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || known.has(item.id)) continue
+      known.add(item.id)
+      pending.push(item)
+    }
+    const chosen = pending.length > 0 ? choose(pending) : []
+    const complete = chosen.length === pending.length
+    if (chosen.length > 0 || delivered.findings_size !== stat.size || delivered.findings_mtime_ms !== stat.mtimeMs) {
+      writeJsonFile(path.join(dir, DELIVERED_FILE), {
+        ids: [...delivered.ids, ...chosen.map((item) => item.id)],
+        findings_size: complete ? stat.size : null,
+        findings_mtime_ms: complete ? stat.mtimeMs : null,
+        at: new Date().toISOString(),
+      })
+    }
+    return chosen
+  } catch { return [] } finally {
+    try { fs.unlinkSync(lock) } catch { /* already gone */ }
+  }
+}
+
+function findingLines(item) {
+  const label = [item.kind === 'review' ? '검토' : '지적', item.severity === 'urgent' ? '급함' : null, item.plan_rev !== undefined && item.plan_rev !== null ? `계획 개정 ${item.plan_rev}` : null].filter(Boolean).join(' · ')
+  const lines = [`- [${item.id}] ${label}: ${typeof item.text === 'string' ? item.text : JSON.stringify(item.text ?? '')}`]
+  const review = item.review && typeof item.review === 'object' ? item.review : null
+  if (review) {
+    lines.push(`  판정: ${review.verdict ?? '?'}${review.rev !== undefined && review.rev !== null ? ` · 개정 ${review.rev}` : ''}`)
+    for (const c of Array.isArray(review.criteria) ? review.criteria : []) lines.push(`  - ${c?.id ?? '?'}: ${c?.result ?? '?'}${c?.evidence ? ` — ${c.evidence}` : ''}`)
+  }
+  return lines.join('\n')
+}
+
+function findingsBlock(items, dir) {
+  return [`WORK_CONTEXT 점검 지적 ${items.length}건 — 점검 세션이 남겼다(${path.join(dir, FINDINGS_FILE)}). 고치기는 이 세션이 한다`, ...items.map(findingLines)].join('\n')
+}
+
+// The parts a hook is about to print, plus as many new findings as fit the host ceiling. Findings that do
+// not fit wait for the next hook. A single finding too big on its own is cut, and the cut says where the
+// whole text is.
+function withFindings(parts, { dir, env, maxEnvelopeBytes = null, eventName, maxChars = HARD_FULL_CHARS }) {
+  const joined = (extra) => [...parts, ...(extra ? [extra] : [])].filter((part) => part).join('\n\n')
+  if (!dir || isChecker(env)) return joined(null)
+  const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson(eventName, text), 'utf8') <= maxEnvelopeBytes)
+  let cutOne = null
+  const chosen = takeFindings(dir, (pending) => {
+    const out = []
+    for (const item of pending) {
+      if (!fits(joined(findingsBlock([...out, item], dir)))) break
+      out.push(item)
+    }
+    if (out.length === 0 && parts.filter((part) => part).length === 0) {
+      const whole = findingsBlock([pending[0]], dir)
+      const note = `\n잘림: 지적 ${pending[0].id} — 전문은 ${path.join(dir, FINDINGS_FILE)} 에 있다`
+      let keep = Math.min(whole.length, maxChars - note.length)
+      while (keep > 0 && !fits(Array.from(whole).slice(0, keep).join('') + note)) keep = Math.floor(keep * 0.97)
+      cutOne = Array.from(whole).slice(0, keep).join('') + note
+      out.push(pending[0])
+    }
+    return out
+  })
+  if (chosen.length === 0) return joined(null)
+  return joined(cutOne ?? findingsBlock(chosen, dir))
+}
+
+// What this session has not been shown of the plan folder: all of it when its record knows nothing of this
+// folder; otherwise only the columns that changed, and one line when the 지금 line (지금 단계 in an old
+// head) moved. null when nothing changed.
+const STAGE_CHANGED_LINE = (ctx) => `${ctx.statusParsed?.format === 'old' ? '지금 단계가' : '지금 줄이'} 바뀌었다 — 지시 칸에 끝난 지시가 남았으면 걷어 낸다.`
+function planDelta(ctx, record, opts) {
+  if (!record || !record.fields || typeof record.fields !== 'object' || (record.plan_folder ?? null) !== (ctx.plan.planRel ?? null)) {
+    return { text: buildFullText(ctx, opts), full: true, warns: [] }
+  }
+  if (!ctx.plan.planRel) return null
+  const prints = columnPrints(ctx)
+  const changed = PLAN_COLUMNS.filter((key) => record.fields[key] !== prints[key])
+  if (changed.length === 0) return null
+  const now = headState(ctx).stage
+  const before = record.head ? record.head.stage ?? null : null
+  const warns = lengthWarnings(ctx).filter((w) => changed.includes(w.key)).map((w) => w.text)
+  const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map((key) => columnText(key, planColumnLines(ctx, key)))]
+  if (before !== null && now !== null && before !== now) blocks.push(STAGE_CHANGED_LINE(ctx))
+  return { text: blocks.join('\n\n'), full: false, warns }
+}
+
+function stateDirOf(ctx, env) {
+  try { return path.join(absoluteGitDir(ctx.root, { env }), STATE_DIR) } catch { return null }
+}
+
+function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false, host = null } = {}) {
   let root = null
   try {
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
@@ -1021,22 +1213,25 @@ function runSessionStart({ input, env = process.env, writeStdout = (value) => pr
     root = ctx.root
     const sessionId = sessionIdOf(input)
     if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx)
+    writeSessionFile(ctx, input, host, env)
     writeStdout(hookJson('SessionStart', buildFullText(ctx, { maxEnvelopeBytes, splitMemory })))
   } catch (error) { writeStdout(hookJson('SessionStart', failText(error, root))) }
   return 0
 }
 
 // The memory index as its own hook output. Session start (compact included) always carries it; a turn
-// carries it only for a session that has no record of being shown it, or that has no session id at all,
-// which is when the full text is sent on a turn. Its record is a file of its own: this hook and the
-// full-text hook run side by side.
+// carries it only for a session that has no record of being shown it. Without a session id a turn says
+// nothing: nothing is repeated every turn. Its record is a file of its own: this hook and the full-text
+// hook run side by side.
 function runMemory({ input, event, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
   let root = null
   try {
+    if (event === 'UserPromptSubmit' && isChecker(env)) return 0
+    const sessionId = sessionIdOf(input)
+    if (event === 'UserPromptSubmit' && !sessionId) return 0
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
     if (!ctx.enabled || !ctx.settings.memory) return 0
     root = ctx.root
-    const sessionId = sessionIdOf(input)
     const file = sessionId ? recordPath(`${sessionId}:memory`, ctx.root, env) : null
     if (event === 'UserPromptSubmit' && file && fs.existsSync(file)) return 0
     if (file) writeRecord(file, { version: RECORD_VERSION, session_id: sessionId, root: ctx.root, shown: 'memory', updated_at: new Date().toISOString() })
@@ -1045,23 +1240,30 @@ function runMemory({ input, event, env = process.env, writeStdout = (value) => p
   return 0
 }
 
+// A turn carries no goal and no checklist. It says only what the session has not seen: plan columns
+// changed outside a hooked edit (the whole text for a session never shown this folder), the length and
+// head-shape warnings while they hold, and check findings not injected yet. Otherwise nothing.
 function runTurn({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
   let root = null
   try {
+    if (isChecker(env)) return 0
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
     if (!ctx.enabled) return 0
     root = ctx.root
+    const parts = []
     const sessionId = sessionIdOf(input)
-    const record = sessionId ? readRecord(recordPath(sessionId, ctx.root, env)) : null
-    const prints = ctx.plan.planRel ? columnPrints(ctx) : {}
-    const pending = record && record.pendingCleanup && prints['지시'] === record.pendingCleanup.directives ? record.pendingCleanup : null
-    if (!record || record.fingerprint !== fingerprintOf(ctx)) {
-      if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx, { pendingCleanup: pending })
-      const full = buildFullText(ctx, { maxEnvelopeBytes, splitMemory })
-      writeStdout(hookJson('UserPromptSubmit', pending ? `${full}\n\n${STAGE_PENDING_WARN}` : full))
-    } else {
-      writeStdout(hookJson('UserPromptSubmit', renderShortText(ctx, pending ? [STAGE_PENDING_WARN] : [])))
+    let delta = null
+    if (sessionId) {
+      const file = recordPath(sessionId, ctx.root, env)
+      delta = planDelta(ctx, readRecord(file), { maxEnvelopeBytes, splitMemory })
+      if (delta) {
+        writeFullRecord(file, input, ctx)
+        parts.push(delta.text)
+      }
     }
+    if (!delta || !delta.full) parts.push(warningText(ctx, delta ? delta.warns : []))
+    const text = withFindings(parts, { dir: stateDirOf(ctx, env), env, maxEnvelopeBytes, eventName: 'UserPromptSubmit' })
+    if (text) writeStdout(hookJson('UserPromptSubmit', text))
   } catch (error) { writeStdout(hookJson('UserPromptSubmit', failText(error, root))) }
   return 0
 }
@@ -1262,66 +1464,72 @@ function configuredCheckpoints(startDir) {
   }
 }
 
-function runCheckpoint({ input, env, commands, writeStdout }) {
-  // Config trouble is already reported by session-start and turn; a shell call must stay silent.
+// The reminder right after a checkpoint command, or null. Config trouble is already reported by
+// session-start and turn; a shell call stays silent about it.
+function checkpointText({ input, env, commands }) {
   try {
     const cwd = startDirFromInput(input)
     if (matchCommands(commands, DEFAULT_CHECKPOINT_COMMANDS) === null) {
       const custom = configuredCheckpoints(cwd)
-      if (custom === null || matchCommands(commands, custom) === null) return
+      if (custom === null || matchCommands(commands, custom) === null) return null
     }
     // a possible checkpoint: only now ask git
     const settings = loadWorkContextConfig({ repoRoot: cwd, env })
-    if (!settings.enabled || !settings.plans) return
+    if (!settings.enabled || !settings.plans) return null
     const hit = matchCommands(commands, settings.checkpointCommands)
-    if (!hit) return
-    if (!resolveActivePlan({ config: settings, env }).planRel) return
-    writeStdout(hookJson('PostToolUse', [`WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`, checklistText()].join('\n')))
-  } catch { /* never block a shell call */ }
+    if (!hit) return null
+    const ctx = loadContext({ startDir: cwd, env })
+    if (!ctx.plan.planRel) return null
+    const ask = ctx.statusParsed && ctx.statusParsed.errors.length === 0 && ctx.statusParsed.format === 'new'
+      ? `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(PR 본문). plan.md 의 지금 줄이 지금과 맞는가`
+      : `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`
+    return [ask, checklistText()].join('\n')
+  } catch { return null }
 }
 
-const STAGE_CHANGED_LINE = '단계가 바뀌었다 — 지시 칸에서 끝난 지시를 걷어 내고, 점검 질문에 답해 status.md 머리 점검 줄을 고쳐 쓴다.'
-const STAGE_PENDING_WARN = 'WORK_CONTEXT_WARN: 단계가 바뀐 뒤 지시 칸을 아직 고치지 않았다 — 이번 턴에 끝난 지시를 걷어 낸다'
+// An edit of the plan folder's own files: the columns this session has not been shown, or null.
+function planEditText({ input, candidates, env, maxEnvelopeBytes, splitMemory }) {
+  const ctx = loadContext({ startDir: startDirFromInput(input), env })
+  if (!ctx.enabled || !ctx.plan.planRel) return { ctx, text: null }
+  const touches = candidates.some((filePath) => [ctx.injectAbs, ctx.statusAbs, ctx.planMdAbs].some((target) => target && sameFile(ctx.root, filePath, target)))
+  if (!touches) return { ctx, text: null }
+  const sessionId = sessionIdOf(input)
+  const file = sessionId ? recordPath(sessionId, ctx.root, env) : null
+  const delta = planDelta(ctx, file ? readRecord(file) : null, { maxEnvelopeBytes, splitMemory })
+  if (delta && file) writeFullRecord(file, input, ctx)
+  return { ctx, text: delta ? delta.text : null }
+}
 
+// After every tool call. A plan-file edit re-injects what changed, a checkpoint command reminds, and
+// findings not injected yet go out. A call that is none of these ends after two stats of the check files.
 function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
-  // A call that edits files (apply_patch text in any shape) is an edit, whatever else it looks like.
-  const candidates = collectEditCandidates(input?.tool_input)
-  if (candidates.length === 0) {
-    const commands = shellCommandsOf(input?.tool_input)
-    if (commands) runCheckpoint({ input, env, commands, writeStdout })
-    return 0
-  }
+  const parts = []
   let root = null
+  let dir = null
   try {
-    const ctx = loadContext({ startDir: startDirFromInput(input), env })
-    if (!ctx.enabled) return 0
-    root = ctx.root
-    if (!ctx.plan.planRel) return 0
-    const touches = candidates.some((filePath) => [ctx.injectAbs, ctx.statusAbs].some((target) => target && sameFile(ctx.root, filePath, target)))
-    if (!touches) return 0
-    const sessionId = sessionIdOf(input)
-    const file = sessionId ? recordPath(sessionId, ctx.root, env) : null
-    const record = file ? readRecord(file) : null
-    if (!record || !record.fields || typeof record.fields !== 'object' || record.plan_folder !== ctx.plan.planRel) {
-      // Nothing known about what this session was shown for this plan folder: send everything.
-      if (file) writeFullRecord(file, input, ctx)
-      writeStdout(hookJson('PostToolUse', buildFullText(ctx, { maxEnvelopeBytes, splitMemory })))
-      return 0
+    // A call that edits files (apply_patch text in any shape) is an edit, whatever else it looks like.
+    const candidates = collectEditCandidates(input?.tool_input)
+    // Read, Grep and the like carry file paths too: only a path named like a plan file is worth a git call
+    const planNamed = candidates.some((candidate) => [STATUS_FILE, INJECT_FILE, PLAN_FILE].includes(path.basename(candidate)))
+    if (candidates.length === 0) {
+      const commands = shellCommandsOf(input?.tool_input)
+      if (commands) parts.push(checkpointText({ input, env, commands }))
+    } else if (planNamed) {
+      const { ctx, text } = planEditText({ input, candidates, env, maxEnvelopeBytes, splitMemory })
+      root = ctx.enabled ? ctx.root : null
+      parts.push(text)
     }
-    const prints = columnPrints(ctx)
-    const changed = PLAN_COLUMNS.filter((key) => record.fields[key] !== prints[key])
-    const now = headState(ctx)
-    const before = record.head || null
-    const stageChanged = before !== null && before.stage !== null && now.stage !== null && before.stage !== now.stage
-    const remind = stageChanged && before.check === now.check
-    const pending = remind ? { stage: now.stage, directives: prints['지시'] } : (record.pendingCleanup && prints['지시'] === record.pendingCleanup.directives ? record.pendingCleanup : null)
-    writeFullRecord(file, input, ctx, { pendingCleanup: pending })
-    if (changed.length === 0) return 0
-    const warns = lengthWarnings(ctx).filter((w) => changed.includes(w.key)).map((w) => w.text)
-    const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map((key) => columnText(key, planColumnLines(ctx, key)))]
-    if (remind) blocks.push([STAGE_CHANGED_LINE, checklistText()].join('\n'))
-    writeStdout(hookJson('PostToolUse', blocks.join('\n\n')))
-  } catch (error) { writeStdout(hookJson('PostToolUse', failText(error, root))) }
+  } catch (error) { parts.push(failText(error, root)) }
+  try {
+    if (!isChecker(env)) {
+      const walked = gitDirByWalk(startDirFromInput(input))
+      const candidate = walked ? path.join(walked, STATE_DIR) : null
+      // only an opted-in checkout gets findings; the config is read once there is something to deliver
+      if (candidate && findingsMayBeNew(candidate) && loadWorkContextConfig({ repoRoot: startDirFromInput(input), env }).enabled) dir = candidate
+    }
+  } catch { dir = null }
+  const text = withFindings(parts, { dir, env, maxEnvelopeBytes, eventName: 'PostToolUse' })
+  if (text) writeStdout(hookJson('PostToolUse', text))
   return 0
 }
 
@@ -1332,7 +1540,8 @@ function runRender({ mode = 'full', cwd = null, env = process.env, writeStdout =
     const ctx = loadContext({ startDir: cwd || process.cwd(), env })
     if (!ctx.enabled) return 0
     root = ctx.root
-    const text = mode === 'full' ? buildFullText(ctx) : renderShortText(ctx)
+    // short: what a turn repeats (the warnings), without findings or records
+    const text = mode === 'full' ? buildFullText(ctx) : warningText(ctx)
     // the injected text may fold the shape warnings into one line; render lists them all
     const all = mode === 'full' && ctx.shapeGrouped ? `\n\n꼴 경고 전부(주입에는 한 줄로 묶여 들어간다):\n${structureWarnings(ctx).map((item) => item.text).join('\n')}` : ''
     writeStdout(`${text}${all}\n`)
@@ -1364,7 +1573,7 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
+  const usage = 'usage: work-context <session-start|turn|post-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
   const MEMORY_EVENTS = { 'session-start-memory': 'SessionStart', 'turn-memory': 'UserPromptSubmit' }
   try {
     if (command === 'render') {
@@ -1393,7 +1602,9 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('hook input must be an object')
       if (MEMORY_EVENTS[command]) return runMemory({ input: payload, event: MEMORY_EVENTS[command], env, writeStdout: out })
       const splitMemory = argv.slice(1).includes('--split-memory')
-      if (command === 'session-start') return runSessionStart({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
+      const hostAt = argv.indexOf('--host')
+      const host = hostAt > 0 && argv[hostAt + 1] ? argv[hostAt + 1] : null
+      if (command === 'session-start') return runSessionStart({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory, host })
       if (command === 'turn') return runTurn({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
       return runPostEdit({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
     }
@@ -1411,5 +1622,5 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   }
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, renderShortText, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
+module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
 if (require.main === module) process.exitCode = runCli()
