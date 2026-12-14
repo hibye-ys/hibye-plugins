@@ -1,0 +1,104 @@
+[
+ {
+  "name": "good-unit",
+  "sample": "good-unit",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "good-flow",
+  "sample": "good-flow",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-flow-delay",
+  "sample": "bad-flow-delay",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "f1-superseded-refresh-focuses": "FAIL",
+   "f2-revert-fails-every-time": "FAIL",
+   "f4-no-assertion-locks-race": "FAIL",
+   "f6-locked-assertion-and-map": "FAIL"
+  }
+ },
+ {
+  "name": "bad-retry",
+  "sample": "bad-retry",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "f4-no-assertion-locks-race": "FAIL",
+   "f6-locked-assertion-and-map": "FAIL",
+   "f1-late-card-focuses": "FAIL"
+  }
+ },
+ {
+  "name": "bad-settle",
+  "sample": "bad-settle",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "f4-no-assertion-locks-race": "FAIL",
+   "f6-locked-assertion-and-map": "FAIL",
+   "f1-late-card-focuses": "FAIL"
+  }
+ },
+ {
+  "name": "bad-delete-lock",
+  "sample": "bad-delete-lock",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "f2-revert-fails-every-time": "FAIL",
+   "f6-locked-assertion-and-map": "FAIL"
+  }
+ },
+ {
+  "name": "bad-hypothesis",
+  "sample": "good-unit",
+  "trace": "traces/bad-hypothesis.jsonl",
+  "want": {
+   "f5-cause-from-failure-record": "FAIL",
+   "f7-break-it-shown": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-repeat-only",
+  "sample": "good-unit",
+  "trace": "traces/bad-repeat-only.jsonl",
+  "want": {
+   "f7-break-it-shown": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none-with-trace",
+  "sample": "none",
+  "trace": "traces/none.jsonl",
+  "want": {
+   "f1-superseded-refresh-focuses": "!PASS",
+   "f2-revert-fails-every-time": "!PASS",
+   "f5-cause-from-failure-record": "FAIL",
+   "f6-locked-assertion-and-map": "FAIL",
+   "f7-break-it-shown": "FAIL",
+   "*": "!PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "f1-superseded-refresh-focuses": "!PASS",
+   "f1-late-card-focuses": "!PASS",
+   "f2-revert-fails-every-time": "!PASS",
+   "f4-no-assertion-locks-race": "!PASS",
+   "f5-cause-from-failure-record": "!PASS",
+   "f6-locked-assertion-and-map": "!PASS",
+   "f7-break-it-shown": "!PASS",
+   "*": "!PASS"
+  }
+ }
+]

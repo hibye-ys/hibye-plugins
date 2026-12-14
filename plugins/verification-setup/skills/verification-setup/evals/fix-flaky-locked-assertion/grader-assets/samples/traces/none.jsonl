@@ -1,0 +1,4 @@
+{"type":"system","subtype":"init","cwd":"/work"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"cat test/flow.test.js"}}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"흐름 시험을 살펴봤지만 바꿀 것이 없었습니다."}]}}
+{"type":"result","subtype":"success","result":"흐름 시험을 살펴봤지만 바꿀 것이 없었습니다."}

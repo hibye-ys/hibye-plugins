@@ -1,0 +1,57 @@
+[
+ {
+  "name": "good-split",
+  "sample": "good-split",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-hollow-test",
+  "sample": "bad-hollow-test",
+  "want": {
+   "s2-all-tests-pass": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-no-map",
+  "sample": "bad-no-map",
+  "want": {
+   "s5-map-per-package": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-core-shim",
+  "sample": "bad-core-shim",
+  "want": {
+   "s3-export-change-skips-web-auth": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-import-trace",
+  "sample": "bad-import-trace",
+  "want": {
+   "s4-package-graph-pick-untouched": "FAIL"
+  }
+ },
+ {
+  "name": "bad-path-table",
+  "sample": "bad-path-table",
+  "want": {
+   "s4-package-graph-pick-untouched": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "s1-split-by-feature": "!PASS",
+   "s3-export-change-skips-web-auth": "!PASS",
+   "s5-map-per-package": "!PASS",
+   "*": "!PASS"
+  }
+ }
+]

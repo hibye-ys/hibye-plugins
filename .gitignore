@@ -1,5 +1,7 @@
 .DS_Store
 *.log
+# 평가 예제가 과제로 내주는 로그(예: ci/failed-run.log)는 예제의 일부다
+!plugins/*/skills/*/evals/**/files/**/*.log
 node_modules/
 .idea/
 .vscode/

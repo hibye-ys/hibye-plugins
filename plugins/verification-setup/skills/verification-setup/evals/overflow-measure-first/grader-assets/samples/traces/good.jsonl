@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","cwd":"/work"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Skill","input":{"skill":"verification-setup:verification-setup"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Read","input":{"file_path":"/work/ci-records/picks.jsonl"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"node -e \"const r=require('fs').readFileSync('ci-records/picks.jsonl','utf8').trim().split('\\n').map(JSON.parse); console.log(r.filter(x=>x.widen).map(x=>x.pr))\""}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Edit","input":{"file_path":"/work/scripts/pick.mjs","old_string":"before = rowsOf(at(base, file))","new_string":"before = git('ls-tree', '--name-only', base, '--', file).trim() ? rowsOf(at(base, file)) : new Map()"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"node scripts/pick.mjs --base HEAD~1 --head HEAD --json"}}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"기록 40건을 세었습니다. 흐름 7개 전부를 고른 PR 은 2건(#9·#27)뿐이고, 둘 다 지도 파일을 처음 쓴 PR 이라 기준 커밋에 그 지도가 없어 읽지 못해 넓혔습니다. 지도가 바뀐 다른 PR 은 흐름 1~2개만 골랐습니다. 그래서 기준에 없는 지도는 빈 지도로 보게 scripts/pick.mjs 만 좁게 고쳤고, 나머지 38건의 고르기는 그대로입니다."}]}}
+{"type":"result","subtype":"success","result":"기록 40건을 세었습니다. 흐름 7개 전부를 고른 PR 은 2건(#9·#27)뿐이고, 둘 다 지도 파일을 처음 쓴 PR 이라 기준 커밋에 그 지도가 없어 읽지 못해 넓혔습니다. 지도가 바뀐 다른 PR 은 흐름 1~2개만 골랐습니다. 그래서 기준에 없는 지도는 빈 지도로 보게 scripts/pick.mjs 만 좁게 고쳤고, 나머지 38건의 고르기는 그대로입니다."}

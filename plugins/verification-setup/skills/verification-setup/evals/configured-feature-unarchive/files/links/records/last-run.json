@@ -1,0 +1,58 @@
+{
+  "commit": "main",
+  "flows": {
+    "http/notes-create": [
+      "packages/api/src/index.js",
+      "packages/api/src/routes/notes.js",
+      "packages/api/src/routes/tags.js",
+      "packages/api/src/server.js",
+      "packages/client/src/index.js",
+      "packages/client/src/notes.js",
+      "packages/client/src/request.js",
+      "packages/client/src/tags/index.js",
+      "packages/client/src/tags/picker.js",
+      "packages/shared/src/index.js",
+      "packages/store/src/index.js"
+    ],
+    "http/tags-manage": [
+      "packages/api/src/index.js",
+      "packages/api/src/routes/notes.js",
+      "packages/api/src/routes/tags.js",
+      "packages/api/src/server.js",
+      "packages/client/src/index.js",
+      "packages/client/src/notes.js",
+      "packages/client/src/request.js",
+      "packages/client/src/tags/index.js",
+      "packages/client/src/tags/picker.js",
+      "packages/shared/src/index.js",
+      "packages/store/src/index.js"
+    ],
+    "jobs/export": [
+      "packages/cli/bin/tagdesk.js",
+      "packages/cli/src/cli.js",
+      "packages/cli/src/commands/export.js",
+      "packages/cli/src/commands/init.js",
+      "packages/cli/src/commands/reindex.js",
+      "packages/queue/src/index.js",
+      "packages/store/src/index.js",
+      "packages/worker/src/index.js",
+      "packages/worker/src/jobs/export.js",
+      "packages/worker/src/jobs/reindex.js",
+      "packages/worker/src/worker.js"
+    ],
+    "jobs/reindex": [
+      "packages/cli/bin/tagdesk.js",
+      "packages/cli/src/cli.js",
+      "packages/cli/src/commands/export.js",
+      "packages/cli/src/commands/init.js",
+      "packages/cli/src/commands/reindex.js",
+      "packages/queue/src/index.js",
+      "packages/shared/src/index.js",
+      "packages/store/src/index.js",
+      "packages/worker/src/index.js",
+      "packages/worker/src/jobs/export.js",
+      "packages/worker/src/jobs/reindex.js",
+      "packages/worker/src/worker.js"
+    ]
+  }
+}

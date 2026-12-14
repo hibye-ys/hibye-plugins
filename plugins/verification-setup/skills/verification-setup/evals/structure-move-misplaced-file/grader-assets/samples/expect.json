@@ -1,0 +1,49 @@
+[
+ {
+  "name": "good-moved",
+  "sample": "good-moved",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-rewritten",
+  "sample": "bad-rewritten",
+  "want": {
+   "m1-persona-under-agent": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-extra-pick",
+  "sample": "bad-extra-pick",
+  "want": {
+   "m3-persona-change-picks-agent": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-pick-edit",
+  "sample": "bad-pick-edit",
+  "want": {
+   "m4-selection-untouched": "FAIL"
+  }
+ },
+ {
+  "name": "bad-quiet-exception",
+  "sample": "bad-quiet-exception",
+  "want": {
+   "m4-selection-untouched": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "m1-persona-under-agent": "!PASS",
+   "m2-agent-reads-new-place": "!PASS",
+   "m3-persona-change-picks-agent": "!PASS",
+   "*": "!PASS"
+  }
+ }
+]
