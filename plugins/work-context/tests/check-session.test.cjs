@@ -288,3 +288,72 @@ test('check session (WORK_CONTEXT_ROLE=checker): it gets the session-start text,
   // the work session still gets the finding
   assert.match(text(tool(repo, sid('k3'))), /WORK_CONTEXT 점검 지적 1건/)
 })
+
+// --- enforcement: completion review before 끝남, a check session that stopped checking ---------------
+const statusOf = (repo) => path.join(repo.dir, 'status.md')
+const toDone = (repo) => ({ file_path: statusOf(repo), old_string: '상태: 진행', new_string: '상태: 끝남' })
+const preEdit = (repo, tool_name, tool_input, env) => hook(repo, 'pre-edit', { session_id: sid('pe'), cwd: repo.root, hook_event_name: 'PreToolUse', tool_name, tool_input }, env)
+const denied = (stdout) => stdout ? JSON.parse(stdout).hookSpecificOutput : null
+const attach = (repo, at = new Date().toISOString()) => { const dir = stateDir(repo); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'checker.json'), JSON.stringify({ session_id: 's', last_line: 1, at })) }
+const addReview = (repo, rev, verdict) => addFinding(repo, { id: `R-${rev}-${verdict}-${++counter}`, kind: 'review', text: '', review: { verdict, rev, criteria: [] } })
+
+test('pre-edit: turning 상태 into 끝남 is denied until the plan revision has a passing review, only with a check session attached', t => {
+  const repo = makeRepo(t)
+  assert.equal(preEdit(repo, 'Edit', toDone(repo)), '', 'no check session: nothing to wait for')
+  attach(repo)
+  const first = denied(preEdit(repo, 'Edit', toDone(repo)))
+  assert.equal(first.permissionDecision, 'deny')
+  assert.match(first.permissionDecisionReason, /개정 1 의 완료 검토 통과가 없다/)
+  assert.match(first.permissionDecisionReason, /check-session\.mjs reviews --rev/)
+  addReview(repo, '1', 'fail')
+  assert.match(denied(preEdit(repo, 'Write', { file_path: statusOf(repo), content: NEW_STATUS('fixture-branch').replace('상태: 진행', '상태: 끝남') })).permissionDecisionReason, /마지막 완료 검토 R-1-fail-\d+ 가 불통과/)
+  addReview(repo, '0', 'pass')
+  assert.equal(denied(preEdit(repo, 'Edit', toDone(repo))).permissionDecision, 'deny', 'a pass for an earlier revision does not close this one')
+  addReview(repo, '1', 'pass')
+  assert.equal(preEdit(repo, 'Edit', toDone(repo)), '')
+  assert.equal(preEdit(repo, 'MultiEdit', { file_path: statusOf(repo), edits: [{ old_string: '맡은 쪽: claude', new_string: '맡은 쪽: codex' }] }), '', 'other edits pass')
+  assert.equal(preEdit(repo, 'Edit', toDone(repo), { WORK_CONTEXT_ROLE: 'checker' }), '')
+})
+
+test('pre-edit: other files, a status.md with no plan.md beside it, and an already-closed status pass', t => {
+  const repo = makeRepo(t)
+  attach(repo)
+  assert.equal(preEdit(repo, 'Edit', { file_path: path.join(repo.dir, 'plan.md'), old_string: '진행 |', new_string: '끝남 |' }), '')
+  const loose = path.join(repo.root, 'notes', 'status.md')
+  fs.mkdirSync(path.dirname(loose), { recursive: true })
+  fs.writeFileSync(loose, '상태: 진행\n')
+  assert.equal(preEdit(repo, 'Edit', { file_path: loose, old_string: '상태: 진행', new_string: '상태: 끝남' }), '')
+  fs.writeFileSync(statusOf(repo), NEW_STATUS('fixture-branch').replace('상태: 진행', '상태: 끝남'))
+  assert.equal(preEdit(repo, 'Edit', { file_path: statusOf(repo), old_string: '맡은 쪽: claude', new_string: '맡은 쪽: codex' }), '')
+})
+
+test('post-edit: a host that cannot deny (apply_patch) is warned after closing without a passing review', t => {
+  const repo = makeRepo(t)
+  const session_id = sid('pe2')
+  start(repo, session_id)
+  attach(repo)
+  fs.writeFileSync(statusOf(repo), NEW_STATUS('fixture-branch').replace('상태: 진행', '상태: 끝남'))
+  const patch = { input: `*** Begin Patch\n*** Update File: ${PLAN_REL}/status.md\n@@\n-상태: 진행\n+상태: 끝남\n*** End Patch` }
+  assert.match(text(tool(repo, session_id, 'apply_patch', patch)), /WORK_CONTEXT_WARN: 완료 검토 통과 없이 상태를 끝남으로 바꿨다 — 개정 1 의 완료 검토 통과가 없다/)
+  addReview(repo, '1', 'pass')
+  assert.doesNotMatch(tool(repo, session_id, 'apply_patch', patch), /완료 검토 통과 없이/)
+})
+
+test('stale check session: a turn and a tool call warn once an hour while the last finished check is over an hour old and none runs', t => {
+  const repo = makeRepo(t)
+  const session_id = sid('st')
+  start(repo, session_id)
+  assert.equal(turn(repo, session_id), '', 'no check session attached')
+  attach(repo, new Date(Date.now() - 20 * 60000).toISOString())
+  assert.equal(turn(repo, session_id), '', 'checked 20 minutes ago')
+  attach(repo, new Date(Date.now() - 95 * 60000).toISOString())
+  fs.writeFileSync(path.join(stateDir(repo), 'checker.lock'), JSON.stringify({ at: new Date().toISOString(), pid: 1 }))
+  assert.equal(turn(repo, session_id), '', 'a check is running now')
+  fs.rmSync(path.join(stateDir(repo), 'checker.lock'))
+  assert.match(text(turn(repo, session_id)), /^WORK_CONTEXT_WARN: 점검 세션이 9[45]분째 점검을 끝내지 않았다/)
+  assert.equal(turn(repo, session_id), '', 'said once')
+  assert.equal(tool(repo, session_id), '', 'not again after a tool call')
+  fs.rmSync(path.join(stateDir(repo), 'checker-warned.json'))
+  assert.match(text(tool(repo, session_id)), /점검 세션이 9[45]분째/)
+  assert.equal(turn(repo, session_id, { WORK_CONTEXT_ROLE: 'checker' }), '')
+})

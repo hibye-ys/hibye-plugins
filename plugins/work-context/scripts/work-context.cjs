@@ -1262,6 +1262,7 @@ function runTurn({ input, env = process.env, writeStdout = (value) => process.st
       }
     }
     if (!delta || !delta.full) parts.push(warningText(ctx, delta ? delta.warns : []))
+    parts.push(checkerStaleText(stateDirOf(ctx, env)))
     const text = withFindings(parts, { dir: stateDirOf(ctx, env), env, maxEnvelopeBytes, eventName: 'UserPromptSubmit' })
     if (text) writeStdout(hookJson('UserPromptSubmit', text))
   } catch (error) { writeStdout(hookJson('UserPromptSubmit', failText(error, root))) }
@@ -1518,12 +1519,14 @@ function runPostEdit({ input, env = process.env, writeStdout = (value) => proces
       const { ctx, text } = planEditText({ input, candidates, env, maxEnvelopeBytes, splitMemory })
       root = ctx.enabled ? ctx.root : null
       parts.push(text)
+      if (!isChecker(env)) parts.push(closedWithoutReviewText(candidates, startDirFromInput(input)))
     }
   } catch (error) { parts.push(failText(error, root)) }
   try {
     if (!isChecker(env)) {
       const walked = gitDirByWalk(startDirFromInput(input))
       const candidate = walked ? path.join(walked, STATE_DIR) : null
+      parts.push(checkerStaleText(candidate))
       // only an opted-in checkout gets findings; the config is read once there is something to deliver
       if (candidate && findingsMayBeNew(candidate) && loadWorkContextConfig({ repoRoot: startDirFromInput(input), env }).enabled) dir = candidate
     }
@@ -1531,6 +1534,118 @@ function runPostEdit({ input, env = process.env, writeStdout = (value) => proces
   const text = withFindings(parts, { dir, env, maxEnvelopeBytes, eventName: 'PostToolUse' })
   if (text) writeStdout(hookJson('PostToolUse', text))
   return 0
+}
+
+// --- enforcement: a completion review before 끝남, and a check session that stopped checking ---------
+// Only a worktree with a check session attached (checker.json or checker.lock in <git-dir>/work-context/).
+// The check session writes checker.json at the end of each check; a review is a findings.jsonl line of
+// kind review whose review.rev is the plan revision (plan.md '개정:' line) and whose verdict is pass.
+const CHECKER_FILE = 'checker.json'
+const CHECKER_LOCK = 'checker.lock'
+const CHECKER_WARNED_FILE = 'checker-warned.json'
+const CHECKER_STALE_MS = 60 * 60 * 1000
+const DONE_LINE = /^상태:\s*끝남/m
+
+function readJsonSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
+}
+
+const checkerAttached = (dir) => Boolean(dir) && (fs.existsSync(path.join(dir, CHECKER_FILE)) || fs.existsSync(path.join(dir, CHECKER_LOCK)))
+
+// The revision on plan.md beside status.md: a string, null when plan.md has no '개정:' line, undefined
+// when there is no plan.md (then the file is no plan folder's status).
+function planRevisionBeside(statusFile) {
+  let text
+  try { text = fs.readFileSync(path.join(path.dirname(statusFile), PLAN_FILE), 'utf8') } catch { return undefined }
+  const found = /^개정:\s*([^\s·]+)/m.exec(text)
+  return found ? found[1] : null
+}
+
+function lastReview(dir, rev) {
+  let found = null
+  let text = ''
+  try { text = fs.readFileSync(path.join(dir, FINDINGS_FILE), 'utf8') } catch { return null }
+  for (const line of text.split('\n')) {
+    let item
+    try { item = JSON.parse(line) } catch { continue }
+    if (!item || item.kind !== 'review' || !item.review) continue
+    if (rev === null || String(item.review.rev) === String(rev)) found = { id: item.id, verdict: item.review.verdict, rev: item.review.rev }
+  }
+  return found
+}
+
+// Why closing is not allowed yet, or null (review passed, or no check session attached, or no plan folder).
+function closeBlocker(dir, statusFile) {
+  if (!checkerAttached(dir)) return null
+  const rev = planRevisionBeside(statusFile)
+  if (rev === undefined) return null
+  const review = lastReview(dir, rev)
+  if (review && review.verdict === 'pass') return null
+  const label = rev === null ? '계획' : `개정 ${rev}`
+  return review ? `${label} 의 마지막 완료 검토 ${review.id} 가 불통과` : `${label} 의 완료 검토 통과가 없다`
+}
+
+function editedText(toolInput, current) {
+  if (typeof toolInput.content === 'string') return toolInput.content
+  let text = current
+  for (const change of Array.isArray(toolInput.edits) ? toolInput.edits : [toolInput]) {
+    if (!change || typeof change.old_string !== 'string' || typeof change.new_string !== 'string') continue
+    text = change.replace_all ? text.split(change.old_string).join(change.new_string) : text.replace(change.old_string, () => change.new_string)
+  }
+  return text
+}
+
+const CLOSE_HOW = '점검 세션에 그 개정의 완료 검토를 요청하고, watchdog 의 `check-session.mjs reviews --rev <개정>` 이 통과를 낼 때 끝남으로 바꾼다'
+
+// Before an Edit/Write/MultiEdit of a plan folder's status.md: an edit that turns 상태 into 끝남 without a
+// passing completion review is denied. Anything else, and any failure here, lets the edit through.
+function runPreEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
+  try {
+    if (isChecker(env)) return 0
+    const toolInput = input && input.tool_input
+    const target = toolInput && typeof toolInput.file_path === 'string' ? toolInput.file_path : null
+    if (!target || path.basename(target) !== STATUS_FILE) return 0
+    const abs = path.resolve(startDirFromInput(input), target)
+    let current = ''
+    try { current = fs.readFileSync(abs, 'utf8') } catch { current = '' }
+    if (DONE_LINE.test(current) || !DONE_LINE.test(editedText(toolInput, current))) return 0
+    const walked = gitDirByWalk(path.dirname(abs))
+    const reason = closeBlocker(walked ? path.join(walked, STATE_DIR) : null, abs)
+    if (!reason) return 0
+    writeStdout(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `상태를 끝남으로 바꾸기 전에 점검 세션의 완료 검토 통과가 필요하다 — ${reason}. ${CLOSE_HOW}.` } })}\n`)
+  } catch { /* a hook failure never blocks an edit */ }
+  return 0
+}
+
+// After an edit (hosts that cannot deny one): the status file now says 끝남 without a passing review.
+function closedWithoutReviewText(candidates, startDir) {
+  for (const candidate of candidates) {
+    if (path.basename(candidate) !== STATUS_FILE) continue
+    const abs = path.resolve(startDir, candidate)
+    let text = ''
+    try { text = fs.readFileSync(abs, 'utf8') } catch { continue }
+    if (!DONE_LINE.test(text)) continue
+    const walked = gitDirByWalk(path.dirname(abs))
+    const reason = closeBlocker(walked ? path.join(walked, STATE_DIR) : null, abs)
+    if (reason) return `WORK_CONTEXT_WARN: 완료 검토 통과 없이 상태를 끝남으로 바꿨다 — ${reason}. 상태를 되돌리고 ${CLOSE_HOW}.`
+  }
+  return null
+}
+
+// A check session attached here that has not finished a check for over an hour, and none is running:
+// said once, then again an hour later while it holds.
+function checkerStaleText(dir, now = Date.now()) {
+  if (!dir) return null
+  const checker = readJsonSafe(path.join(dir, CHECKER_FILE))
+  const at = checker ? Date.parse(checker.at) : NaN
+  if (!Number.isFinite(at) || now - at <= CHECKER_STALE_MS) return null
+  const lock = readJsonSafe(path.join(dir, CHECKER_LOCK))
+  const lockAt = lock ? Date.parse(lock.at) : NaN
+  if (Number.isFinite(lockAt) && now - lockAt <= CHECKER_STALE_MS) return null
+  const warned = readJsonSafe(path.join(dir, CHECKER_WARNED_FILE))
+  if (warned && warned.checker_at === checker.at && now - Date.parse(warned.at) < CHECKER_STALE_MS) return null
+  try { writeJsonFile(path.join(dir, CHECKER_WARNED_FILE), { checker_at: checker.at, at: new Date(now).toISOString() }) } catch { /* said again next time */ }
+  return `WORK_CONTEXT_WARN: 점검 세션이 ${Math.round((now - at) / 60000)}분째 점검을 끝내지 않았다(마지막 ${checker.at}) — 점검 세션이 살아 있는지 보고, 닫혔으면 같은 worktree 에 WORK_CONTEXT_ROLE=checker 로 다시 띄운다.`
 }
 
 function runRender({ mode = 'full', cwd = null, env = process.env, writeStdout = (value) => process.stdout.write(value), writeStderr = (value) => process.stderr.write(value) } = {}) {
@@ -1573,7 +1688,7 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
+  const usage = 'usage: work-context <session-start|turn|post-edit|pre-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
   const MEMORY_EVENTS = { 'session-start-memory': 'SessionStart', 'turn-memory': 'UserPromptSubmit' }
   try {
     if (command === 'render') {
@@ -1596,6 +1711,11 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
         else throw new Error(`invalid argument ${argv[i]}`)
       }
       return runCheckMemory({ project, env, writeStdout: out, writeStderr: err })
+    }
+    if (command === 'pre-edit') {
+      let payload = null
+      try { payload = readHookInput(input) } catch { return 0 }
+      return runPreEdit({ input: payload, env, writeStdout: out })
     }
     if (command === 'session-start' || command === 'turn' || command === 'post-edit' || MEMORY_EVENTS[command]) {
       const payload = readHookInput(input)
@@ -1622,5 +1742,5 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   }
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runCli }
+module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runPreEdit, runCli }
 if (require.main === module) process.exitCode = runCli()
