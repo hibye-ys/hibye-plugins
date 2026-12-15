@@ -45,10 +45,16 @@ for (const spec of all('--spec')) {
   let text
   try { text = readFileSync(spec, 'utf8') } catch { continue }
   if (override && text.includes(override)) continue
+  const head2 = (cmd) => cmd.trim().split(/\s+/).slice(0, 2).join(' ')
+  const runs = new Map()
+  const forbids = new Map()
   text.split('\n').forEach((line, i) => {
-    if (allow.some((r) => r.test(line))) return
+    const cmds = [...line.matchAll(/`([^`]+)`/g)].map((m) => head2(m[1])).filter((c) => c.includes(' '))
+    if (allow.some((r) => r.test(line))) { for (const c of cmds) if (!forbids.has(c)) forbids.set(c, i + 1); return }
+    for (const c of cmds) if (!runs.has(c)) runs.set(c, i + 1)
     if (broad.some((r) => r.test(line))) out.push(`지시서 넓은 검증 ${path.basename(spec)}:${i + 1} ${line.trim().slice(0, 90)}`)
   })
+  if (allow.length) for (const [c, at] of forbids) if (runs.has(c)) out.push(`지시서 모순 ${path.basename(spec)}:${runs.get(c)}·${at} — \`${c}\` 를 돌리라는 줄과 돌리지 말라는 줄이 함께 있다`)
 }
 
 const hand = all('--hand').map((r) => new RegExp(r))

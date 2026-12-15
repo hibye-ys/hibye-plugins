@@ -8,6 +8,20 @@ const prsAt = process.argv.indexOf('--prs')
 const prState = readPrs(prsAt >= 0 ? process.argv[prsAt + 1] : undefined)
 const waitChecks = readWaitChecks(planPath)
 const out = table.bad.map((b) => `${b.id}: 칸 수가 머리와 다름(${b.cells}/${b.head}) — ${b.line}번 줄`)
+const seen = new Map()
+for (const r of table.rows) {
+  if (seen.has(r.id)) out.push(`${r.id}: 같은 id 줄이 둘 — ${seen.get(r.id)}·${r.line}번 줄`)
+  else seen.set(r.id, r.line)
+  if (!r.state.trim()) out.push(`${r.id}: 상태칸이 비었다 — ${r.line}번 줄`)
+}
+const prefix = (id) => id.replace(/[0-9][A-Za-z0-9-]*$/, '')
+const prefixes = new Set(table.rows.map((r) => prefix(r.id)).filter(Boolean))
+for (const r of table.rows) {
+  for (const m of `${r.what} ${r.state}`.matchAll(/(?:→|->)\s*([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*)/g)) {
+    const ref = m[1]
+    if (!byId.has(ref) && prefixes.has(prefix(ref)) && /\d/.test(ref)) out.push(`${ref}: 줄 없음(${r.id} 에서 가리킴)`)
+  }
+}
 for (const r of rows) {
   if (/^끝남|^버림/.test(r.state)) continue
   for (const m of r.state.matchAll(/#(\d+)([^·|]{0,14})/g)) {

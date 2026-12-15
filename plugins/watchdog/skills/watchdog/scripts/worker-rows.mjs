@@ -20,6 +20,7 @@ for (const w of readWorkers(arg('--workers'))) {
   const last = w.lastActivityAt ? Date.parse(w.lastActivityAt) : NaN
   const idle = Number.isFinite(last) && last < now - idleMs ? ` · 마지막 활동 ${Math.round((now - last) / 60000)}분 전` : ''
   if (text === null && idle) text = `${w.name}: 활동이 멈춤`
+  if (text === null && !Number.isFinite(last)) text = `${w.name}: 활동 시각 없음 — 일꾼 화면을 대조한다(못 보면 확인 불가)`
   if (text !== null) out.push(text + idle)
 }
 console.log(out.length ? out.join('\n') : '없음')

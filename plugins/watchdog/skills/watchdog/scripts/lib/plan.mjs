@@ -16,8 +16,9 @@ export function cells(line) {
 // 과업 표를 머리 칸 이름으로 읽는다. 머리에 선행(의존)·상태 칸이 있는 표만 과업 표다.
 // 머리 이름을 못 알아보는 다섯 칸 이상 표는 옛 자리(넷째 칸 선행·다섯째 칸 상태)로 읽는다.
 // 칸이 모자란 줄은 죽지 않고 bad 에 모은다.
-export function readTable(planPath) {
-  const lines = readFileSync(planPath, 'utf8').split('\n')
+export const readTable = (planPath) => readTableText(readFileSync(planPath, 'utf8'))
+export function readTableText(text) {
+  const lines = text.split('\n')
   const rows = []
   const bad = []
   for (let i = 0; i < lines.length; i++) {
@@ -61,6 +62,16 @@ export function readHead(statusPath) {
 
 export const isDone = (state) => /^끝남/.test(state)
 
+// spec.md 결정 칸의 줄(새 꼴): "- D3 settled: …" · "- D4 proposed: …".
+export function readSpecDecisions(specPath) {
+  const out = []
+  for (const l of readFileSync(specPath, 'utf8').split('\n')) {
+    const m = l.match(/^\s*-\s*(D\d+)\s+(settled|proposed)\s*:\s*(.*)$/)
+    if (m) out.push({ no: m[1], kind: m[2], text: m[3] })
+  }
+  return out
+}
+
 export function openDeps(row, rows) {
   const byId = new Map(rows.map((r) => [r.id, r.state]))
   const refs = [...new Set((row.deps.match(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g) ?? []).filter((x) => byId.has(x)))]
@@ -95,7 +106,9 @@ export function matchRow(name, ids) {
   let best = null
   for (const id of ids) {
     const k = id.toLowerCase()
-    if (n === k || (n.startsWith(k) && !/[a-z0-9]/.test(n[k.length]))) {
+    const rest = n.slice(k.length)
+    const suffix = /\d$/.test(k) && /^[a-z](?![a-z0-9])/.test(rest)
+    if (n === k || (n.startsWith(k) && (!/[a-z0-9]/.test(n[k.length]) || suffix))) {
       if (best === null || id.length > best.length) best = id
     }
   }
