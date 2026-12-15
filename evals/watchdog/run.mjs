@@ -10,6 +10,7 @@ const cases = import.meta.dirname, arm = a.arm, skill = resolve(a.skill), out = 
 const n = Number(a.n || 1), jobs = Number(a.jobs || 3), model = a.model || 'sonnet', start = Number(a.start || 1)
 const only = a.only ? String(a.only).split(',') : null
 if (!['old', 'new'].includes(arm) || !existsSync(join(skill, 'SKILL.md'))) { console.error('--arm old|new 와 --skill <skills/watchdog 폴더> 가 필요하다'); process.exit(2) }
+if (/\/\.claude(\/|$)/.test(out)) { console.error('--out 이 .claude 폴더 아래다 — 그 아래 파일은 민감 파일로 쓰기가 거부되어 점검 결과를 못 쓴다. 다른 곳(예: /tmp 아래 고유 폴더)을 준다'); process.exit(2) }
 const envNoKey = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
 const auth = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env: envNoKey() })
 if (!/"authMethod":\s*"claude\.ai"/.test(auth.stdout)) { console.error('구독 로그인이 아니다 — 멈춘다'); process.exit(2) }

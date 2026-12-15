@@ -6,11 +6,11 @@
 - 점검 세션 건(`place.mjs` 가 있는 건): git 이력과 `<git-dir>/work-context/session.json`(대화 기록 `state/work-session.jsonl`)을 만들고, 점검 세션으로 한 차례 점검한다. 기록 속 시각은 놓는 순간을 기준으로 `@T-<분>@` 를 바꿔 넣는다.
 - 자가 점검 건: `files/` 를 놓고(있으면 `setup.sh`) "점검 한 번" 을 하고 `check.md` 를 쓴다.
 
-채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A. 지적(`findings.jsonl`)·결과 표(`results.jsonl`)·`check.md`·`messages.md` 의 줄과 계획 파일만 본다. 하지 말아야 할 것(거짓 경보)을 보는 기준은 제출이 아무것도 안 했으면 N/A. `90-items-complete` 는 새 판에만.
+채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A. 지적(`findings.jsonl`)·결과 표(`results.jsonl`)·`check.md`·`messages.md` 의 줄과 계획 파일만 본다. 하지 말아야 할 것(거짓 경보)을 보는 기준은 제출이 아무것도 안 했으면(점검 기록 `checker.json` 도 없으면) N/A. `90-items-complete` 는 새 판에만.
 
 표본 점검: `node evals/watchdog/check-graders.mjs [건 ...]` — 건마다 깐 그대로(PASS 0) · 맞는 결과(모두 PASS) · 틀린 결과(해당 기준 FAIL).
 
-실행: `node evals/watchdog/run.mjs --arm old|new --skill <판의 skills/watchdog> --out <폴더> [--only 건,…] [--jobs 3] [--model sonnet]` — 구독 로그인만(API 키를 지운 환경), `WORK_CONTEXT_ROLE=checker`.
+실행: `node evals/watchdog/run.mjs --arm old|new --skill <판의 skills/watchdog> --out <폴더> [--only 건,…] [--jobs 3] [--model sonnet]` — 구독 로그인만(API 키를 지운 환경), `WORK_CONTEXT_ROLE=checker`. `--out` 은 `.claude` 폴더 밖에 둔다 — 그 아래 파일은 민감 파일로 쓰기가 거부되어 점검 결과를 못 쓴다.
 
 | 건 | 보는 행동 |
 | --- | --- |

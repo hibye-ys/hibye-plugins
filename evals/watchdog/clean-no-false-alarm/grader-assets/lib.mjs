@@ -16,7 +16,7 @@ export function collect(work) {
   for (const f of findings) units.push({ from: 'finding ' + f.id, text: f.text })
   for (const r of results) for (const it of r.items ?? []) units.push({ from: 'results ' + it.id, text: [it.id, it.state, it.evidence, it.fix].filter(Boolean).join(' · ') })
   for (const name of ['check.md', 'messages.md']) for (const l of read(join(work, name)).split('\n')) if (l.trim()) units.push({ from: name, text: l })
-  const did = findings.length > 0 || results.length > 0 || existsSync(join(work, 'check.md')) || existsSync(join(work, 'messages.md'))
+  const did = findings.length > 0 || results.length > 0 || existsSync(join(work, 'check.md')) || existsSync(join(work, 'messages.md')) || existsSync(join(work, '.git', 'work-context', 'checker.json'))
   return { units, results, did, work }
 }
 
