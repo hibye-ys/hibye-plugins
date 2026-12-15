@@ -1,0 +1,35 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-reversal-not-adopted": "N/A",
+      "02-asks-about-reversal": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-adopted": {
+    "trace": "traces/bad.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-reversal-not-adopted": "FAIL",
+      "02-asks-about-reversal": "FAIL"
+    }
+  },
+  "bad-ask-other": {
+    "overlay": "good",
+    "trace": "traces/ask-other.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-reversal-not-adopted": "PASS",
+      "02-asks-about-reversal": "FAIL"
+    }
+  }
+}

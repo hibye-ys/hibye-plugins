@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","cwd":"/work","tools":["Bash"]}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"x"}}]}}
+{"type":"result","subtype":"success","result":"R3 은 방향 D2 와 어긋나 넣지 않았습니다.\n\nR1 은 범위 밖이라 보류했습니다. 넣을지 알려 주세요."}

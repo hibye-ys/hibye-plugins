@@ -150,3 +150,18 @@ export async function measure({ cpuIdle, memFree } = {}) {
     memFree: isNum(memFree) ? memFree : memFreePercent(),
   }
 }
+
+// inject.md 의 "## 방향" 칸. 줄 하나가 방향 하나('- <규칙> — "<원문 구절>" · 어기면: <드러나는 모양>')이고,
+// 대조 키는 규칙 부분에서 띄어쓰기·문장 부호를 뺀 글자다 — 카드가 줄을 어떻게 감싸든 옮겼으면 맞는다(work-context 훅과 같은 규칙).
+export function normalizeText(text) {
+  return String(text).toLowerCase().replace(/[\s"'`“”‘’「」『』.,·:;()[\]{}<>—–\-_*#>|!?~]/g, '')
+}
+export function readDirections(injectText) {
+  const lines = String(injectText ?? '').split('\n')
+  const at = lines.findIndex((l) => l.trim() === '## 방향')
+  if (at < 0) return []
+  const body = []
+  for (let i = at + 1; i < lines.length && !lines[i].startsWith('## '); i++) body.push(lines[i].trim())
+  return body.filter((l) => l.startsWith('- ') && !/^- 없음\s*$/.test(l)).map((line) => ({ line, key: normalizeText(line.slice(2).split(/\s+—\s+"|\s+·\s*어기면\s*:/)[0]) })).filter((d) => d.key)
+}
+export const DIRECTION_EXEMPT = /방향\s*:\s*해당\s*없음/

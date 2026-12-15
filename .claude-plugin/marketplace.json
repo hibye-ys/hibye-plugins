@@ -25,7 +25,7 @@
       "name": "watchdog",
       "description": "작업 세션과 같이 띄우는 점검 세션(40분 점검·지적만 남김·완료 검토 응답)과 오래 도는 지휘 세션의 예약 자가 점검 — 범용 점검표 13항목(맥락을 빠뜨렸나·판단을 제대로 했나)을 명령으로 먼저 재고 대화 기록과 대조해 항목마다 상태와 근거를 남기며, 결과 표가 다 차고 지난 지적을 처리해야 점검을 닫는다. 놓친 것은 feedback/watchdog/ 에 기록.",
       "source": "./plugins/watchdog",
-      "version": "0.4.0"
+      "version": "0.5.0"
     },
     {
       "name": "verification-setup",
@@ -39,7 +39,7 @@
       "description": "계획 폴더(스펙·계획·주입 파일·status.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에 주입하며 점검 세션의 새 지적만 턴과 도구 뒤에 넣는다 (Claude/Codex/Muse 공용).",
       "category": "development",
       "source": "./plugins/work-context",
-      "version": "0.9.0"
+      "version": "0.10.0"
     }
   ]
 }

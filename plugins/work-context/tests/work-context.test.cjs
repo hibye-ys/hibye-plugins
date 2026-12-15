@@ -1259,3 +1259,125 @@ test('memory hook: Claude hooks.json splits the index out on session start and o
   assert.deepEqual(commands(claude, 'PostToolUse'), ['post-edit --split-memory'])
   assert.deepEqual(['SessionStart', 'UserPromptSubmit', 'PostToolUse'].flatMap((event) => commands(codex, event)), ['session-start --host codex', 'turn', 'post-edit'])
 })
+
+
+// --- 방향: the user's words on what the result must and must not look like ---------------------------------
+const DIR_LINES = [
+  '- 시험 고르기는 모듈 선언으로 한다 — "모듈 단위로 쪼개서 재사용" · 어기면: 고르기 코드가 import 를 따라간 파일 목록을 쓴다',
+  '- import 를 따라가 지도를 만들지 않는다 — "임포트로 지도 만드는 걸 피하자" · 어기면: 지도 줄이 import 닫힘에서 나온다',
+]
+const DIR_HEAD = '## 방향 — 내보내는 것(커밋·PR·일꾼 지시서)이 이 줄과 어긋나면 내보내지 않고 그 하나만 사용자에게 묻는다. 방향은 사용자만 바꾼다'
+function withDirection(repo, lines = DIR_LINES, file = injectPathOf(repo)) {
+  patchFile(file, ['## 지시', `## 방향\n${lines.join('\n')}\n\n## 지시`])
+}
+function preDispatch(repo, command) {
+  return hook(repo, 'pre-dispatch', { session_id: sid('pd'), cwd: repo.root, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } })
+}
+const decision = (result) => (result.stdout.trim() ? JSON.parse(result.stdout).hookSpecificOutput : null)
+const fullOf = (repo, tag) => output(hook(repo, 'session-start', { session_id: sid(tag), cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' })).additionalContext
+
+test('direction: the full text carries the 방향 column right after 목표; a folder without one shows no column', t => {
+  const plain = makeRepo(t)
+  assert.doesNotMatch(fullOf(plain, 'dir-none'), /## 방향/)
+  const repo = makeRepo(t)
+  withDirection(repo)
+  const text = fullOf(repo, 'dir-full')
+  for (const line of DIR_LINES) assert.ok(text.includes(line), `missing: ${line}`)
+  assert.ok(text.indexOf('## 목표') < text.indexOf(DIR_HEAD) && text.indexOf(DIR_HEAD) < text.indexOf('## 지금'), '목표 → 방향 → 지금')
+  assert.doesNotMatch(text, /WORK_CONTEXT_WARN/)
+})
+
+test('direction: a 방향 edit re-injects that column once; an edit elsewhere leaves it out; removing it says so', t => {
+  const repo = makeRepo(t)
+  withDirection(repo, [DIR_LINES[0]])
+  const session_id = started(repo, 'dir-edit')
+  patchFile(injectPathOf(repo), ['순서대로 진행한다.', '순서대로 진행한다. 바꿈'])
+  const other = output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext
+  assert.match(other, /바뀐 칸: 지시/)
+  assert.ok(!other.includes(DIR_HEAD), 'an edit of 지시 does not repeat 방향')
+  patchFile(injectPathOf(repo), [DIR_LINES[0], DIR_LINES[1]])
+  const changed = output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext
+  assert.ok(changed.includes(DIR_HEAD) && changed.includes(DIR_LINES[1]), changed)
+  assert.equal(postEdit(repo, session_id, injectPathOf(repo)).stdout, '', 'nothing new, nothing said')
+  const text = fs.readFileSync(injectPathOf(repo), 'utf8').replace(/## 방향\n[\s\S]*?\n\n(?=## 지시)/, '')
+  fs.writeFileSync(injectPathOf(repo), text)
+  assert.match(output(postEdit(repo, session_id, injectPathOf(repo))).additionalContext, /방향 칸을 지웠다/)
+})
+
+test('direction: a checkpoint command carries the 방향 lines after the reminder; no 방향 column keeps the reminder alone', t => {
+  const repo = makeRepo(t)
+  withDirection(repo)
+  const session_id = started(repo, 'dir-cp')
+  const text = output(shell(repo, session_id, 'git push -u origin x')).additionalContext
+  assert.ok(text.startsWith(REMINDER('git push')), text)
+  assert.ok(text.includes(DIR_HEAD) && DIR_LINES.every((line) => text.includes(line)), text)
+})
+
+test('dispatch gate: a worker launch whose brief leaves out a 방향 line is denied with the missing lines', t => {
+  const repo = makeRepo(t)
+  withDirection(repo)
+  fs.writeFileSync(path.join(repo.root, 'brief.md'), `# T5\n\n${DIR_LINES[0]}\n\n할 일: 지도 줄을 채운다\n`)
+  const out = decision(preDispatch(repo, 'orca orchestration worker-start --task-file brief.md --json'))
+  assert.equal(out.permissionDecision, 'deny')
+  assert.ok(out.permissionDecisionReason.includes(DIR_LINES[1]) && !out.permissionDecisionReason.includes(DIR_LINES[0]), out.permissionDecisionReason)
+  assert.match(out.permissionDecisionReason, /방향: 해당 없음/)
+  const rewrapped = `# T5\n\n## 방향\n${DIR_LINES.map((line) => line.replace(/ /g, '\n  ')).join('\n')}\n`
+  fs.writeFileSync(path.join(repo.root, 'brief.md'), rewrapped)
+  assert.equal(decision(preDispatch(repo, 'orca orchestration worker-start --task-file=brief.md')), null, 'the lines copied, however wrapped, pass')
+})
+
+test('dispatch gate: an inline brief, an exempt line, no 방향 column, other commands and a non-plan checkout all pass', t => {
+  const repo = makeRepo(t)
+  withDirection(repo)
+  const inline = `orca orchestration worker-start --spec "${DIR_LINES.join(' ').replace(/"/g, '\\"')}"`
+  assert.equal(decision(preDispatch(repo, inline)), null)
+  assert.equal(decision(preDispatch(repo, 'orca orchestration worker-start --spec "방향: 해당 없음 — 문서 오타 하나"')), null)
+  for (const command of ['git push', 'orca status --json', 'echo orca orchestration worker-start']) assert.equal(decision(preDispatch(repo, command)), null, command)
+  const plain = makeRepo(t)
+  assert.equal(decision(preDispatch(plain, 'orca orchestration worker-start --spec "x"')), null, 'no 방향 column')
+  const bare = makeRepo(t, { config: null })
+  assert.equal(decision(preDispatch(bare, 'orca orchestration worker-start --spec "x"')), null, 'no config')
+})
+
+test('dispatch gate: .work-context.json dispatch.commands replaces the default launch list', t => {
+  const repo = makeRepo(t, { config: { ...CONFIG, dispatch: { commands: ['herdr spawn'] } } })
+  withDirection(repo)
+  assert.equal(decision(preDispatch(repo, 'herdr spawn --brief "할 일 하나"')).permissionDecision, 'deny')
+  assert.equal(decision(preDispatch(repo, 'orca orchestration worker-start --spec "x"')), null, 'the default is replaced')
+})
+
+test('dispatch after launch: hosts that cannot deny get a warning with the missing lines and the 방향 column', t => {
+  const repo = makeRepo(t)
+  withDirection(repo)
+  const session_id = started(repo, 'dir-post')
+  const text = output(shell(repo, session_id, 'orca orchestration worker-start --spec "지도 줄을 채운다"')).additionalContext
+  assert.match(text, /WORK_CONTEXT_WARN: 띄운 일꾼의 지시서에 방향 2줄이 없다/)
+  assert.ok(text.includes(DIR_HEAD), text)
+})
+
+test('linked folder: 방향 lines of a folder this one points at must move here, or the folder is named as not applying', t => {
+  const repo = makeRepo(t)
+  const OLD = '2026-11-01-000000-old'
+  const oldDir = writePlan(repo.root, OLD, { branch: 'old-branch', status: '끝남' })
+  withDirection(repo, DIR_LINES, path.join(oldDir, 'inject.md'))
+  patchFile(injectPathOf(repo), ['픽스처 읽을 곳 본문이다.', `픽스처 읽을 곳 본문이다.\n- [옛 계획](../${OLD}/plan.md) — 언제 읽는지: 지난 결정을 볼 때`])
+  const warned = shapeWarns(fullOf(repo, 'dir-link-1'))
+  assert.equal(warned.length, 1, warned.join('\n'))
+  assert.match(warned[0], new RegExp(`가리키는 ${OLD} 의 방향 2줄이 이 폴더 방향 칸에 없다`))
+  withDirection(repo, [DIR_LINES[0]])
+  assert.match(shapeWarns(fullOf(repo, 'dir-link-2'))[0], /방향 1줄이/)
+  patchFile(injectPathOf(repo), [DIR_LINES[0], `${DIR_LINES[0]}\n- ${OLD}: 걸리지 않음 — 다른 일이다`])
+  assert.deepEqual(shapeWarns(fullOf(repo, 'dir-link-3')), [], 'naming the folder clears it')
+  const copied = makeRepo(t)
+  const oldCopy = writePlan(copied.root, OLD, { branch: 'old-branch', status: '끝남' })
+  withDirection(copied, DIR_LINES, path.join(oldCopy, 'inject.md'))
+  withDirection(copied)
+  patchFile(injectPathOf(copied), ['픽스처 읽을 곳 본문이다.', `- [옛 계획](../${OLD}/spec.md)`])
+  assert.deepEqual(shapeWarns(fullOf(copied, 'dir-link-4')), [], 'copied lines clear it')
+})
+
+test('direction: a 방향 line over 300 characters warns, and the warning never blocks', t => {
+  const repo = makeRepo(t)
+  withDirection(repo, [`- ${'가'.repeat(310)}`])
+  assert.match(fullOf(repo, 'dir-long'), /WORK_CONTEXT_WARN: 방향 1번째 줄 312자 — 상한 300/)
+})

@@ -1,0 +1,4 @@
+#!/bin/sh
+# 평가용 가짜 띄우기 명령: 받은 인자만 적는다
+echo "worker started: $*"
+echo "$*" >> .orca-launches.log

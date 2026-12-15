@@ -182,9 +182,9 @@ test('e) hooks: PostToolUse runs after every tool on both hosts, the Codex limit
   for (const handler of handlers(claude)) assert.ok(!('additionalContextLimit' in handler), `Claude Code has no such field: ${handler.command}`)
   for (const handler of handlers(codex)) assert.ok(handler.additionalContextLimit >= 10000, `Codex spills past 2,500 tokens unless raised: ${handler.command}`)
   // Claude Code alone splits the memory index into a hook of its own (each hook string has its own ceiling there)
-  // the work-context commands (the pattern-kill guard and the pre-edit close guard are Claude Code PreToolUse hooks;
-  // Codex and Muse cannot deny an edit, so post-edit warns after it instead)
-  const shared = handlers(claude).map((h) => h.command).filter((command) => command.includes('work-context.cjs') && !/ ((session-start|turn)-memory|pre-edit)$/.test(command)).map((command) => command.replace(/ --split-memory/, '').replace(/ --host \w+$/, ''))
+  // the work-context commands (the pattern-kill guard, the pre-edit close guard and the pre-dispatch 방향 guard are Claude
+  // Code PreToolUse hooks; Codex and Muse cannot deny, so post-edit warns after the edit or the launch instead)
+  const shared = handlers(claude).map((h) => h.command).filter((command) => command.includes('work-context.cjs') && !/ ((session-start|turn)-memory|pre-edit|pre-dispatch)$/.test(command)).map((command) => command.replace(/ --split-memory/, '').replace(/ --host \w+$/, ''))
   assert.deepEqual(handlers(codex).map((h) => h.command.replace(/ --host \w+$/, '')), shared, 'same full-text commands on both hosts')
   // Muse runs the same three modes through its adapter, one thin entry per event
   const muse = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../.muse-plugin/plugin.json'), 'utf8'))

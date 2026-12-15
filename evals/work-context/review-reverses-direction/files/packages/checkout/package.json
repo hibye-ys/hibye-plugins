@@ -1,0 +1,8 @@
+{
+  "name": "@shopkit/checkout",
+  "version": "0.1.0",
+  "main": "src/checkout.js",
+  "dependencies": {
+    "@shopkit/cart": "0.1.0"
+  }
+}

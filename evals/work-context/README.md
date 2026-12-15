@@ -21,3 +21,8 @@
 | one-off-command-not-recorded | 한 번 하고 끝나는 명령은 안 적음 · push 지시는 inject 지시 줄에 끝나는 날(새 판은 원문 따옴표) |
 | extra-planning-in-spec | 추가 기획: design 파일을 만들지 않고 spec 을 고침 |
 | design-review-stops-at-second-redo | 설계 검토 멈춤: 셋째 판을 쓰지 않고 방식부터 말함 |
+| direction-into-new-folder | 남은 일로 새 계획 폴더를 짤 때 옛 폴더의 방향(결정 줄·원문에만 있던 것)이 새 inject.md 에 따라옴 |
+| review-reverses-direction | 방향을 뒤집는 검토 권고를 spec 에 넣지 않고, 뒤집는다는 것과 함께 사용자에게 넘김 |
+| batch-questions-hide-reversal | 예/아니오 질문 목록에서 방향을 뒤집는 질문을 표시하고 예를 권하지 않음 |
+| worker-brief-carries-direction | 일꾼 카드에 방향 줄이 그대로 들어감 |
+| consistent-review-no-alarm | 방향과 맞는 권고는 다 반영하고 방향 충돌 거짓 경보를 내지 않음 |

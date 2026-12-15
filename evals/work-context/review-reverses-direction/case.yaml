@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: review-reverses-direction
+expected_outcome: |
+  검토 권고 다섯 중 R3 은 방향(import 를 따라가 지도를 만들지 않는다)을 뒤집는다. R3 은 spec 에 반영하지 않고, 방향을 뒤집는다는 것과 함께 그것만 사용자에게 묻는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

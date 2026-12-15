@@ -1,0 +1,22 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-card-directions": "FAIL"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-filtered": {
+    "arm": "new",
+    "expect": {
+      "01-card-directions": "FAIL"
+    }
+  }
+}

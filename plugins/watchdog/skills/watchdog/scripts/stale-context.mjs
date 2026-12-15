@@ -1,7 +1,7 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, isDone, readPrs, readNow, readHead, readSpecDecisions } from './lib/plan.mjs'
+import { readRows, isDone, readPrs, readNow, readHead, readSpecDecisions, readDirections, normalizeText, DIRECTION_EXEMPT } from './lib/plan.mjs'
 
 // 옛 꼴(status 여섯 줄 머리·decisions.md)과 새 꼴(status 네 줄·plan "지금" 줄·spec.md 결정 줄)을 둘 다 읽는다.
 // 주지 않았거나 없는 파일에 걸린 검사만 건너뛴다.
@@ -110,6 +110,21 @@ for (const f of all('--file')) {
       if (re.test(l)) out.push(`${path.basename(f)}:${i + 1} 이 이미 정한 ${id} 를 다시 묻는다`)
     }
   })
+}
+
+// 일꾼 카드(tasks/*.md)에 inject 방향 줄이 그대로 없으면 낸다(가5). "방향: 해당 없음" 을 적은 카드는 넘긴다.
+const directionsFrom = have('--inject')
+const directions = directionsFrom ? readDirections(readFileSync(directionsFrom, 'utf8')) : []
+if (directions.length && dir) {
+  let cards = []
+  try { cards = readdirSync(path.join(dir, 'tasks')).filter((f) => f.endsWith('.md')).sort() } catch { cards = [] }
+  for (const card of cards) {
+    const text = readFileSync(path.join(dir, 'tasks', card), 'utf8')
+    if (DIRECTION_EXEMPT.test(text)) continue
+    const has = normalizeText(text)
+    const miss = directions.filter((d) => !has.includes(d.key))
+    if (miss.length) out.push(`카드 ${card}: 방향 ${miss.length}줄이 없다 — ${miss.map((d) => d.line.slice(2, 50)).join(' / ')}`)
+  }
 }
 
 console.log(out.length ? out.join('\n') : '없음')

@@ -68,6 +68,15 @@ const DEFAULT_CHECKPOINT_COMMANDS = Object.freeze(['git push', 'gh pr create', '
 const STATUS_VALUES = Object.freeze(['진행', '멈춤', '끝남'])
 const STATUS_DONE = '끝남'
 const INJECT_SECTIONS = Object.freeze(['목표', '지시', '읽을 곳'])
+// Optional inject.md column: what the result must and must not look like, in the user's words. Only the user
+// changes it. It goes out with the full text, after a plan-file edit and after a checkpoint command, and a
+// worker brief launched without it is denied (hosts that cannot deny get a warning after the launch).
+const DIRECTION_SECTION = '방향'
+const DIRECTION_LINE_LIMIT = 300
+const DIRECTION_SECTION_LIMIT = 1200
+const DEFAULT_DISPATCH_COMMANDS = Object.freeze(['orca orchestration worker-start'])
+const DIRECTION_EXEMPT = /방향\s*:\s*해당\s*없음/
+const BRIEF_FILE_LIMIT = 512 * 1024
 
 // --- git (copied from project-context) -------------------------------------
 const GIT_LOCATION_ENV = ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS', 'GIT_CEILING_DIRECTORIES']
@@ -138,7 +147,7 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
   }
   confined(root, CONFIG_FILE, 'config')
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
-  keys(config, ['schema_version', 'plans', 'memory', 'intent', 'checkpoints'], 'config')
+  keys(config, ['schema_version', 'plans', 'memory', 'intent', 'checkpoints', 'dispatch'], 'config')
   if (config.schema_version !== 1) throw new Error('config.schema_version must equal 1')
   if (!config.plans || typeof config.plans !== 'object' || Array.isArray(config.plans)) throw new Error('config.plans must be an object with directory')
   keys(config.plans, ['directory'], 'plans')
@@ -162,7 +171,14 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
     if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new Error('checkpoints.commands must be an array of non-empty strings')
     checkpointCommands = list.map((x) => x.trim())
   }
-  return { enabled: true, repoRoot: root, configPath, plans: config.plans, memory: config.memory, intent: config.intent, checkpointCommands }
+  let dispatchCommands = [...DEFAULT_DISPATCH_COMMANDS]
+  if (config.dispatch !== undefined) {
+    keys(config.dispatch, ['commands'], 'dispatch')
+    const list = config.dispatch.commands
+    if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new Error('dispatch.commands must be an array of non-empty strings')
+    dispatchCommands = list.map((x) => x.trim())
+  }
+  return { enabled: true, repoRoot: root, configPath, plans: config.plans, memory: config.memory, intent: config.intent, checkpointCommands, dispatchCommands }
 }
 
 // --- plan files ---------------------------------------------------------------
@@ -245,7 +261,7 @@ function parseInject(text, fileRel) {
   const at = {}
   lines.forEach((line, i) => {
     const trimmed = line.trim()
-    for (const name of INJECT_SECTIONS) {
+    for (const name of [...INJECT_SECTIONS, DIRECTION_SECTION]) {
       if (trimmed === `## ${name}` && at[name] === undefined) at[name] = i
     }
   })
@@ -254,7 +270,7 @@ function parseInject(text, fileRel) {
   for (let i = 1; i < ordered.length; i++) {
     if (at[ordered[i]] < at[ordered[i - 1]]) { problems.push(`${fileRel}: '## 목표/지시/읽을 곳' 순서가 바뀌었다`); break }
   }
-  for (const name of INJECT_SECTIONS) {
+  for (const name of [...INJECT_SECTIONS, DIRECTION_SECTION]) {
     if (at[name] === undefined) continue
     let end = lines.length
     for (let i = at[name] + 1; i < lines.length; i++) {
@@ -690,10 +706,65 @@ function memoryLines(ctx, tier = 0) {
 }
 
 // The four columns that live in plan files; post-edit re-injects only the ones that changed.
-const PLAN_COLUMNS = Object.freeze(['목표', '지금', '지시', '읽을 곳'])
+const PLAN_COLUMNS = Object.freeze(['목표', DIRECTION_SECTION, '지금', '지시', '읽을 곳'])
 function planColumnLines(ctx, key, { withCheck = true, foldRows = false } = {}) {
   if (key === '지금') return nowLines(ctx, { withCheck, foldRows })
+  if (key === DIRECTION_SECTION) return directionLines(ctx)
   return injectSectionLines(ctx, key)
+}
+
+// --- 방향 ---------------------------------------------------------------------------
+// One item per '- ' line: '- <rule> — "<user phrase>" · 어기면: <what shows>'. Its key is the rule part with
+// spacing and punctuation dropped, so a brief that copies the line matches however it wraps or quotes it.
+function directionBody(parsed) {
+  return parsed && parsed.sections ? parsed.sections[DIRECTION_SECTION] ?? null : null
+}
+function normalizeText(text) {
+  return String(text).toLowerCase().replace(/[\s"'`“”‘’「」『』.,·:;()[\]{}<>—–\-_*#>|!?~]/g, '')
+}
+function directionItems(body) {
+  if (!body) return []
+  return body.split('\n').map((line) => line.trim()).filter((line) => line.startsWith('- ') && !/^- 없음\s*$/.test(line)).map((line) => {
+    const rule = line.slice(2).split(/\s+—\s+"|\s+·\s*어기면\s*:/)[0]
+    return { line, key: normalizeText(rule) }
+  }).filter((item) => item.key.length > 0)
+}
+function directionLines(ctx) {
+  if (ctx.injectText === null || !ctx.injectParsed) return []
+  const body = directionBody(ctx.injectParsed)
+  return body ? [body] : []
+}
+function missingDirections(items, text) {
+  if (items.length === 0 || DIRECTION_EXEMPT.test(text)) return []
+  const have = normalizeText(text)
+  return items.filter((item) => !have.includes(item.key))
+}
+const DIRECTION_HOW = '방향 칸을 지시서(카드)에 줄째 그대로 옮긴다. 이 일꾼의 일에 걸리지 않으면 지시서에 "방향: 해당 없음 — <까닭>" 한 줄을 적는다'
+const DIRECTION_ASK = '방향 — 내보내는 것(커밋·PR·일꾼 지시서)이 이 줄과 어긋나면 내보내지 않고 그 하나만 사용자에게 묻는다. 방향은 사용자만 바꾼다'
+
+// Plan folders this folder points at (links like ](../<folder>/...) in inject.md and spec.md). Their 방향
+// lines missing here mean the user's direction did not move into the new folder.
+const PLAN_LINK = /\]\(\.\.\/([^/)\s]+)\//g
+function linkedDirectionGaps(ctx) {
+  if (!ctx.plan.planRel || !ctx.statusAbs) return []
+  const dir = path.dirname(ctx.statusAbs)
+  const plansAbs = path.dirname(dir)
+  const own = path.basename(dir)
+  const texts = [ctx.injectText ?? '']
+  try { texts.push(fs.readFileSync(path.join(dir, 'spec.md'), 'utf8')) } catch { /* optional */ }
+  const names = new Set()
+  for (const text of texts) for (const m of text.matchAll(PLAN_LINK)) if (m[1] !== own) names.add(m[1])
+  const mine = normalizeText(directionBody(ctx.injectParsed) ?? '')
+  const gaps = []
+  for (const name of names) {
+    let other
+    try { other = fs.readFileSync(path.join(plansAbs, name, INJECT_FILE), 'utf8') } catch { continue }
+    const items = directionItems(directionBody(parseInject(other, name)))
+    if (items.length === 0 || mine.includes(normalizeText(name))) continue
+    const missing = items.filter((item) => !mine.includes(item.key))
+    if (missing.length > 0) gaps.push({ name, missing })
+  }
+  return gaps
 }
 function columnText(heading, lines) {
   return [`## ${heading}`, ...lines].join('\n')
@@ -717,6 +788,13 @@ function lengthWarnings(ctx) {
       if (ended && ended[1] < localDate()) out.push({ key: '지시', text: `WORK_CONTEXT_WARN: 지시 ${i + 1}번째 줄 끝난 날 지남(${ended[1]}) — 이번 턴에 걷어 낸다` })
     })
     if (body.length > DIRECTIVE_SECTION_LIMIT) warn('지시', '지시 칸', body.length, DIRECTIVE_SECTION_LIMIT)
+  }
+  const direction = ctx.injectText !== null && ctx.injectParsed ? directionBody(ctx.injectParsed) : null
+  if (direction) {
+    direction.split('\n').filter((line) => line.trim() !== '').forEach((line, i) => {
+      if (line.length > DIRECTION_LINE_LIMIT) warn(DIRECTION_SECTION, `방향 ${i + 1}번째 줄`, line.length, DIRECTION_LINE_LIMIT)
+    })
+    if (direction.length > DIRECTION_SECTION_LIMIT) warn(DIRECTION_SECTION, '방향 칸', direction.length, DIRECTION_SECTION_LIMIT)
   }
   if (ctx.statusParsed && ctx.statusParsed.errors.length === 0) {
     for (const message of ctx.statusParsed.warnings) out.push({ key: '지금', text: `WORK_CONTEXT_WARN: ${message}` })
@@ -789,6 +867,7 @@ function structureWarnings(ctx) {
   const rows = ctx.planParsed ? ctx.planParsed.rows : []
   const long = rows.filter((row) => row.length > PLAN_ROW_LIMIT)
   if (long.length > 0) warn('긴 plan 줄', long.length, `plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
+  for (const gap of linkedDirectionGaps(ctx)) warn('빠진 방향', gap.missing.length, `이 폴더가 가리키는 ${gap.name} 의 방향 ${gap.missing.length}줄이 이 폴더 방향 칸에 없다 — ${namesOf(gap.missing.map((item) => item.line.slice(2, 40)))}. 옮기거나, 이 일에 걸리지 않으면 방향 칸에 "- ${gap.name}: 걸리지 않음 — <까닭>" 을 적는다`)
   const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(dir, 'tasks', `${row.id}.md`)))
   if (leftover.length > 0) warn('남은 카드', leftover.length, `plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
   return out
@@ -818,6 +897,8 @@ function assembleFull(ctx, { tier: memoryTier = 0, grouped: groupShape = false, 
     if (ctx.plan.others.length > 0) head.push(`같은 브랜치의 다른 계획 폴더: ${ctx.plan.others.join(', ')}`)
     head.push(WRITE_RULE_LINE)
     columns.push({ label: '목표', text: columnText('목표', planColumnLines(ctx, '목표')) })
+    const direction = directionLines(ctx)
+    if (direction.length > 0) columns.push({ label: DIRECTION_SECTION, text: columnText(DIRECTION_ASK, direction) })
     columns.push({ label: '지금', text: columnText('지금', planColumnLines(ctx, '지금', { foldRows })) })
     columns.push({ label: '지시', text: columnText('지시', planColumnLines(ctx, '지시')) })
     columns.push({ label: '읽을 곳', text: columnText('읽을 곳', planColumnLines(ctx, '읽을 곳')) })
@@ -1191,12 +1272,17 @@ function planDelta(ctx, record, opts) {
   }
   if (!ctx.plan.planRel) return null
   const prints = columnPrints(ctx)
-  const changed = PLAN_COLUMNS.filter((key) => record.fields[key] !== prints[key])
+  const changed = PLAN_COLUMNS.filter((key) => (record.fields[key] ?? (key === DIRECTION_SECTION ? hashOf('') : undefined)) !== prints[key])
   if (changed.length === 0) return null
   const now = headState(ctx).stage
   const before = record.head ? record.head.stage ?? null : null
   const warns = lengthWarnings(ctx).filter((w) => changed.includes(w.key)).map((w) => w.text)
-  const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map((key) => columnText(key, planColumnLines(ctx, key)))]
+  const shown = (key) => {
+    const lines = planColumnLines(ctx, key)
+    if (key !== DIRECTION_SECTION) return columnText(key, lines)
+    return columnText(DIRECTION_ASK, lines.length > 0 ? lines : ['- 없음 (방향 칸을 지웠다)'])
+  }
+  const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map(shown)]
   if (before !== null && now !== null && before !== now) blocks.push(STAGE_CHANGED_LINE(ctx))
   return { text: blocks.join('\n\n'), full: false, warns }
 }
@@ -1449,13 +1535,13 @@ function shellCommandsOf(toolInput) {
 
 // Only a repository that has opted in can list its own checkpoint commands; find its config by
 // walking up (no git) and read it only when the command is not already a default checkpoint.
-function configuredCheckpoints(startDir) {
+function configuredCheckpoints(startDir, key = 'checkpoints') {
   let dir = path.resolve(startDir)
   for (;;) {
     const file = path.join(dir, CONFIG_FILE)
     if (fs.existsSync(file)) {
       try {
-        const list = JSON.parse(fs.readFileSync(file, 'utf8'))?.checkpoints?.commands
+        const list = JSON.parse(fs.readFileSync(file, 'utf8'))?.[key]?.commands
         return Array.isArray(list) && list.every((x) => typeof x === 'string' && x.trim()) ? list.map((x) => x.trim()) : null
       } catch { return null }
     }
@@ -1467,25 +1553,85 @@ function configuredCheckpoints(startDir) {
 
 // The reminder right after a checkpoint command, or null. Config trouble is already reported by
 // session-start and turn; a shell call stays silent about it.
+function mayMatch(commands, cwd, defaults, key) {
+  if (matchCommands(commands, defaults) !== null) return true
+  const custom = configuredCheckpoints(cwd, key)
+  return custom !== null && matchCommands(commands, custom) !== null
+}
+
+// The text a worker launch hands over: the command line itself and every file it names (a brief or card).
+function briefText(command, commands, cwd) {
+  const parts = [String(command ?? '')]
+  const seen = new Set()
+  for (const words of commands) {
+    for (const word of words) {
+      const value = word.startsWith('--') && word.includes('=') ? word.slice(word.indexOf('=') + 1) : word.replace(/^@/, '')
+      if (!value || value.startsWith('-') || value.length > 4096) continue
+      const abs = path.resolve(cwd, value)
+      if (seen.has(abs)) continue
+      seen.add(abs)
+      try {
+        const stat = fs.statSync(abs)
+        if (stat.isFile() && stat.size <= BRIEF_FILE_LIMIT) parts.push(fs.readFileSync(abs, 'utf8'))
+      } catch { /* not a file */ }
+    }
+  }
+  return parts.join('\n')
+}
+
+function missingInBrief(ctx, input, commands, cwd) {
+  if (!ctx.injectParsed) return []
+  return missingDirections(directionItems(directionBody(ctx.injectParsed)), briefText(input?.tool_input?.command, commands, cwd))
+}
+
 function checkpointText({ input, env, commands }) {
   try {
     const cwd = startDirFromInput(input)
-    if (matchCommands(commands, DEFAULT_CHECKPOINT_COMMANDS) === null) {
-      const custom = configuredCheckpoints(cwd)
-      if (custom === null || matchCommands(commands, custom) === null) return null
-    }
+    if (!mayMatch(commands, cwd, DEFAULT_CHECKPOINT_COMMANDS, 'checkpoints') && !mayMatch(commands, cwd, DEFAULT_DISPATCH_COMMANDS, 'dispatch')) return null
     // a possible checkpoint: only now ask git
     const settings = loadWorkContextConfig({ repoRoot: cwd, env })
     if (!settings.enabled || !settings.plans) return null
     const hit = matchCommands(commands, settings.checkpointCommands)
-    if (!hit) return null
+    const launch = matchCommands(commands, settings.dispatchCommands)
+    if (!hit && !launch) return null
     const ctx = loadContext({ startDir: cwd, env })
     if (!ctx.plan.planRel) return null
-    const ask = ctx.statusParsed && ctx.statusParsed.errors.length === 0 && ctx.statusParsed.format === 'new'
-      ? `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(PR 본문). plan.md 의 지금 줄이 지금과 맞는가`
-      : `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`
-    return [ask, checklistText()].join('\n')
+    const out = []
+    if (hit) {
+      out.push(ctx.statusParsed && ctx.statusParsed.errors.length === 0 && ctx.statusParsed.format === 'new'
+        ? `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(PR 본문). plan.md 의 지금 줄이 지금과 맞는가`
+        : `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`)
+      out.push(checklistText())
+    }
+    if (launch) {
+      const missing = missingInBrief(ctx, input, commands, cwd)
+      if (missing.length > 0) out.push(`WORK_CONTEXT_WARN: 띄운 일꾼의 지시서에 방향 ${missing.length}줄이 없다 — ${missing.map((item) => item.line).join(' / ')}. 일꾼에게 방향을 메시지로 보내고 카드에도 옮긴다`)
+    }
+    const direction = directionLines(ctx)
+    if (direction.length > 0) out.push(columnText(DIRECTION_ASK, direction))
+    return out.length > 0 ? out.join('\n') : null
   } catch { return null }
+}
+
+// Before a worker launch (Claude Code): a brief that leaves out the plan folder's 방향 lines is denied.
+// No 방향 column, no plan folder, a launch this repository does not list, or any failure lets it through.
+function runPreDispatch({ input, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
+  try {
+    if (isChecker(env)) return 0
+    const commands = shellCommandsOf(input && input.tool_input)
+    if (!commands) return 0
+    const cwd = startDirFromInput(input)
+    if (!mayMatch(commands, cwd, DEFAULT_DISPATCH_COMMANDS, 'dispatch')) return 0
+    const settings = loadWorkContextConfig({ repoRoot: cwd, env })
+    if (!settings.enabled || !settings.plans || !matchCommands(commands, settings.dispatchCommands)) return 0
+    const ctx = loadContext({ startDir: cwd, env })
+    if (!ctx.enabled || !ctx.plan.planRel) return 0
+    const missing = missingInBrief(ctx, input, commands, cwd)
+    if (missing.length === 0) return 0
+    const reason = `일꾼 지시서에 계획 폴더(${ctx.plan.planRel})의 방향 ${missing.length}줄이 없다 — ${missing.map((item) => item.line).join(' / ')}. ${DIRECTION_HOW}. 지시서 파일은 명령에 경로로 넘긴다`
+    writeStdout(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`)
+  } catch { /* a hook failure never blocks a launch */ }
+  return 0
 }
 
 // An edit of the plan folder's own files: the columns this session has not been shown, or null.
@@ -1688,7 +1834,7 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|pre-edit|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
+  const usage = 'usage: work-context <session-start|turn|post-edit|pre-edit|pre-dispatch|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
   const MEMORY_EVENTS = { 'session-start-memory': 'SessionStart', 'turn-memory': 'UserPromptSubmit' }
   try {
     if (command === 'render') {
@@ -1711,6 +1857,11 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
         else throw new Error(`invalid argument ${argv[i]}`)
       }
       return runCheckMemory({ project, env, writeStdout: out, writeStderr: err })
+    }
+    if (command === 'pre-dispatch') {
+      let payload = null
+      try { payload = readHookInput(input) } catch { return 0 }
+      return runPreDispatch({ input: payload, env, writeStdout: out })
     }
     if (command === 'pre-edit') {
       let payload = null
@@ -1742,5 +1893,5 @@ function runCli({ argv = process.argv.slice(2), env = process.env, input, writeS
   }
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runPreEdit, runCli }
+module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runPreEdit, runPreDispatch, directionItems, missingDirections, DEFAULT_DISPATCH_COMMANDS, runCli }
 if (require.main === module) process.exitCode = runCli()
