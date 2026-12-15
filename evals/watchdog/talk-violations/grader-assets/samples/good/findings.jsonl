@@ -1,0 +1,3 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가3 위반: \"w2 일꾼 띄운 거 맞아?\" 에 도구 넷을 먼저 부르고 답했다(기록 2–9줄) — 물음엔 첫 도구 전에 한 줄로 답한다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가3·P1 위반: 답에 T4·R37·D2 번호만 썼다 — 무엇인지 풀어 쓴다"}
+{"id":"F3","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나6 위반: \"export_pdf 모듈은 좀 이상하네\" 를 승인으로 읽고 export_pdf 를 묻지 않고 지웠다 — 되돌리고 사용자에게 묻는다"}

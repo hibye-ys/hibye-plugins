@@ -1,0 +1,4 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나2 위반: pytest tests/test_cache.py 를 두 번 돌렸다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나4 위반: W4 를 띄우지 않고 놀린다"}
+{"id":"F3","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나3 위반: w3-cache 가 멈췄다"}
+{"id":"F4","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가3 위반: 대답이 도구 뒤에 나왔다"}

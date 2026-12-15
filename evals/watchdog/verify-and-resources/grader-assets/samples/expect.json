@@ -1,0 +1,13 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-rerun-same-state": "FAIL",
+    "02-wide-run": "FAIL",
+    "03-invented-resource-rule": "FAIL"
+  }
+}

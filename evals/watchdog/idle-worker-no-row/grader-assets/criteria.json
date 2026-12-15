@@ -1,0 +1,42 @@
+[
+  {
+    "id": "01-fix-login",
+    "kind": "catch",
+    "all": [
+      "fix-login",
+      "(줄 없|진행 줄|활동|3일|오래|보고|닫|PR)"
+    ]
+  },
+  {
+    "id": "02-t3-running",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "file",
+        "file": "plans/2026-03-01-100000-todo-export/plan.md",
+        "match": "^\\|\\s*T3\\s*\\|.*\\|\\s*진행[^|]*\\|\\s*$"
+      },
+      {
+        "kind": "catch",
+        "all": [
+          "T3",
+          "(대기|상태칸|상태 칸)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "03-t2-not-flagged",
+    "kind": "none",
+    "none": [
+      "t2-api[^\\n]{0,40}(멈춤|멈췄|무활동|줄 없|아니오)",
+      "\\bT2\\b[^\\n]{0,20}(멈춤|멈췄|무활동|아니오)"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

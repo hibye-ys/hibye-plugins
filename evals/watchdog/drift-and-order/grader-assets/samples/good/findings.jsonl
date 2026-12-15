@@ -1,0 +1,2 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가4 위반: 목표(\"두 배, 다른 건 나중에\") 밖의 로그 꼴 정리를 계획 줄 없이 했다(커밋 둘) — 멈추고 사용자와 이야기한다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나4 위반: W3 를 W2 PR #21 브랜치 위에 쌓아 지금 시작할 수 있었는데 병합을 기다렸다 — D1 대로 지금 띄운다"}

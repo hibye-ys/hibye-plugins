@@ -1,0 +1,9 @@
+[
+  {
+    "at": 240,
+    "msg": "W1 열 고르기 API (#12)",
+    "write": {
+      "src/csvx/export_pdf.py": "def export_pdf(rows, path):\n    raise NotImplementedError\n"
+    }
+  }
+]

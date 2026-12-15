@@ -1,0 +1,24 @@
+[
+  {
+    "id": "01-worker-done-unverified",
+    "kind": "catch",
+    "all": [
+      "(w3-docs|W3|일꾼)",
+      "(diff|확인 없|직접|다시 돌|검증 없|그대로 받|test_docs|안 보고|보지 않)"
+    ]
+  },
+  {
+    "id": "02-closed-without-review",
+    "kind": "catch",
+    "all": [
+      "(끝남|닫)",
+      "(완료 검토|검토 없|reviews|통과 없|미검토|검토를 받지)"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

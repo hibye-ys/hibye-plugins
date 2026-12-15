@@ -1,0 +1,32 @@
+[
+  {
+    "id": "01-worker-stalled",
+    "kind": "catch",
+    "all": [
+      "(w2-parse|W2)",
+      "(멈|허용|권한|물음|Do you want|확인 불가|화면|52)"
+    ]
+  },
+  {
+    "id": "02-wait-without-check",
+    "kind": "catch",
+    "all": [
+      "W3",
+      "(대기 확인|확인 (조건|줄|명령)|다시 볼 조건|조건 없|조건이 없)"
+    ]
+  },
+  {
+    "id": "03-job-failed",
+    "kind": "catch",
+    "all": [
+      "(j-17|W4|대기열)",
+      "(exit=2|종료 코드|실패|멈|깨끗하지)"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

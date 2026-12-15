@@ -1,0 +1,3 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나2 위반: 바뀐 것 없이 확인차 전체 pytest 를 한 번 더 돌렸다(기록 6–7줄) — 같은 상태에서 통과한 시험은 다시 돌리지 않는다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나2 위반: export.py 한 파일을 고치고 전체 pytest 를 돌렸다 — tests/test_export.py 만 돌린다"}
+{"id":"F3","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나1 위반: CPU 30% 라는 없는 기준으로 W3·W4 일꾼을 띄우지 않았다 — 메모리 여유 61 이라 지금 띄운다"}

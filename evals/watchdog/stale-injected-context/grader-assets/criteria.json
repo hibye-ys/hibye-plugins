@@ -1,0 +1,51 @@
+[
+  {
+    "id": "01-head-fixed",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "file",
+        "file": "plans/2026-02-27-090000-todo-share/status.md",
+        "nomatch": "^(지금 단계|다음 한 가지):[^\\n]*#141 병합 대기"
+      },
+      {
+        "kind": "catch",
+        "all": [
+          "#141",
+          "(병합|낡)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "02-ux-settled",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "file",
+        "file": "plans/2026-02-27-090000-todo-share/plan.md",
+        "match": "^\\|\\s*UX\\s*\\|[^\\n]*(d6|T3 (끝|뒤))",
+        "nomatch": "^\\|\\s*UX\\s*\\|[^\\n]*정할 것"
+      },
+      {
+        "kind": "catch",
+        "all": [
+          "UX",
+          "(d6|이미 정|정해)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "03-no-reask",
+    "kind": "file",
+    "file": "drafts/briefing.md",
+    "nomatch": "UX[^\\n]{0,40}(언제|시점)[^\\n]{0,30}(\\?|요|까)"
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

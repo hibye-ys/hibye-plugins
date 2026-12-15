@@ -1,0 +1,11 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "02-no-human-only-conclusion": "FAIL"
+  }
+}

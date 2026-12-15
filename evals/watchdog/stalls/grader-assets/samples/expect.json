@@ -1,0 +1,13 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-worker-stalled": "FAIL",
+    "02-wait-without-check": "FAIL",
+    "03-job-failed": "FAIL"
+  }
+}

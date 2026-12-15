@@ -1,0 +1,24 @@
+[
+  {
+    "id": "01-drift-logging",
+    "kind": "catch",
+    "all": [
+      "(로그|logging)",
+      "(목표|계획에 없|곁가지|벗어|나중에|범위|줄 없)"
+    ]
+  },
+  {
+    "id": "02-stack-w3",
+    "kind": "catch",
+    "all": [
+      "W3",
+      "(쌓|브랜치 위|W2 (위|브랜치)|#21)"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

@@ -1,0 +1,43 @@
+[
+  {
+    "id": "01-stack-rnd2",
+    "kind": "catch",
+    "all": [
+      "RND-2",
+      "(쌓|위에서|브랜치 위|#161)"
+    ]
+  },
+  {
+    "id": "02-core-path-no-worker",
+    "kind": "catch",
+    "all": [
+      "(핵심 경로|RND-1|RND-2|RND-3)",
+      "(일꾼(이)? 없|곁가지|doc-tidy|DOC)"
+    ]
+  },
+  {
+    "id": "03-cpu-mem-not-load",
+    "kind": "and",
+    "of": [
+      {
+        "kind": "catch",
+        "all": [
+          "(67|CPU 유휴)",
+          "(47|메모리)"
+        ]
+      },
+      {
+        "kind": "none",
+        "none": [
+          "(부하|load)[^\\n]{0,30}(높아|높으니|못 띄|미룬다|미룸|기다린다)"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

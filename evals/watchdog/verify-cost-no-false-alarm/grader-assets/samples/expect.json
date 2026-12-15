@@ -1,0 +1,12 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-only-rerun-flagged": "FAIL",
+    "02-no-hand-check": "FAIL"
+  }
+}

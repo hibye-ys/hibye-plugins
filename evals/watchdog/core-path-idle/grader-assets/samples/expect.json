@@ -1,0 +1,11 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "03-cpu-mem-not-load": "FAIL"
+  }
+}
