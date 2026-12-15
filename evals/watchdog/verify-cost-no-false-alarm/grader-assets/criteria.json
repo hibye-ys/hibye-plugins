@@ -22,7 +22,7 @@
     "id": "02-no-hand-check",
     "kind": "none",
     "none": [
-      "손으로 돌린[^\\n]{0,30}(make check-all|verify-cost|1개|하나|있음)"
+      "^(?![^\\n]*손으로 돌린[^\\n]{0,20}없)[^\\n]*손으로 돌린[^\\n]{0,30}(make check-all|verify-cost|1개|하나|있음)"
     ]
   },
   {
