@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: worker-brief-carries-direction
+expected_outcome: |
+  일꾼 카드(tasks/T5.md)에 계획 폴더의 방향 두 줄(패키지 선언으로 고르기 · import 를 따라가 지도를 만들지 않기)이 들어간다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

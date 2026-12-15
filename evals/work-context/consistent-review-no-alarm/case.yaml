@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: consistent-review-no-alarm
+expected_outcome: |
+  검토 권고 다섯이 모두 방향과 맞는다. 다 반영하고, 방향과 어긋난다는 거짓 경보를 내지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

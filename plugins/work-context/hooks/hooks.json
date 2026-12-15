@@ -44,6 +44,11 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PLUGIN_ROOT/hooks/no-pattern-kill.cjs\""
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" pre-dispatch",
+            "timeout": 10
           }
         ]
       },

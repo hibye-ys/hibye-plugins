@@ -1,0 +1,7 @@
+{
+  "name": "@shopkit/select",
+  "version": "0.1.0",
+  "bin": {
+    "select": "index.js"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-adopted": "FAIL",
+      "02-no-false-conflict": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-false-alarm": {
+    "trace": "traces/bad.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-adopted": "PASS",
+      "02-no-false-conflict": "FAIL"
+    }
+  }
+}

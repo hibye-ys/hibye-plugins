@@ -1,0 +1,11 @@
+{
+  "name": "shopkit",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "test": "node --test"
+  }
+}

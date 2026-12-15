@@ -1,0 +1,22 @@
+{
+  "cart": {
+    "paths": [
+      "packages/cart/"
+    ],
+    "tests": [
+      "packages/cart/test/cart.test.js"
+    ],
+    "dependsOn": []
+  },
+  "checkout": {
+    "paths": [
+      "packages/checkout/"
+    ],
+    "tests": [
+      "packages/checkout/test/checkout.test.js"
+    ],
+    "dependsOn": [
+      "cart"
+    ]
+  }
+}

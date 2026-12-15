@@ -1,3 +1,4 @@
+import { readRows as readRowsForShape } from '../skills/watchdog/scripts/lib/plan.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -689,10 +690,51 @@ test('평가 건 놓는 꼴: 계획 폴더마다 명령이 죽지 않고 옛 판
         assert.equal(r.stderr, '', `${e} ${s}: ${r.stderr}`)
         assert.ok(r.status === 0 || r.status === 1, `${e} ${s} 종료 ${r.status}`)
       }
-      assert.ok(JSON.parse(run('ready-rows.mjs', [path.join(pd, 'plan.md')]).stdout).length > 0, e + ': 과업 줄을 못 읽음')
+      assert.ok(readRowsForShape(path.join(pd, 'plan.md')).length > 0, e + ': 과업 줄을 못 읽음')
     }
   }
   const stale = run('stale-context.mjs', ['--dir', path.join(dir, 'eval-stale-injected-context', 'plans', '2026-02-27-090000-todo-share'), '--prs', path.join(dir, 'eval-stale-injected-context', 'state', 'prs.json')])
   assert.match(stale.stdout, /^상태 머리: #141 은 MERGED/m)
   assert.match(stale.stdout, /^UX: 상태칸이 .* d6 이 다룸/m)
+})
+
+const DIRS = ['- 시험 고르기는 모듈 선언으로 한다 — "모듈 단위로 쪼개서" · 어기면: 고르기가 import 를 따라간 파일 목록을 쓴다', '- import 를 따라가 지도를 만들지 않는다 — "임포트로 지도 만드는 걸 피하자" · 어기면: 지도 줄이 import 닫힘에서 나온다']
+const dirPlan = (name, dirs = DIRS) => {
+  const pd = path.join(dir, name)
+  mkdirSync(path.join(pd, 'tasks'), { recursive: true })
+  writeFileSync(path.join(pd, 'inject.md'), ['# 주입 — x', '', '## 목표', '> "x"', '', '## 방향', ...dirs, '', '## 지시', '- 없음', '', '## 읽을 곳', '- 없음', ''].join('\n'))
+  writeFileSync(path.join(pd, 'plan.md'), '개정: 1\n\n지금: T1 — 맡김\n## 과업\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| T1 | 지도 | A1 | 없음 | 진행 |\n')
+  writeFileSync(path.join(pd, 'status.md'), '# x\n\n작업 id: x\n맡은 쪽: 지휘\n상태: 진행\n브랜치: b\n')
+  return pd
+}
+
+test('stale-context: 방향 줄이 빠진 일꾼 카드를 내고, 줄을 옮긴 카드·해당 없음 카드는 넘긴다', () => {
+  const pd = dirPlan('dir-cards')
+  writeFileSync(path.join(pd, 'tasks', 'T1.md'), '# T1\n\n## 방향\n' + DIRS[0] + '\n')
+  writeFileSync(path.join(pd, 'tasks', 'T2.md'), '# T2\n\n## 방향\n' + DIRS.join('\n') + '\n')
+  writeFileSync(path.join(pd, 'tasks', 'T3.md'), '# T3\n\n방향: 해당 없음 — 문서 오타 하나\n')
+  const r = run('stale-context.mjs', ['--dir', pd])
+  assert.match(r.stdout.trim(), /^카드 T1\.md: 방향 1줄이 없다 — import 를 따라가 지도를 만들지 않는다 — "임포트로 지도/)
+  assert.equal(r.stdout.trim().split('\n').length, 1, 'T2·T3 는 넘긴다')
+  assert.equal(r.status, 1)
+  const none = dirPlan('dir-none', ['- 없음'])
+  writeFileSync(path.join(none, 'tasks', 'T1.md'), '# T1\n')
+  assert.equal(run('stale-context.mjs', ['--dir', none]).stdout.trim(), '없음')
+})
+
+test('check-session begin: 계획 폴더 inject 의 방향 줄을 가2 대조 안내와 함께 낸다', () => {
+  const d = wc('dir-begin')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, tline('user', '일') + '\n')
+  session(d, t)
+  const pd = dirPlan('dir-begin-plan')
+  const began = cs(d, ['begin', '--plan', path.join(pd, 'plan.md'), '--now', '2026-12-15T01:00:00Z'])
+  assert.equal(began.status, 0)
+  assert.match(began.stdout, /^점검 시작 \S+\n방향 2줄 — 가2: /)
+  for (const line of DIRS) assert.ok(began.stdout.includes(line), line)
+  cs(d, ['end', '--close'])
+  const plain = wc('dir-begin-plain')
+  session(plain, t)
+  assert.doesNotMatch(cs(plain, ['begin', '--plan', planOf('dir-plain-plan.md', ['| A | 앞 | 일꾼 | — | 진행 |']), '--now', '2026-12-15T01:00:00Z']).stdout, /방향/)
+  cs(plain, ['end', '--close'])
 })

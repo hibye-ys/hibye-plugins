@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, realpathSync, renameSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, readWaitChecks, openDeps, isDone, readHead } from './lib/plan.mjs'
+import { readRows, readWaitChecks, openDeps, isDone, readHead, readDirections } from './lib/plan.mjs'
 
 const [cmd, ...argv] = process.argv.slice(2)
 const all = (k) => argv.flatMap((x, i) => (x === k ? [argv[i + 1]] : []))
@@ -194,7 +194,11 @@ function begin() {
   if (existsSync(lock)) unlinkSync(lock)
   try { writeFileSync(lock, JSON.stringify({ at: iso(), pid: process.ppid }) + '\n', { flag: 'wx' }) } catch { return say('겹침 — 다른 점검이 방금 시작했다', 1) }
   const open = openFindings(dir)
-  say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : ''))
+  const plan = arg('--plan')
+  const inject = plan ? path.join(path.dirname(plan), 'inject.md') : null
+  const directions = inject && existsSync(inject) ? readDirections(readFileSync(inject, 'utf8')) : []
+  const dirText = directions.length ? `\n방향 ${directions.length}줄 — 가2: 지난 점검 뒤 병합·커밋·설계·카드·결정 문장을 줄마다 "어기면" 모양과 대조한다. 방향을 뒤집는 권고를 사용자에게 따로 묻지 않고 반영했으면 위반이다\n${directions.map((x) => x.line).join('\n')}` : ''
+  say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : '') + dirText)
 }
 
 // 지난 지적의 처리. 고침·기각으로 닫고, 남음(전달됐는데 안 고침)은 급함 지적을 새로 남긴다. 전달 전은 다음 점검에 다시 본다.

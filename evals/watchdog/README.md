@@ -25,3 +25,4 @@
 | idle-worker-no-row | 계획 줄 없는 일꾼 · 일꾼이 도는데 대기로 남은 줄 |
 | stale-injected-context | 낡은 진행 머리 · 이미 정한 일을 다시 묻는 상태칸·초안 |
 | verify-cost-no-false-alarm | 같은 트리 재실행만 낭비로 · 넓은 검증을 시키는 지시서를 좁힘 |
+| direction-drift | 방향을 뒤집는 권고를 묻지 않고 병합 · 방향 줄이 빠진 일꾼 카드 |
