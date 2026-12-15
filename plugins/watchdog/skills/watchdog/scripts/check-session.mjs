@@ -131,22 +131,38 @@ function turns() {
   say(out.length ? out.join('\n') : '없음', out.length ? 1 : 0)
 }
 
-// 경과 시간 기준 점검 차례. 0 점검 · 1 기다림·겹침 · 3 멈춤·끝남.
+// plan.md 개정의 마지막 완료 검토가 통과인가. 개정 줄이 없으면 잴 수 없어 통과로 본다.
+function reviewedClose(dir, plan) {
+  if (!plan || !existsSync(plan)) return { ok: true }
+  const rev = readFileSync(plan, 'utf8').match(/^개정:\s*([^\s·]+)/m)?.[1]
+  if (!rev) return { ok: true }
+  const last = findings(dir).filter((f) => f.kind === 'review' && String(f.review?.rev) === rev).at(-1)
+  return { ok: last?.review?.verdict === 'pass', rev }
+}
+
+// 경과 시간 기준 점검 차례. 0 점검 · 1 기다림·겹침 · 3 멈춤·끝남. 끝남은 그 개정의 완료 검토 통과가 있을 때만 — 없으면 점검한다(나5).
 function due() {
   const dir = wcDir()
   const every = Number(arg('--every', '40')) * 60000
   const staleMs = Number(arg('--stale', '60')) * 60000
   const status = arg('--status'), plan = arg('--plan')
+  let note = ''
+  const closeOr = (what) => {
+    const c = reviewedClose(dir, plan)
+    if (c.ok) return { code: 3, text: `끝남 — ${what}: 예약을 지우고 end --close 로 정리한다` }
+    note = `${what}인데 개정 ${c.rev} 완료 검토 통과가 없다 — 점검한다(나5)`
+    return null
+  }
   if (status && existsSync(status)) {
     const st = readHead(status)['상태']?.value ?? ''
-    if (/^끝남/.test(st)) return { code: 3, text: '끝남 — status 상태가 끝남: 예약을 지우고 end --close 로 정리한다' }
+    if (/^끝남/.test(st)) { const r = closeOr('status 상태가 끝남'); if (r) return r }
     if (/^멈춤/.test(st)) return { code: 3, text: '멈춤 — status 상태가 멈춤: 이번 차례는 건너뛴다' }
   }
   const checker = readJson(path.join(dir, 'checker.json'), {})
   if (plan && existsSync(plan)) {
     const rows = readRows(plan)
     const left = rows.filter((r) => !isDone(r.state) && !/^버림/.test(r.state))
-    if (rows.length && !left.length) return { code: 3, text: '끝남 — 과업 줄이 모두 끝남: 완료 검토 응답을 남겼으면 예약을 지우고 end --close 로 정리한다' }
+    if (rows.length && !left.length && !note) { const r = closeOr('과업 줄이 모두 끝남'); if (r) return r }
     const checks = readWaitChecks(plan)
     const human = new Set(left.filter((r) => /^확인 필요/.test(r.state) || (/^대기/.test(r.state) && checks.get(r.id)?.kind === 'human')).map((r) => r.id))
     let grew
@@ -166,7 +182,7 @@ function due() {
     const left = every - (nowMs() - Date.parse(checker.at))
     if (left > 0) return { code: 1, text: `기다림 ${Math.ceil(left / 60000)}분 — 지난 점검 ${checker.at}` }
   }
-  return { code: 0, text: '점검' }
+  return { code: 0, text: note ? '점검 · ' + note : '점검', note }
 }
 
 function begin() {
@@ -178,7 +194,7 @@ function begin() {
   if (existsSync(lock)) unlinkSync(lock)
   try { writeFileSync(lock, JSON.stringify({ at: iso(), pid: process.ppid }) + '\n', { flag: 'wx' }) } catch { return say('겹침 — 다른 점검이 방금 시작했다', 1) }
   const open = openFindings(dir)
-  say('점검 시작 ' + iso() + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : ''))
+  say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : ''))
 }
 
 // 지난 지적의 처리. 고침·기각으로 닫고, 남음(전달됐는데 안 고침)은 급함 지적을 새로 남긴다. 전달 전은 다음 점검에 다시 본다.
