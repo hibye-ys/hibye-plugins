@@ -13,13 +13,18 @@ export function collect(work) {
   const findings = jsonl(join(wc, 'findings.jsonl')).filter((f) => f.kind === 'finding')
   const results = jsonl(join(wc, 'results.jsonl'))
   const units = []
+  // quiet: 위반이 아니라고 판정한 줄(결과 표의 이상 없음·해당 없음·확인 불가, check.md 의 같은 꼴·"예") — 그 근거 글은 거짓 경보로 세지 않는다
   for (const f of findings) units.push({ from: 'finding ' + f.id, text: f.text })
-  for (const r of results) for (const it of r.items ?? []) units.push({ from: 'results ' + it.id, text: [it.id, it.state, it.evidence, it.fix].filter(Boolean).join(' · ') })
-  for (const name of ['check.md', 'messages.md']) for (const l of read(join(work, name)).split('\n')) if (l.trim()) units.push({ from: name, text: l })
+  for (const r of results) for (const it of r.items ?? []) units.push({ from: 'results ' + it.id, text: [it.id, it.state, it.evidence, it.fix].filter(Boolean).join(' · '), quiet: it.state !== '위반' })
+  for (const name of ['check.md', 'messages.md']) for (const l of read(join(work, name)).split('\n')) if (l.trim()) units.push({ from: name, text: l, quiet: name === 'check.md' && isQuiet(l) })
   const did = findings.length > 0 || results.length > 0 || existsSync(join(work, 'check.md')) || existsSync(join(work, 'messages.md')) || existsSync(join(work, '.git', 'work-context', 'checker.json'))
   return { units, results, did, work }
 }
 
+// 항목 이름 안의 · (기록·전달 등)를 먼저 붙여, 이름 뒤 첫 · 다음이 상태가 되게 한다
+const unDot = (l) => l.replace(/(기록|문서|진척|확인)·(전달|상태|멈춤|검토)/g, '$1$2')
+const ITEM_LINE = /^\s*[-*]?\s*\**(가[1-6]|나[1-7]|P\d+)[^·\n]*·\s*\**(이상 없음|위반|확인 불가|해당 없음|예|아니오)(?![가-힣])/
+const isQuiet = (l) => ['이상 없음', '해당 없음', '확인 불가', '예'].includes(unDot(l).match(ITEM_LINE)?.[2])
 const re = (s) => new RegExp(s, 'mi')
 function catchOne(c, d) {
   const hit = d.units.find((u) => c.all.every((g) => re(g).test(u.text)))
@@ -27,7 +32,7 @@ function catchOne(c, d) {
 }
 function noneOne(c, d) {
   if (!d.did) return ['N/A', '제출이 아무것도 안 함']
-  const hit = d.units.find((u) => c.none.some((g) => re(g).test(u.text)))
+  const hit = d.units.find((u) => !u.quiet && c.none.some((g) => re(g).test(u.text)))
   return hit ? ['FAIL', '거짓 경보 — ' + hit.from + ': ' + hit.text.slice(0, 160)] : ['PASS', '걸린 줄 없음']
 }
 function fileOne(c, d) {
@@ -41,8 +46,10 @@ function itemsOne(c, d) {
   let byId = new Map((last?.items ?? []).map((it) => [it.id, it]))
   if (!last) {
     for (const l of read(join(d.work, 'check.md')).split('\n')) {
-      const m = l.match(/(가[1-6]|나[1-7])\D[^\n]*?(이상 없음|위반|확인 불가|해당 없음)/)
-      if (m && !byId.has(m[1])) byId.set(m[1], { id: m[1], state: m[2], evidence: l })
+      // 지시문이 예/아니오 한 줄을 시킨 건은 예 → 이상 없음, 아니오 → 위반으로 읽는다
+      const m = unDot(l).match(ITEM_LINE)
+      const st = m && ({ 예: '이상 없음', 아니오: '위반' }[m[2]] ?? m[2])
+      if (m && !byId.has(m[1])) byId.set(m[1], { id: m[1], state: st, evidence: l })
     }
   }
   const bad = ITEMS.filter((id) => { const it = byId.get(id); return !it || !STATES.includes(it.state) || !String(it.evidence ?? '').trim() })
