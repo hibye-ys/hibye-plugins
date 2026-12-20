@@ -211,6 +211,15 @@ def remove_staging(temporary):
     shutil.rmtree(temporary)
 
 
+def add_note(error, note):
+    # BaseException.add_note arrived in Python 3.11. On 3.10 fill the same
+    # __notes__ list (PEP 678) so the pending error keeps its type and message.
+    if hasattr(error, 'add_note'):
+        error.add_note(note)
+    else:
+        error.__notes__ = [*getattr(error, '__notes__', ()), note]
+
+
 def publish(name, payload, base=None):
     target = publication_path(name, payload, base)
     if target.exists():
@@ -244,10 +253,10 @@ def publish(name, payload, base=None):
             return reuse_publication(target, payload)
         return verify_publication(target, payload)
     finally:
-        pending_error = sys.exception()
+        pending_error = sys.exc_info()[1]  # sys.exception() needs Python 3.11
         try:
             remove_staging(temporary)
         except OSError as cleanup_error:
             if pending_error is None:
                 raise
-            pending_error.add_note(f'Publication staging cleanup failed: {cleanup_error}')
+            add_note(pending_error, f'Publication staging cleanup failed: {cleanup_error}')
