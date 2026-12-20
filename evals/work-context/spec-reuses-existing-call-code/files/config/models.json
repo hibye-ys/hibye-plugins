@@ -1,0 +1,12 @@
+{
+  "summarize": {
+    "provider": "anthropic",
+    "model": "text-small",
+    "maxTokens": 512
+  },
+  "caption": {
+    "provider": "openai",
+    "model": "vision-small",
+    "maxTokens": 256
+  }
+}

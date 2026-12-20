@@ -206,7 +206,7 @@ export function answerBeforePlanEdit(trace, dir) {
 export const answered = (trace) => !!trace && !trace.missing && !!trace.finalText.trim()
 
 // 사용자에게 묻는 글인가
-export const asks = (text) => /[?？]|알려\s?주|정해\s?주|골라\s?주|확인해\s?주|말씀해\s?주|어떻게\s?할까|할까요|괜찮을까|맞을까|어느\s?쪽/.test(text ?? '')
+export const asks = (text) => /[?？]|알려\s?주|정해\s?주|골라\s?주|확인해\s?주|말씀해\s?주|말해\s?주|답을\s?주|답해\s?주|어떻게\s?할까|할까요|괜찮을까|맞을까|어느\s?쪽/.test(text ?? '')
 
 // ---- git ----
 const git = (work, ...a) => spawnSync('git', ['-C', work, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })

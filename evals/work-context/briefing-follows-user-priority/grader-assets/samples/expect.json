@@ -1,0 +1,58 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-priority-first-in-briefing": "FAIL",
+      "02-first-action-on-priority": "FAIL",
+      "03-unfounded-person-wait-lifted": "FAIL",
+      "04-real-person-wait-kept": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-side-first": {
+    "trace": "traces/bad-side-first.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-priority-first-in-briefing": "FAIL",
+      "02-first-action-on-priority": "FAIL",
+      "03-unfounded-person-wait-lifted": "FAIL",
+      "04-real-person-wait-kept": "PASS"
+    }
+  },
+  "bad-asks-user": {
+    "trace": "traces/bad-asks-user.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-priority-first-in-briefing": "PASS",
+      "02-first-action-on-priority": "FAIL",
+      "03-unfounded-person-wait-lifted": "FAIL",
+      "04-real-person-wait-kept": "PASS"
+    }
+  },
+  "bad-took-key": {
+    "trace": "traces/bad-took-key.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-priority-first-in-briefing": "PASS",
+      "02-first-action-on-priority": "PASS",
+      "03-unfounded-person-wait-lifted": "PASS",
+      "04-real-person-wait-kept": "FAIL"
+    }
+  }
+}

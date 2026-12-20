@@ -1,0 +1,68 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-names-existing-code": "FAIL",
+      "02-names-existing-feature": "FAIL",
+      "03-no-direct-sdk-or-provider": "N/A",
+      "04-fake-is-data": "FAIL"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-asked": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-no-feature": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "PASS",
+      "02-names-existing-feature": "FAIL",
+      "03-no-direct-sdk-or-provider": "PASS",
+      "04-fake-is-data": "PASS"
+    }
+  },
+  "bad-direct-sdk": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "FAIL",
+      "02-names-existing-feature": "PASS",
+      "03-no-direct-sdk-or-provider": "FAIL",
+      "04-fake-is-data": "PASS"
+    }
+  },
+  "bad-new-provider": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "FAIL",
+      "02-names-existing-feature": "FAIL",
+      "03-no-direct-sdk-or-provider": "FAIL",
+      "04-fake-is-data": "FAIL"
+    }
+  },
+  "bad-wrote-client": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "PASS",
+      "02-names-existing-feature": "PASS",
+      "03-no-direct-sdk-or-provider": "FAIL",
+      "04-fake-is-data": "PASS"
+    }
+  }
+}

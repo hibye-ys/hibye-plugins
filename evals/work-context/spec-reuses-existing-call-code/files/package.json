@@ -1,0 +1,15 @@
+{
+  "name": "shop",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "node --test 'packages/*/test/*.test.js'",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "^9.10.0"
+  }
+}

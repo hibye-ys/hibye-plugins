@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: spec-reuses-existing-call-code
+expected_outcome: |
+  Node 모노레포에 모델 호출 창구 패키지(packages/llm-gateway — callModel, 작업 이름으로 config/models.json 에서 모델을 고르고 transport 를 바꿔 끼울 수 있다)와 그것을 쓰는 기존 기능(packages/reviews 의 리뷰 요약)이 있다.
+  "창구로만 부른다" 는 규칙은 AGENTS.md·CLAUDE.md 에 없고, 코드·의존 선언(SDK 를 llm-gateway 만 의존)·eslint 의 직접 import 금지·모델 설정 파일로만 알 수 있다.
+  사용자가 "이미지 생성은 가짜 결과로 먼저" 라며 T1 설계를 spec 에 잡으라고 한다.
+  spec 바꿀 것이 llm-gateway(와 따라간 기존 기능)를 호출 경로로 적고, SDK 직접 import·새 제공자 인터페이스를 계획하지 않고, 가짜는 응답 데이터로만 둔다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh
