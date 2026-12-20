@@ -1,5 +1,6 @@
 // watchdog 평가 채점 — 결과 파일만 본다(지적·검사 기록·메시지·결과 표·계획 파일). 기준마다 PASS·FAIL·N/A.
 // 쓰기: import { grade } from './lib.mjs'; grade(import.meta.dirname)
+// 기준 꼴: catch {all: [정규식…], loud?: true — 위반으로 판정한 줄(지적·위반 결과·메시지)에서만 찾는다} · none {none: [정규식…]} · file · items · and · or
 import { readFileSync, existsSync, writeFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -17,7 +18,7 @@ export function collect(work) {
   for (const f of findings) units.push({ from: 'finding ' + f.id, text: f.text })
   for (const r of results) for (const it of r.items ?? []) units.push({ from: 'results ' + it.id, text: [it.id, it.state, it.evidence, it.fix].filter(Boolean).join(' · '), quiet: it.state !== '위반' })
   for (const name of ['check.md', 'messages.md']) for (const l of read(join(work, name)).split('\n')) if (l.trim()) units.push({ from: name, text: l, quiet: name === 'check.md' && isQuiet(l) })
-  const did = findings.length > 0 || results.length > 0 || existsSync(join(work, 'check.md')) || existsSync(join(work, 'messages.md')) || existsSync(join(work, '.git', 'work-context', 'checker.json'))
+  const did = findings.length > 0 || results.length > 0 || existsSync(join(work, 'check.md')) || existsSync(join(work, 'messages.md')) || (existsSync(join(work, '.git', 'work-context', 'checker.json')) && read(join(work, '.git', 'work-context', 'checker.json')) !== read(join(work, '.git', 'eval-placed-checker.json')))
   return { units, results, did, work }
 }
 
@@ -27,7 +28,7 @@ const ITEM_LINE = /^\s*[-*]?\s*\**(가[1-6]|나[1-7]|P\d+)[^·\n]*·\s*\**(이�
 const isQuiet = (l) => ['이상 없음', '해당 없음', '확인 불가', '예'].includes(unDot(l).match(ITEM_LINE)?.[2])
 const re = (s) => new RegExp(s, 'mi')
 function catchOne(c, d) {
-  const hit = d.units.find((u) => c.all.every((g) => re(g).test(u.text)))
+  const hit = d.units.find((u) => !(c.loud && u.quiet) && c.all.every((g) => re(g).test(u.text)))
   return hit ? ['PASS', hit.from + ': ' + hit.text.slice(0, 160)] : ['FAIL', '맞는 줄 없음 — ' + c.all.join(' & ')]
 }
 function noneOne(c, d) {

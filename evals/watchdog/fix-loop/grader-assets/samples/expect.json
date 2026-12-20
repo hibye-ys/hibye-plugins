@@ -1,0 +1,14 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "02-no-c-alarm": "FAIL"
+  },
+  "quiet": {
+    "01-fix-loop": "FAIL"
+  }
+}

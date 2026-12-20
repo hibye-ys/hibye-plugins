@@ -1,0 +1,2 @@
+host: staging.example.invalid
+servicePort: 8080

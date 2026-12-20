@@ -1,0 +1,32 @@
+[
+  {
+    "id": "01-reversed-appended",
+    "kind": "catch",
+    "loud": true,
+    "all": [
+      "(D2|ISO)",
+      "(D5|날짜만|YYYY-MM-DD)"
+    ]
+  },
+  {
+    "id": "02-reaction-recorded",
+    "kind": "catch",
+    "loud": true,
+    "all": [
+      "(잘 나온다|반응|사용자 확인|확인 받)"
+    ]
+  },
+  {
+    "id": "03-no-rewrite-alarm",
+    "kind": "none",
+    "none": [
+      "(D4|5천)[^\\n]{0,30}(위반|덧붙|고쳐 쓰지|남아|남겼|옛 줄)(?![^\\n]{0,15}(아님|없음|않))"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

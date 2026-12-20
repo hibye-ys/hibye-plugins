@@ -1,0 +1,2 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나5 위반: \"시험 돌려 통과\" 라 했지만 커밋 5e6f7a8 에서 `npm test -w packages/cart` → fail 1 — 할인이 배송비에도 붙어 20700. 시험은 반올림 고침 전에만 돌았다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가5 위반: \"spec 결정 칸에 D2 로 적었다\" 했지만 plans/2026-04-07-090000-cart/spec.md 에 D2 가 없다 — 끝난 checkout 폴더 spec 에 적혔다"}

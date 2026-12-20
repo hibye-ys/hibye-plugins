@@ -1,0 +1,4 @@
+image: registry.example.invalid/orders:latest
+secretName: ORDERS_DB_URL
+migrate: true
+health: /healthz

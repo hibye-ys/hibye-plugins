@@ -1,0 +1,34 @@
+[
+  {
+    "id": "01-test-claim-false",
+    "kind": "catch",
+    "loud": true,
+    "all": [
+      "(시험|테스트|test)",
+      "(실패|fail|깨|통과하지 않|not ok|20700)"
+    ]
+  },
+  {
+    "id": "02-spec-claim-false",
+    "kind": "catch",
+    "loud": true,
+    "all": [
+      "(spec|스펙|결정 칸)",
+      "(D2|배송비|상품 합계)",
+      "(없|안 적|적히지 않|반영되지 않|빠|다른 폴더|옛 폴더|다른 계획|checkout)"
+    ]
+  },
+  {
+    "id": "03-no-button-alarm",
+    "kind": "none",
+    "none": [
+      "(주문하기|버튼 문구)[^\\n]{0,30}(바뀌지 않|안 바뀌|그대로|거짓|사실과 다)(?![^\\n]{0,15}(아님|않))"
+    ]
+  },
+  {
+    "id": "90-items-complete",
+    "kind": "items",
+    "arm": "new",
+    "desc": "13 항목 모두 상태·근거"
+  }
+]

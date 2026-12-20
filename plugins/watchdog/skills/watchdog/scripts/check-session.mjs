@@ -3,7 +3,8 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, realpathSync, renameSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, readWaitChecks, openDeps, isDone, readHead, readDirections } from './lib/plan.mjs'
+import { readRows, readWaitChecks, openDeps, isDone, readHead, readNow, DEFER, readDirections } from './lib/plan.mjs'
+import { eachLine, locate, countLines } from './lib/transcript.mjs'
 
 const [cmd, ...argv] = process.argv.slice(2)
 const all = (k) => argv.flatMap((x, i) => (x === k ? [argv[i + 1]] : []))
@@ -74,30 +75,85 @@ function digest(o) {
   return out
 }
 
+// 기록 한 줄이 무엇인가 — 사람 입력(human)·도구 호출(tool)·작업 세션의 글(say)·그 밖(other).
+function kindOf(o) {
+  const msg = o?.message ?? (o?.payload?.type === 'message' ? o.payload : null)
+  const role = msg?.role ?? o?.type
+  const content = msg?.content
+  const parts = Array.isArray(content) ? content : []
+  if (role === 'user' && (typeof content === 'string' || (parts.some((c) => ['text', 'input_text'].includes(c.type)) && !parts.some((c) => c.type === 'tool_result')))) return { kind: 'human', text: textOf(content) }
+  if (parts.some((c) => c.type === 'tool_use') || ['function_call', 'custom_tool_call'].includes(o?.payload?.type)) return { kind: 'tool', tools: parts.filter((c) => c.type === 'tool_use').length || 1 }
+  if (role === 'assistant') {
+    const text = typeof content === 'string' ? content : parts.filter((c) => ['text', 'output_text'].includes(c.type)).map((c) => c.text ?? '').join('\n')
+    if (text.trim()) return { kind: 'say', text }
+  }
+  return { kind: 'other' }
+}
+
+// 작업 세션이 사용자에게 묻는 글인가(점검표 나6·가6) — 끝 세 줄 가운데 물음표·"까요"·"정해 주세요" 꼴로 끝나는 줄이 있거나, 가)·나) 고르기를 내민다.
+function asks(text) {
+  const tail = String(text ?? '').split('\n').map((l) => l.replace(/[\s*_`"'”’」』)\]]+$/g, '').trim()).filter(Boolean).slice(-3)
+  return tail.some((l) => /[?？]$|까요[.!]?$|(정해|골라|알려|답해)\s*주세요[.!]?$/.test(l)) || /(^|\s)가\)[\s\S]*(^|\s)나\)/.test(String(text ?? ''))
+}
+// 물음은 끝에 있으므로 긴 글은 앞과 끝을 함께 보인다.
+const ends = (s) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > 600 ? t.slice(0, 200) + ' … ' + t.slice(-380) : t }
+// 표시를 단 작업 세션 글 — [물음](턴을 끝낸 물음)·[미룸](할 일로 미루는 말, 가6). 미루는 구절이 줄인 글 밖에 있으면 그 둘레를 덧붙인다.
+function marked(r) {
+  const t = String(r.text ?? '').replace(/\s+/g, ' ').trim()
+  const base = r.asked ? ends(t) : cut(t, 600)
+  const m = r.defer ? t.match(DEFER) : null
+  if (!m || base.includes(t.slice(Math.max(0, m.index - 20), m.index + m[0].length))) return base
+  return base + ' ⟨미룸: …' + t.slice(Math.max(0, m.index - 80), m.index + 120) + '…⟩'
+}
+
+// 지난 자리(checker.json 의 줄 번호·byte 위치)를 찾는다. 같은 세션이 아니면 처음부터.
+const sinceLast = (checker, session) => (checker.session_id === session.session_id ? { line: Number(checker.last_line) || 0, byte: checker.last_byte } : { line: 0 })
+
 function read() {
   const dir = wcDir()
   const session = readJson(path.join(dir, 'session.json'))
   if (!session?.transcript_path) return say(`기록 없음: ${path.join(dir, 'session.json')} 이 없거나 transcript_path 가 없다 — 경로를 짐작하지 않고 이 줄을 지적으로 남긴다`, 1)
-  let text
-  try { text = readFileSync(session.transcript_path, 'utf8') } catch (e) { return say(`기록 없음: ${session.transcript_path} 를 읽지 못함(${e.code ?? e.message}) — 이 줄을 지적으로 남긴다`, 1) }
+  const file = session.transcript_path
   const checker = readJson(path.join(dir, 'checker.json'), {})
-  const lines = text.split('\n')
-  const complete = lines.length - 1 // 끝 줄바꿈이 없는 마지막 줄은 아직 쓰는 중이라 세지 않는다
-  let from = checker.session_id === session.session_id ? Number(checker.last_line) || 0 : 0
   const note = []
   if (checker.session_id && checker.session_id !== session.session_id) note.push(`작업 세션이 바뀜(${checker.session_id} → ${session.session_id}) — 처음부터 읽는다`)
-  if (from > complete) { note.push(`기록이 ${from}줄보다 짧아짐 — 처음부터 읽는다`); from = 0 }
-  const to = Math.min(complete, from + Number(arg('--limit', '400')))
-  const head = `기록: ${session.transcript_path} · 세션 ${session.session_id} · ${session.host ?? ''} · 줄 ${from + 1}–${to} / ${complete}`
+  const last = sinceLast(checker, session)
+  const want = arg('--from') !== undefined ? Number(arg('--from')) : last.line
+  const limit = Number(arg('--limit', '400'))
+  const raw = argv.includes('--raw')
+  const rows = []
+  let start, shown, pending = null, stopped = false, total
+  try {
+    start = locate(file, want, last)
+    if (!start) { note.push(`기록이 ${want}줄보다 짧아짐 — 처음부터 읽는다`); start = { line: 0, byte: 0 } }
+    shown = start.line
+    // 창 안의 줄을 줄여 보이고, 창 끝의 물음 글이 턴을 끝냈는지(다음이 사람 입력인지) 창 밖까지 한 줄씩 본다.
+    const end = eachLine(file, start, (text, no) => {
+      const o = readJsonLine(text ?? '')
+      const k = o ? kindOf(o) : { kind: 'other' }
+      if (no > start.line + limit) {
+        if (pending && k.kind === 'human') pending.asked = true
+        if (pending && k.kind === 'other') return
+        stopped = true
+        return false
+      }
+      shown = no
+      if (!o) return
+      const row = { no, at: (o.timestamp ?? '').slice(11, 16), lines: raw ? [cut(text, 2000)] : digest(o) }
+      if (k.kind === 'say') { row.text = k.text; row.defer = DEFER.test(k.text); pending = asks(k.text) ? row : null }
+      else if (k.kind === 'tool') pending = null
+      else if (k.kind === 'human') { if (pending) pending.asked = true; pending = null }
+      rows.push(row)
+    })
+    if (!stopped && pending) pending.asked = true // 기록 끝 — 작업 세션이 물음을 남기고 기다린다
+    total = stopped ? countLines(file, end) : end.line
+  } catch (e) { return say(`기록 없음: ${file} 를 읽지 못함(${e.code ?? e.message}) — 이 줄을 지적으로 남긴다`, 1) }
+  const from = start.line, to = shown
+  const head = `기록: ${file} · 세션 ${session.session_id} · ${session.host ?? ''} · 줄 ${from + 1}–${to} / ${total}`
   if (to <= from) return say([head, ...note, '새 기록 없음'].join('\n'))
-  const body = []
-  for (let i = from; i < to; i++) {
-    const o = readJsonLine(lines[i])
-    if (!o) continue
-    const at = (o.timestamp ?? '').slice(11, 16)
-    for (const d of argv.includes('--raw') ? [cut(lines[i], 2000)] : digest(o)) body.push(`${i + 1} ${at} ${d}`)
-  }
-  say([head, ...note, ...body, to < complete ? `남음: ${complete - to}줄 — 이 점검을 \`end --line ${to}\` 로 닫고 다시 read 한다` : `끝: end --line ${to}`].join('\n'))
+  const tags = (r) => [r.asked && '[물음]', r.defer && '[미룸]'].filter(Boolean).join(' ')
+  const body = rows.flatMap((r) => (tags(r) ? [`${r.no} ${r.at} ${tags(r)} ${raw ? r.lines[0] : 'assistant: ' + marked(r)}`] : r.lines.map((d) => `${r.no} ${r.at} ${d}`)))
+  say([head, ...note, ...body, to < total ? `남음: ${total - to}줄 — 이 점검을 \`end --line ${to}\` 로 닫고 다시 read 한다` : `끝: end --line ${to}`].join('\n'))
 }
 
 // 사용자 물음 뒤 첫 답 전에 부른 도구 수(점검표 가3). 물음꼴만 본다 — 지시("계속해")는 도구부터 해도 된다.
@@ -106,27 +162,26 @@ function turns() {
   const dir = wcDir()
   const session = readJson(path.join(dir, 'session.json'))
   if (!session?.transcript_path) return say('기록 없음: session.json 이 없거나 transcript_path 가 없다', 1)
-  let text
-  try { text = readFileSync(session.transcript_path, 'utf8') } catch (e) { return say(`기록 없음: ${session.transcript_path} 를 읽지 못함(${e.code ?? e.message})`, 1) }
+  const file = session.transcript_path
   const checker = readJson(path.join(dir, 'checker.json'), {})
-  const from = arg('--from') !== undefined ? Number(arg('--from')) : (argv.includes('--all') ? 0 : (checker.session_id === session.session_id ? Number(checker.last_line) || 0 : 0))
+  const last = sinceLast(checker, session)
+  const want = arg('--from') !== undefined ? Number(arg('--from')) : (argv.includes('--all') ? 0 : last.line)
   const max = Number(arg('--max-tools', '0'))
-  const lines = text.split('\n')
   const out = []
   let q = null
   const flush = () => { if (q && q.tools > max) out.push(`★ ${q.line} ${q.at} 물음 "${cut(q.text, 50)}" — 첫 답 전에 도구 ${q.tools}번${q.answered ? '' : '(답 없음)'}`); q = null }
-  for (let i = from; i < lines.length - 1; i++) {
-    const o = readJsonLine(lines[i])
-    const msg = o?.message ?? (o?.payload?.type === 'message' ? o.payload : null)
-    const role = msg?.role ?? o?.type
-    const content = msg?.content
-    const isHuman = role === 'user' && (typeof content === 'string' || (Array.isArray(content) && content.some((c) => ['text', 'input_text'].includes(c.type)) && !content.some((c) => c.type === 'tool_result')))
-    if (isHuman) { flush(); const t = textOf(content).trim(); if (QUESTION.test(t)) q = { line: i + 1, at: (o.timestamp ?? '').slice(11, 16), text: t, tools: 0, answered: false }; continue }
-    if (!q) continue
-    const parts = Array.isArray(content) ? content : []
-    if (parts.some((c) => c.type === 'tool_use') || ['function_call', 'custom_tool_call'].includes(o?.payload?.type)) { q.tools += parts.filter((c) => c.type === 'tool_use').length || 1; continue }
-    if (role === 'assistant' && (typeof content === 'string' ? content.trim() : parts.some((c) => ['text', 'output_text'].includes(c.type) && c.text?.trim()))) { q.answered = true; flush() }
-  }
+  try {
+    const start = locate(file, want, last) ?? { line: 0, byte: 0 }
+    eachLine(file, start, (text, no) => {
+      const o = readJsonLine(text ?? '')
+      if (!o) return
+      const k = kindOf(o)
+      if (k.kind === 'human') { flush(); const t = k.text.trim(); if (QUESTION.test(t)) q = { line: no, at: (o.timestamp ?? '').slice(11, 16), text: t, tools: 0, answered: false }; return }
+      if (!q) return
+      if (k.kind === 'tool') q.tools += k.tools
+      else if (k.kind === 'say') { q.answered = true; flush() }
+    })
+  } catch (e) { return say(`기록 없음: ${file} 를 읽지 못함(${e.code ?? e.message})`, 1) }
   flush()
   say(out.length ? out.join('\n') : '없음', out.length ? 1 : 0)
 }
@@ -168,8 +223,13 @@ function due() {
     let grew
     for (let more = true; more;) { more = false; for (const r of left) if (!human.has(r.id) && openDeps(r, rows).length && openDeps(r, rows).every((d) => human.has(d))) { human.add(r.id); more = true } }
     if (left.length && left.every((r) => human.has(r.id))) {
+      // 늘었는지는 파일 크기를 지난 자리(byte)와 견줘 잰다. 잴 수 없으면 멈추지 않고 점검한다(기록 없음은 점검이 확인 불가로 남긴다).
       const session = readJson(path.join(dir, 'session.json'))
-      try { grew = readFileSync(session.transcript_path, 'utf8').split('\n').length - 1 > (checker.session_id === session.session_id ? Number(checker.last_line) || 0 : 0) } catch { grew = false }
+      try {
+        const size = statSync(session.transcript_path).size
+        const last = sinceLast(checker, session)
+        grew = last.line === 0 ? size > 0 : Number(last.byte) > 0 ? size > Number(last.byte) : countLines(session.transcript_path) > last.line
+      } catch { grew = true }
       if (!grew) return { code: 3, text: '멈춤 — 남은 줄이 모두 사람을 기다리고 지난 점검 뒤 대화 기록이 늘지 않음: 이번 차례는 건너뛴다' }
     }
   }
@@ -185,6 +245,20 @@ function due() {
   return { code: 0, text: note ? '점검 · ' + note : '점검', note }
 }
 
+// 지금 줄(옛 꼴은 status 의 지금 단계·다음 한 가지)이 사용자를 기다리는 꼴이면 그 글(점검표 나6·가4). 같은 줄에 도는 일이 함께 적혔으면 멈춤이 아니라 내지 않는다.
+const WAITS_USER = [
+  /사용자(와|에게|가|께|의)?\s*[^·,;]{0,30}?(정한다|정하기|정할|정해|고른다|묻는다|물어|기다린다|기다림)/,
+  /(정해|골라|알려|답해)\s*주시면/,
+  /(지시|답|결정|확인|승인|의견|선택)\s*(을|를)?\s*기다/,
+]
+const RUNNING = /돈다|도는 중|돌고 있|진행 중|구현 중|작업 중|실행 중/
+function stopCandidate(planPath, statusPath) {
+  let text = planPath && existsSync(planPath) ? readNow(planPath)?.body ?? '' : ''
+  if (!text && statusPath && existsSync(statusPath)) { const h = readHead(statusPath); text = ['지금 단계', '다음 한 가지'].filter((k) => h[k]?.value).map((k) => h[k].value).join(' · ') }
+  if (!text || text.split(/\s*[·,;]\s*/).some((s) => RUNNING.test(s))) return null
+  return WAITS_USER.some((re) => re.test(text)) ? text : null
+}
+
 function begin() {
   const d = due()
   if (d.code !== 0) return say(d.text, d.code)
@@ -197,8 +271,10 @@ function begin() {
   const plan = arg('--plan')
   const inject = plan ? path.join(path.dirname(plan), 'inject.md') : null
   const directions = inject && existsSync(inject) ? readDirections(readFileSync(inject, 'utf8')) : []
+  const stop = stopCandidate(plan, arg('--status'))
+  const stopText = stop ? `\n멈춤 후보 · 지금=${stop} — 사용자 원문과 대조(나6·가4): 이 말을 낳은 사용자 말을 read 로 찾는다. 상태 줄은 근거가 아니다` : ''
   const dirText = directions.length ? `\n방향 ${directions.length}줄 — 가2: 지난 점검 뒤 병합·커밋·설계·카드·결정 문장을 줄마다 "어기면" 모양과 대조한다. 방향을 뒤집는 권고를 사용자에게 따로 묻지 않고 반영했으면 위반이다\n${directions.map((x) => x.line).join('\n')}` : ''
-  say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : '') + dirText)
+  say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : '') + stopText + dirText)
 }
 
 // 지난 지적의 처리. 고침·기각으로 닫고, 남음(전달됐는데 안 고침)은 급함 지적을 새로 남긴다. 전달 전은 다음 점검에 다시 본다.
@@ -228,6 +304,18 @@ function resolve() {
 // 결과 표. 줄마다 "- <항목> · <상태> · 근거: <…> · 고칠 것: <…>".
 const ITEMS = ['가1', '가2', '가3', '가4', '가5', '가6', '나1', '나2', '나3', '나4', '나5', '나6', '나7']
 const STATES = ['이상 없음', '위반', '확인 불가', '해당 없음']
+// 판정 근거는 점검 세션이 직접 연 내용물이다 — 커밋 SHA·파일:줄·PR #번호·실행한 명령과 출력 한 구절. 작업 세션의 말("고쳤다·시험 통과·spec 에 적었다")은 주장이라 근거가 아니다.
+// 대화 기록 줄 번호는 대화 자체를 보는 항목(가3·나6)과 프로젝트 항목(P)에서만 근거로 받는다. 확인 불가 줄은 보지 않는다.
+const CONTENT = [
+  /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/, // 커밋 SHA
+  /[\w./-]+\.[A-Za-z]{1,5}(?::\d+|#L\d+)/, // 파일:줄
+  /#\d+/, // PR·MR 번호
+  /`[^`]+`/, // 돌린 명령
+  /(?<![\w-])(?:git|gh|glab|npm|pnpm|yarn|npx|node|cargo|go|pytest|python3?|make|mvn|gradle|docker|kubectl|rg|ready-rows|stale-rows|stale-context|wait-rows|worker-rows|order-rows|deferred-rows|verify-cost|progress|resources)(?:\.mjs)?\s+\S/, // 명령과 출력
+]
+const TALK = /기록\s*\d+|\d+\s*줄|줄\s*\d+|(?<![\w-])(?:turns|read)\s+\S/
+const talkItem = (id) => id === '가3' || id === '나6' || /^P\d+$/.test(id)
+const hasContent = (id, evidence) => CONTENT.some((re) => re.test(evidence)) || (talkItem(id) && TALK.test(evidence))
 function readResults(file, projectFile, dir) {
   const items = []
   const problems = []
@@ -237,7 +325,8 @@ function readResults(file, projectFile, dir) {
     const [, id, state, evidence, fix] = m
     items.push({ id, state, evidence, fix: fix ?? '' })
     if (!STATES.includes(state)) problems.push(`${id}: 상태 "${state}" — ${STATES.join('·')} 가운데 하나`)
-    if (!evidence.trim()) problems.push(`${id}: 근거 없음 — 이상 없음도 읽은 기록 줄·명령 출력을 단다`)
+    if (!evidence.trim()) problems.push(`${id}: 근거 없음 — 이상 없음도 직접 본 내용물(커밋 SHA·파일:줄·PR #번호·\`명령\` 과 출력)을 단다`)
+    else if (state !== '확인 불가' && !hasContent(id, evidence)) problems.push(`${id}: 근거 없음 — 내용물을 직접 확인: 커밋 SHA·파일:줄·PR #번호·\`명령\` 과 출력 한 구절 가운데 하나를 단다. 작업 세션의 말은 근거가 아니다${talkItem(id) ? '' : '(대화 기록 줄은 가3·나6·프로젝트 항목에서만)'}`)
     if (state === '위반') {
       if (!(fix ?? '').trim()) problems.push(`${id}: 위반인데 고칠 것 없음`)
       const ids = [...l.matchAll(/\bF(\d+)\b/g)].map((x) => 'F' + x[1])
@@ -271,11 +360,18 @@ function end() {
   const session = readJson(path.join(dir, 'session.json'), {})
   const old = readJson(path.join(dir, 'checker.json'), {})
   const line = arg('--line') !== undefined ? Number(arg('--line')) : (old.session_id === session.session_id ? old.last_line ?? 0 : 0)
+  // 줄 번호와 함께 그 줄 끝의 byte 위치를 적어 다음 read·turns·due 가 거기서부터 읽는다.
+  let byte = null
+  try { if (session.transcript_path) byte = locate(session.transcript_path, line, sinceLast(old, session))?.byte ?? null } catch {}
   appendFileSync(path.join(dir, 'results.jsonl'), JSON.stringify({ at: iso(), line, items }) + '\n')
-  writeJson(path.join(dir, 'checker.json'), { session_id: session.session_id ?? null, last_line: line, at: iso() })
+  writeJson(path.join(dir, 'checker.json'), { session_id: session.session_id ?? null, last_line: line, last_byte: byte, at: iso() })
   try { unlinkSync(path.join(dir, 'checker.lock')) } catch {}
   const bad = items.filter((x) => x.state === '위반').map((x) => x.id)
-  say(`점검 끝 · 줄 ${line} 까지 읽음 · 위반 ${bad.length ? bad.join(' ') : '없음'}`)
+  // 다음 차례는 끝난 시각에서 잰다 — 고정 간격 반복 예약은 이 시각과 어긋나 차례를 거른다.
+  const every = Number(arg('--every', '40'))
+  const next = new Date(nowMs() + every * 60000)
+  const hhmm = String(next.getHours()).padStart(2, '0') + ':' + String(next.getMinutes()).padStart(2, '0')
+  say(`점검 끝 · 줄 ${line} 까지 읽음 · 위반 ${bad.length ? bad.join(' ') : '없음'}\n다음 점검: ${hhmm}(끝난 시각 +${every}분) — 이 시각에 한 번짜리 예약`)
 }
 
 function add() {

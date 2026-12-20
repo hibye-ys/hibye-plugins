@@ -1,7 +1,7 @@
 {
   "name": "watchdog",
-  "version": "0.5.0",
-  "description": "Check session beside a work session, or a periodic self-check for long-running lead sessions. A 13-item generic checklist — missed context (reading, following, conversation, goal, recording and handing over, documents and state) and judgment (criteria, verification, progress and stalls, order, confirmation and review, reading the user, cleanup) — measured by commands first (ready and stale rows, table shape, released waits, idle workers, core path, launch versus heavy resources, stale context with spec decisions, deferred notes, verification cost and contradicting briefs, net progress and stalled rows, queue exit codes, answer-before-tools) then judged against the transcript. Every item gets a state and evidence; the check cannot close without them, and prior findings must be resolved or escalated.",
+  "version": "0.6.0",
+  "description": "Check session beside a work session, or a periodic self-check for long-running lead sessions. A 13-item generic checklist — missed context (reading, following, conversation, goal, recording and handing over, documents and state) and judgment (criteria, verification, progress and stalls, order, confirmation and review, reading the user, cleanup) — measured by commands first (ready and stale rows, table shape, released waits, idle workers, core path, launch versus heavy resources, stale context with spec decisions, deferred notes, verification cost and contradicting briefs, net progress and stalled rows, repeated fix PRs on an unfinished row, human-blocked core rows, queue exit codes, answer-before-tools, turn-ending and deferring replies, record documents grown by appending) then judged against documents, git, code, PRs and command output the checker opens itself — the work session's own claims are checked against them, and transcript lines count as evidence only for conversation items. Every item gets a state and evidence; the check cannot close without them, and prior findings must be resolved or escalated.",
   "author": {
     "name": "hibye-ys"
   },
@@ -9,7 +9,7 @@
   "interface": {
     "displayName": "Watchdog",
     "shortDescription": "작업 세션 옆 점검 세션과 지휘 세션 자가 점검",
-    "longDescription": "작업 세션과 같이 띄운 점검 세션이 40분마다 대화 기록·계획 폴더·git·PR 을 보고, 범용 점검표 13항목(맥락을 빠뜨렸나·판단을 제대로 했나)과 프로젝트 항목마다 이상 없음·위반·확인 불가·해당 없음과 근거를 남깁니다. 명령이 후보를 먼저 재고(띄울 줄·표 꼴·풀린 대기·멈춘 일꾼·핵심 경로·띄우기와 무거운 실행의 자원·낡은 맥락·미룬 글·검증 비용·순진척·대기열 종료·답 먼저), 결과 표가 다 차지 않거나 지난 지적을 처리하지 않으면 점검을 닫지 않습니다. 지적만 남기고 완료 검토 요청에 합격 조건별로 답합니다.",
+    "longDescription": "작업 세션과 같이 띄운 점검 세션이 40분마다 대화 기록·계획 폴더·git·PR 을 보고, 범용 점검표 13항목(맥락을 빠뜨렸나·판단을 제대로 했나)과 프로젝트 항목마다 이상 없음·위반·확인 불가·해당 없음과 근거를 남깁니다. 명령이 후보를 먼저 재고(띄울 줄·표 꼴·풀린 대기·멈춘 일꾼·핵심 경로와 사람 몫 막힘·띄우기와 무거운 실행의 자원·낡은 맥락·미룬 글·검증 비용·순진척·고침 반복·대기열 종료·답 먼저·턴을 끝낸 물음), 결과 표가 다 차지 않거나 지난 지적을 처리하지 않으면 점검을 닫지 않습니다. 지적만 남기고 완료 검토 요청에 합격 조건별로 답합니다.",
     "developerName": "hibye-ys",
     "category": "Productivity",
     "capabilities": [

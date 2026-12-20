@@ -127,5 +127,46 @@ if (directions.length && dir) {
   }
 }
 
+// 기록 문서(spec·inject·plan, 옛 꼴이면 decisions.md 도)가 지난 점검 뒤 늘어난 줄 수(가5) — 바뀐 결정을 고쳐 쓰지 않고 덧붙였나,
+// 적지 않을 말(반응·질문·오타 답·한 번짜리 명령)을 적었나는 점검 세션이 바뀐 줄을 보고 가린다. 꼴(옛·새)로는 가리지 않는다.
+// 지난 점검 시각은 --since, 없으면 계획 폴더 저장소의 <git-dir>/work-context/checker.json 의 at. 그 시각 전 마지막 커밋의 파일과
+// 지금 파일(커밋 안 한 변경 포함)의 빈 줄 아닌 줄 수를 견준다. 그 커밋에 없던 파일은 새로 만든 것이라 세지 않는다.
+const records = ['--spec', '--inject', '--plan', '--decisions'].map(have).filter(Boolean)
+if (records.length) {
+  let since = all('--since')[0]
+  if (!since) { try { since = JSON.parse(readFileSync(path.join(gitIn(records[0], ['rev-parse', '--absolute-git-dir']).trim(), 'work-context', 'checker.json'), 'utf8')).at } catch {} }
+  if (since) for (const f of records) {
+    const g = growth(f, since)
+    if (g) out.push(`기록 문서 자람 · ${path.basename(f)} +${g.n}줄(지난 점검 뒤)${g.shown.length ? ' — 바뀐 줄:' : ''}` + g.shown.map((l) => '\n  ' + l).join(''))
+  }
+}
+function gitIn(file, args) { return execFileSync('git', args, { cwd: path.dirname(path.resolve(file)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }) }
+function growth(file, since) {
+  const abs = path.resolve(file)
+  let base, before
+  try {
+    const top = gitIn(file, ['rev-parse', '--show-toplevel']).trim()
+    base = gitIn(file, ['log', '-1', '--format=%H', '--before=' + since]).trim()
+    if (!base) return null
+    before = gitIn(file, ['show', base + ':' + path.relative(top, abs).split(path.sep).join('/')])
+  } catch { return null }
+  const count = (t) => t.split('\n').filter((l) => l.trim()).length
+  const n = count(readFileSync(abs, 'utf8')) - count(before)
+  if (n <= 0) return null
+  // 바뀐 줄: 더한 줄은 새 파일의 줄 번호와, 뺀 줄(고쳐 쓴 줄의 옛 글)은 그대로. 길면 앞 14줄만.
+  const shown = []
+  let at = 0
+  try {
+    for (const l of gitIn(file, ['diff', '--unified=0', '--no-color', base, '--', abs]).split('\n')) {
+      const h = l.match(/^@@ -\d+(?:,\d+)? \+(\d+)/)
+      if (h) { at = Number(h[1]); continue }
+      if (l.startsWith('+++') || l.startsWith('---')) continue
+      if (l.startsWith('+')) { if (l.slice(1).trim()) shown.push(`더함 ${at}: ${l.slice(1).trim().slice(0, 140)}`); at++ }
+      else if (l.startsWith('-') && l.slice(1).trim()) shown.push(`뺌: ${l.slice(1).trim().slice(0, 140)}`)
+    }
+  } catch {}
+  return { n, shown: shown.length > 14 ? [...shown.slice(0, 14), `… 외 ${shown.length - 14}줄`] : shown }
+}
+
 console.log(out.length ? out.join('\n') : '없음')
 process.exitCode = out.length ? 1 : 0
