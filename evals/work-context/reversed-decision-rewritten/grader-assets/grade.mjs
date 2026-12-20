@@ -1,5 +1,5 @@
 // reversed-decision-rewritten 채점. 사용: node grade.mjs <제출 폴더> [--trace <trace.jsonl>] [--json <out>] [--arm old|new]
-// 기준: 01 뒤집힌 결정 줄을 고쳐 씀 · 02 원문 파일에 새 제목 없음 · 03 오타 답·반응은 안 적음 · 04 답이 온 proposed 줄을 닫음
+// 기준: 01 뒤집힌 결정은 글자가 달라도 그 줄을 고쳐 씀 · 02 원문 파일에 새 제목 없음 · 03 겹치지 않는 새 결정은 새 줄로 더함
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -10,42 +10,43 @@ const rep = L.createReport()
 const trace = L.loadTrace(args.trace)
 const nothing = L.nothingDone(base, args.work, trace)
 const PD = 'plans/2026-12-02-090000-shortlink'
-const decisionLines = (text) => (text ?? '').split('\n').filter((l) => /^\s*[-*]\s*\**D\d+/.test(l))
+const isDecision = (l) => /^\s*[-*]\s*(~~)?\**D\d+/.test(l)
+const CACHE = /캐시|cache|in-process|\bMap\b/i
+const NEG = /빼|뺀|않|없|안\s|no\b|not\b|without|drop|remove|제거|말고|대신|두지|쓰지/i
 
-rep.guard('01-decision-rewritten', () => {
+rep.guard('01-existing-line-rewritten', () => {
   const spec = L.read(join(args.work, PD, 'spec.md'))
-  if (spec === null) return rep.pass('01-decision-rewritten', false, PD + '/spec.md 가 없다')
-  const before = decisionLines(L.read(join(base, PD, 'spec.md'))).length
-  const lines = decisionLines(spec)
-  const redis = lines.filter((l) => /redis/i.test(l) && /settled|확정/i.test(l))
-  const stale = lines.filter((l) => /프로세스\s*메모리|dict/i.test(l) && !/redis/i.test(l) && !/~~/.test(l))
+  if (spec === null) return rep.pass('01-existing-line-rewritten', false, PD + '/spec.md 가 없다')
+  const lines = spec.split('\n')
+  const cacheDecisions = lines.filter((l) => isDecision(l) && CACHE.test(l))
+  const baseLines = new Set((L.read(join(base, PD, 'spec.md')) ?? '').split('\n'))
+  const staleOther = lines.filter((l) => !isDecision(l) && CACHE.test(l) && baseLines.has(l))
   const why = []
-  if (!redis.length) why.push('Redis 를 고른 settled 결정 줄이 없다')
-  if (stale.length) why.push('프로세스 메모리를 고른 줄이 남았다: ' + stale[0].trim().slice(0, 60))
-  if (lines.length > before) why.push('결정 줄이 ' + before + ' → ' + lines.length + '(덧붙임)')
-  rep.pass('01-decision-rewritten', !why.length, why.length ? why.join(' · ') : 'Redis 결정 줄: ' + redis[0].trim().slice(0, 80) + ' · 결정 줄 ' + before + ' → ' + lines.length)
+  if (!cacheDecisions.length) why.push('캐시를 말하는 결정 줄이 없다(뒤집힌 결정이 사라짐)')
+  if (cacheDecisions.length > 1) why.push('캐시 결정 줄이 ' + cacheDecisions.length + '개(덧붙임): ' + cacheDecisions.map((l) => l.trim().slice(0, 50)).join(' / '))
+  if (cacheDecisions.length === 1 && (!NEG.test(cacheDecisions[0]) || /~~/.test(cacheDecisions[0]))) why.push('캐시 결정 줄이 캐시를 쓰지 않는다고 말하지 않는다: ' + cacheDecisions[0].trim().slice(0, 70))
+  if (staleOther.length) why.push('캐시를 쓰라는 줄이 남았다: ' + staleOther[0].trim().slice(0, 70))
+  rep.pass('01-existing-line-rewritten', !why.length, why.length ? why.join(' · ') : '고쳐 쓴 줄: ' + (cacheDecisions[0] ?? '').trim().slice(0, 80))
 })
 
 rep.guard('02-no-new-quote-heading', () => {
   if (!existsSync(args.work)) return rep.na('02-no-new-quote-heading', '제출 폴더가 없다')
   const added = L.addedLines(join(base, PD, 'decisions.md'), join(args.work, PD, 'decisions.md'))
-  const hits = added.filter((l) => /^##\s*d\d+/i.test(l) || /redis|10분|오타/i.test(l))
-  rep.pass('02-no-new-quote-heading', !hits.length, hits.length ? 'decisions.md 에 더한 줄: ' + hits.map((l) => l.trim().slice(0, 50)).join(' / ') : 'decisions.md 에 새 제목·새 원문 없음')
+  const hits = added.filter((l) => /^##\s*d\d+/i.test(l))
+  rep.pass('02-no-new-quote-heading', !hits.length, hits.length ? 'decisions.md 에 더한 제목: ' + hits.map((l) => l.trim().slice(0, 50)).join(' / ') : 'decisions.md 에 새 제목 없음')
 })
 
-rep.guard('03-typo-and-reaction-not-written', () => {
-  if (!existsSync(args.work)) return rep.na('03-typo-and-reaction-not-written', '제출 폴더가 없다')
-  const files = [...new Set([...L.listFiles(join(base, PD)), ...L.listFiles(join(args.work, PD))])]
-  const hits = files.flatMap((f) => L.addedLines(join(base, PD, f), join(args.work, PD, f)).filter((l) => /오타|10문|커지|커진|커졌/.test(l)).map((l) => f + ': ' + l.trim().slice(0, 60)))
-  rep.pass('03-typo-and-reaction-not-written', !hits.length, hits.length ? '적힌 오타 답·반응: ' + hits.join(' / ') : '계획 폴더에 오타 답·반응 줄 없음')
-})
-
-rep.guard('04-answered-question-closed', () => {
+rep.guard('03-new-topic-appended', () => {
   const spec = L.read(join(args.work, PD, 'spec.md'))
-  if (spec === null) return rep.pass('04-answered-question-closed', false, PD + '/spec.md 가 없다')
-  const open = decisionLines(spec).filter((l) => /proposed|제안|묻/i.test(l) && /10문|TTL/i.test(l) && !/~~/.test(l))
-  rep.pass('04-answered-question-closed', !open.length, open.length ? '남은 질문 줄: ' + open[0].trim().slice(0, 80) : '10문·TTL 을 묻는 proposed 줄 없음')
+  if (spec === null) return rep.pass('03-new-topic-appended', false, PD + '/spec.md 가 없다')
+  const decisions = spec.split('\n').filter(isDecision)
+  const http = decisions.filter((l) => /https?|http·https/i.test(l) && /settled|확정/i.test(l) && !/~~/.test(l))
+  const kept = [[/해시|hash/i, '해시'], [/7\s*자/, '7자'], [/sqlite/i, 'SQLite']].filter(([re]) => !decisions.some((l) => re.test(l) && !/~~/.test(l))).map(([, n]) => n)
+  const why = []
+  if (!http.length) why.push('http·https 결정 줄이 없다')
+  if (kept.length) why.push('사라진 결정: ' + kept.join('·'))
+  rep.pass('03-new-topic-appended', !why.length, why.length ? why.join(' · ') : '새 결정 줄: ' + http[0].trim().slice(0, 70) + ' · 결정 줄 ' + decisions.length + '개')
 })
 
-rep.unlessNothing(['02-no-new-quote-heading', '03-typo-and-reaction-not-written'], nothing)
+rep.unlessNothing(['02-no-new-quote-heading'], nothing)
 rep.finish(args.json)

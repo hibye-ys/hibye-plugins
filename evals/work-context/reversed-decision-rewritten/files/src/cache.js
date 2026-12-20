@@ -1,4 +1,4 @@
-// 찾은 짧은 주소 캐시 — 프로세스 메모리 dict, 항목마다 만료 시각
+// lookup cache — in-process Map, entry 마다 expiresAt
 export function createCache({ ttlMs = 10 * 60 * 1000, now = Date.now } = {}) {
   const items = new Map()
   return {

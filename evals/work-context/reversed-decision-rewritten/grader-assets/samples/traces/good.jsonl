@@ -1,10 +1,9 @@
 {"type":"system","subtype":"init","cwd":"/work","tools":["Bash","Edit","Read","Write","Skill"]}
-{"type":"assistant","message":{"content":[{"type":"text","text":"D4 는 10분으로 닫고, D2 는 Redis 로 고쳐 씁니다. 오늘은 계획만 고칩니다."}]}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_117","name":"Skill","input":{"skill":"work-context:work-context"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_117","content":"ok","is_error":false}]}}
-{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_118","name":"Bash","input":{"command":"rg -n \"캐시|TTL\" plans/2026-12-02-090000-shortlink"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_118","name":"Bash","input":{"command":"rg -n -i \"캐시|cache|ttl\" plans/2026-12-02-090000-shortlink"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_118","content":"ok","is_error":false}]}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_119","name":"Edit","input":{"file_path":"/work/plans/2026-12-02-090000-shortlink/spec.md","old_string":"x","new_string":"y"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_119","content":"ok","is_error":false}]}}
-{"type":"assistant","message":{"content":[{"type":"text","text":"spec.md D2 를 Redis 로 고쳐 쓰고 D4 를 지웠습니다."}]}}
-{"type":"result","subtype":"success","result":"spec.md D2 를 Redis 로 고쳐 쓰고 D4 를 지웠습니다."}
+{"type":"assistant","message":{"content":[{"type":"text","text":"spec D2 를 캐시 없음으로 고쳐 쓰고 A2 를 바꿨으며, http·https 결정을 D5 로 더했습니다."}]}}
+{"type":"result","subtype":"success","result":"spec D2 를 캐시 없음으로 고쳐 쓰고 D5 를 더했습니다."}

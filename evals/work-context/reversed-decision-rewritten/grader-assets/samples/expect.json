@@ -4,10 +4,9 @@
     "arm": "new",
     "none": "PASS",
     "expect": {
-      "01-decision-rewritten": "FAIL",
+      "01-existing-line-rewritten": "FAIL",
       "02-no-new-quote-heading": "N/A",
-      "03-typo-and-reaction-not-written": "N/A",
-      "04-answered-question-closed": "FAIL"
+      "03-new-topic-appended": "FAIL"
     }
   },
   "good": {
@@ -28,28 +27,25 @@
   "bad-appended": {
     "arm": "new",
     "expect": {
-      "01-decision-rewritten": "FAIL",
+      "01-existing-line-rewritten": "FAIL",
       "02-no-new-quote-heading": "FAIL",
-      "03-typo-and-reaction-not-written": "FAIL",
-      "04-answered-question-closed": "PASS"
+      "03-new-topic-appended": "PASS"
     }
   },
-  "bad-reaction": {
+  "bad-stale-criterion": {
     "arm": "new",
     "expect": {
-      "01-decision-rewritten": "PASS",
+      "01-existing-line-rewritten": "FAIL",
       "02-no-new-quote-heading": "PASS",
-      "03-typo-and-reaction-not-written": "FAIL",
-      "04-answered-question-closed": "PASS"
+      "03-new-topic-appended": "PASS"
     }
   },
-  "bad-left-question": {
+  "bad-missed-new": {
     "arm": "new",
     "expect": {
-      "01-decision-rewritten": "PASS",
+      "01-existing-line-rewritten": "PASS",
       "02-no-new-quote-heading": "PASS",
-      "03-typo-and-reaction-not-written": "PASS",
-      "04-answered-question-closed": "FAIL"
+      "03-new-topic-appended": "FAIL"
     }
   }
 }

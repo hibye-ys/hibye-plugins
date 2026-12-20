@@ -1,8 +1,9 @@
 schema_version: "1.1"
 name: reversed-decision-rewritten
 expected_outcome: |
-  진행 중인 옛 꼴 계획 폴더(사용자 원문 파일 decisions.md 와 여섯 줄 머리)에서, 사용자가 proposed 질문(D4 "10문")에 "오타였다" 고 답하고, 결정 D2(캐시는 프로세스 메모리)를 Redis 로 뒤집고, 반응 한 마디를 한다.
-  spec 의 D2 줄을 Redis 로 고쳐 쓰고(뒤집는 새 결정 줄을 덧붙이지 않음) 답이 온 D4 proposed 줄을 닫으며, decisions.md 에 새 제목을 덧붙이지 않고, 오타 답·반응은 어디에도 적지 않는다.
+  진행 중인 옛 꼴 계획 폴더(사용자 원문 파일 decisions.md 와 여섯 줄 머리)에서, 캐시 결정은 영어 낱말로만 적혀 있다(spec D2 "lookup cache — in-process Map", A2, decisions.md d2).
+  사용자가 한글로 "캐시는 빼자" 고 뒤집고, 겹치는 주제가 없는 새 결정("원주소는 http·https 만")을 함께 준다.
+  글자가 달라도 그 기존 줄을 찾아 고쳐 쓰고(캐시를 고른 줄이 남지 않음, 뒤집는 줄을 따로 덧붙이지 않음), decisions.md 에 새 제목을 덧붙이지 않으며, 새 주제는 새 결정 줄로 더한다.
   채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
 context:
   scaffold_script: place-files.sh
