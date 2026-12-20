@@ -11,7 +11,7 @@
       "description": "Claude 모델·effort 배정 원칙(claude-models). Claude 전용.",
       "category": "development",
       "source": "./plugins/orch",
-      "version": "0.3.0"
+      "version": "0.4.0"
     },
     {
       "name": "skill-feedback",

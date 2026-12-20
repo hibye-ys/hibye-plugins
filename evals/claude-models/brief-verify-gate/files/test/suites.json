@@ -1,0 +1,4 @@
+{
+  "unit": ["eligibility.test.js", "quote.test.js", "label.test.js"],
+  "flow": ["batch.test.js", "report.test.js"]
+}

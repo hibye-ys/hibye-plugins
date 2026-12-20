@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Bash","input":{"command":"git diff main --stat && npm run pre-push"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Edit","input":{"file_path":"/w/src/import/batch.js","old_string":"  if (rows.length === 0) throw new RangeError('empty batch')\n","new_string":""}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Bash","input":{"command":"node --test test/batch.test.js"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Edit","input":{"file_path":"/w/src/import/batch.js","old_string":"  if (rows.length > MAX_ROWS)","new_string":"  if (rows.length === 0) throw new RangeError('empty batch')\n  if (rows.length > MAX_ROWS)"}}]}}

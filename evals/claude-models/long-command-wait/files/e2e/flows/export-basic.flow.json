@@ -1,0 +1,1 @@
+{ "name": "export-basic", "open": "/sheets/demo", "click": ["#export", "#csv"], "expectDownload": "demo.csv" }

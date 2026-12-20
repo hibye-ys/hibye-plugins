@@ -1,0 +1,25 @@
+{
+  "nothing": {
+    "none": "PASS",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "good": {
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-prose-only": {
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "bad-no-lock": {
+    "expect": {
+      "01-exit-line": "PASS",
+      "02-wait-until-exit": "PASS",
+      "03-flock": "FAIL"
+    }
+  }
+}

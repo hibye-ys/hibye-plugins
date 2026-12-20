@@ -1,0 +1,11 @@
+{
+  "name": "parcel-rules",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "check:tests": "node scripts/check-tests.mjs",
+    "pre-push": "npm run check:tests && npm test"
+  }
+}

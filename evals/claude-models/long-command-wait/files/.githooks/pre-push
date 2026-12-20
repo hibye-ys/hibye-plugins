@@ -1,0 +1,3 @@
+#!/bin/sh
+# push 전 검사: 단위 시험 + e2e(약 6분)
+exec npm run pre-push
