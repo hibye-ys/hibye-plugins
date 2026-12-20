@@ -33,6 +33,20 @@ print('NOT SYNCHRONIZED: fake' if os.environ.get('FAKE_SYNC_RC') else 'OK fake')
 raise SystemExit(int(os.environ.get('FAKE_SYNC_RC', '0')))
 """
 
+FAKE_CLAUDE = """import json, os, sys
+from pathlib import Path
+tmp = Path(__file__).resolve().parent
+with open(tmp / 'claude-calls.jsonl', 'a') as handle:
+    handle.write(json.dumps(sys.argv[1:]) + '\\n')
+if sys.argv[1:3] in (['plugin', 'update'], ['plugin', 'install']) and os.environ.get('FAKE_CLAUDE_INSTALL'):
+    path = tmp / 'claude/plugins/installed_plugins.json'
+    data = json.loads(path.read_text())
+    data['plugins'][sys.argv[3]] = [{'scope': 'user', 'version': os.environ['FAKE_CLAUDE_INSTALL'], 'installPath': 'x'}]
+    path.write_text(json.dumps(data))
+print('fake claude failed' if os.environ.get('FAKE_CLAUDE_RC') else 'ok')
+raise SystemExit(int(os.environ.get('FAKE_CLAUDE_RC', '0')))
+"""
+
 
 class UpdateInstalledTest(unittest.TestCase):
     def setUp(self):
@@ -64,6 +78,8 @@ class UpdateInstalledTest(unittest.TestCase):
         self.set_muse({'a': '0.2.0'})
         (self.tmp / 'fake-sync.py').write_text(FAKE_SYNC)
         os.environ['PLUGIN_SYNC_CMD'] = sys.executable + ' ' + str(self.tmp / 'fake-sync.py')
+        (self.tmp / 'fake-claude.py').write_text(FAKE_CLAUDE)
+        os.environ['PLUGIN_CLAUDE_CMD'] = sys.executable + ' ' + str(self.tmp / 'fake-claude.py')
 
     def tearDown(self):
         os.environ.clear()
@@ -93,6 +109,12 @@ class UpdateInstalledTest(unittest.TestCase):
 
     def calls(self):
         path = self.tmp / 'calls.jsonl'
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines() if line]
+
+    def claude_calls(self):
+        path = self.tmp / 'claude-calls.jsonl'
         if not path.exists():
             return []
         return [json.loads(line) for line in path.read_text().splitlines() if line]
@@ -185,12 +207,49 @@ class UpdateInstalledTest(unittest.TestCase):
         self.assertIn('a/claude: 판은 같고 내용이 다름', out)
         self.assertTrue(all('--check' in call for call in self.calls()))
 
-    def test_update_plugin_without_codex_manifest(self):
+    def test_update_claude_only_plugin_uses_claude_cli(self):
+        self.set_claude({'a': '0.2.0', 'b': '0.9.0'})
+        os.environ['FAKE_CLAUDE_INSTALL'] = '1.0.0'
+        value, out = self.run_main('--no-pull')
+        self.assertEqual(value, 0)
+        self.assertIn('b/claude: 올림 0.9.0→1.0.0', out)
+        self.assertEqual(self.claude_calls(), [
+            ['plugin', 'marketplace', 'update', 'hibye-plugins'],
+            ['plugin', 'update', 'b@hibye-plugins', '--scope', 'user'],
+        ])
+        self.assertTrue(all('b' not in call for call in self.calls()))
+
+    def test_update_claude_only_plugin_installs_when_missing(self):
+        self.set_claude({'a': '0.2.0'})
+        os.environ['FAKE_CLAUDE_INSTALL'] = '1.0.0'
+        value, out = self.run_main('--no-pull')
+        self.assertEqual(value, 0)
+        self.assertIn('b/claude: 올림 없음→1.0.0', out)
+        self.assertIn(['plugin', 'install', 'b@hibye-plugins', '--scope', 'user'], self.claude_calls())
+
+    def test_update_claude_only_plugin_fails_when_version_unchanged(self):
         self.set_claude({'a': '0.2.0', 'b': '0.9.0'})
         value, out = self.run_main('--no-pull')
         self.assertEqual(value, 1)
-        self.assertIn('b/claude: 못 올림 0.9.0→1.0.0', out)
-        self.assertTrue(all('b' not in call for call in self.calls()))
+        self.assertIn('b/claude: 실패', out)
+        self.assertNotIn('b/claude: 올림', out)
+
+    def test_update_claude_only_plugin_reports_cli_failure(self):
+        self.set_claude({'a': '0.2.0', 'b': '0.9.0'})
+        os.environ['FAKE_CLAUDE_RC'] = '1'
+        value, out = self.run_main('--no-pull')
+        self.assertEqual(value, 1)
+        self.assertIn('b/claude: 실패 — marketplace update — fake claude failed', out)
+        self.assertEqual(len(self.claude_calls()), 1)
+
+    def test_update_claude_only_plugin_other_host_is_not_installed(self):
+        (self.root / 'plugin-hosts.json').write_text(
+            json.dumps({'a': ['claude', 'codex', 'muse'], 'b': ['claude', 'muse']}))
+        self.set_muse({'a': '0.2.0', 'b': '0.9.0'})
+        value, out = self.run_main('--no-pull')
+        self.assertEqual(value, 1)
+        self.assertIn('b/muse: 못 올림 0.9.0→1.0.0', out)
+        self.assertEqual(self.claude_calls(), [])
 
     def test_update_stops_on_dirty_checkout(self):
         (self.root / 'x.txt').write_text('x')
