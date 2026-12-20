@@ -169,6 +169,48 @@ def run_sync(root, args):
     return result.returncode, ''
 
 
+def claude_command():
+    value = os.environ.get('PLUGIN_CLAUDE_CMD')
+    return shlex.split(value) if value else ['claude']
+
+
+def run_claude(args, cwd=None):
+    try:
+        result = subprocess.run(claude_command() + args, cwd=cwd, text=True, capture_output=True)
+    except OSError as error:
+        return 1, cut(str(error))
+    lines = [line for line in (result.stdout + result.stderr).splitlines() if line]
+    return result.returncode, cut(lines[-1] if lines else '')
+
+
+def update_claude_only(name, installed):
+    """.codex-plugin 이 없는 Claude 전용 플러그인을 Claude CLI 로 올린다.
+
+    sync-plugins.py 는 Codex manifest 가 있어야 다룬다. Claude 전용 플러그인의 카탈로그 항목은
+    원본 폴더를 가리키는 상대경로이고, Claude CLI 는 카탈로그가 아니라 그 폴더의 plugin.json 판을 따른다.
+    """
+    plugin_id = name + '@' + MARKETPLACE
+    code, line = run_claude(['plugin', 'marketplace', 'update', MARKETPLACE])
+    if code != 0:
+        return code, 'marketplace update — ' + line
+    targets = [('user', None)]
+    try:
+        records = json.loads((claude_home() / 'plugins' / 'installed_plugins.json').read_text()
+                             ).get('plugins', {}).get(plugin_id, [])
+    except (OSError, ValueError):
+        records = []
+    for record in records:
+        scope, project = record.get('scope'), record.get('projectPath')
+        if scope in ('project', 'local') and project and Path(project).is_dir():
+            targets.append((scope, project))
+    for scope, project in targets:
+        action = 'install' if scope == 'user' and not installed else 'update'
+        code, line = run_claude(['plugin', action, plugin_id, '--scope', scope], cwd=project)
+        if code != 0:
+            return code, scope + (' ' + project if project else '') + ' — ' + line
+    return 0, line
+
+
 def blocks_pull(line):
     """git status --porcelain 한 줄이 갱신을 막는 고친 파일인가."""
     if not line:
@@ -215,10 +257,18 @@ def update(root, pull):
             if not (root / 'plugins' / name / '.codex-plugin' / 'plugin.json').exists():
                 if inst == src:
                     print(name + '/' + host + ': 같음(판만 비교)')
-                else:
+                elif host != 'claude':
                     print(name + '/' + host + ': 못 올림 ' + shown + '→' + str(src)
-                          + ' — .codex-plugin/plugin.json 이 없어 sync-plugins.py 가 다루지 못한다')
+                          + ' — .codex-plugin/plugin.json 이 없어 Claude 밖의 호스트에는 올리지 못한다')
                     failed = True
+                else:
+                    code, line = update_claude_only(name, inst is not None)
+                    after = installed_version(host, name)
+                    if code == 0 and after == src:
+                        print(name + '/' + host + ': 올림 ' + shown + '→' + str(src))
+                    else:
+                        print(name + '/' + host + ': 실패 — ' + line)
+                        failed = True
                 continue
             if inst == src:
                 code, line = run_sync(root, ['--plugin', name, '--host', host, '--check'])
