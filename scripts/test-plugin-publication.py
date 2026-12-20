@@ -136,6 +136,24 @@ class PublicationTests(unittest.TestCase):
         self.publish()
         self.assert_complete()
 
+    def test_staging_cleanup_failure_keeps_pending_error_on_python_3_10(self):
+        # Python 3.10 has neither sys.exception nor BaseException.add_note.
+        cleanup_error = OSError(errno.EIO, 'injected cleanup failure')
+        def fail_rename(source, target):
+            raise OSError(errno.EIO, 'injected rename failure')
+        def fail_cleanup(temporary):
+            raise cleanup_error
+        with patch.object(publication, 'remove_staging', fail_cleanup):
+            with patch.object(publication.os, 'rename', fail_rename):
+                with self.assertRaisesRegex(OSError, 'injected rename failure') as caught:
+                    self.publish()
+            self.assertEqual(caught.exception.__notes__,
+                             ['Publication staging cleanup failed: ' + str(cleanup_error)])
+            # Without a pending error the cleanup failure itself propagates.
+            with self.assertRaises(OSError) as caught:
+                self.publish()
+            self.assertIs(caught.exception, cleanup_error)
+
     def test_real_process_kill_before_and_after_rename_recovers(self):
         for boundary in ('before', 'after'):
             with self.subTest(boundary=boundary):

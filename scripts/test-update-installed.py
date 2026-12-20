@@ -200,6 +200,34 @@ class UpdateInstalledTest(unittest.TestCase):
         self.assertIn('고친 파일 1개', out)
         self.assertEqual(self.calls(), [])
 
+    def test_update_ignores_only_untracked_feedback(self):
+        origin = self.tmp / 'origin.git'
+        subprocess.run(['git', 'clone', '-q', '--bare', str(self.root), str(origin)],
+                       check=True, capture_output=True, text=True)
+        self.git('remote', 'add', 'origin', str(origin))
+        (self.root / 'feedback').mkdir()
+        (self.root / 'feedback' / 'x.md').write_text('기록')
+        value, out = self.run_main()
+        self.assertEqual(value, 0, out)
+        self.assertNotIn('중단', out)
+        checks = self.calls()
+        self.assertEqual(len(checks), 3)
+        # 그 밖의 추적 안 하는 파일은 여전히 멈춘다.
+        (self.root / 'x.txt').write_text('x')
+        value, out = self.run_main()
+        self.assertEqual(value, 2)
+        self.assertIn('고친 파일 1개', out)
+        (self.root / 'x.txt').unlink()
+        # 추적하는 feedback 파일의 변경도 여전히 멈춘다.
+        (self.root / 'feedback' / 'kept.md').write_text('a')
+        self.git('add', 'feedback/kept.md')
+        self.git('commit', '-qm', 'kept')
+        (self.root / 'feedback' / 'kept.md').write_text('b')
+        value, out = self.run_main()
+        self.assertEqual(value, 2)
+        self.assertIn('고친 파일 1개', out)
+        self.assertEqual(self.calls(), checks)
+
     def test_codex_version_is_latest_directory(self):
         self.set_codex('a', '0.1.0')
         base = self.tmp / 'codex' / 'plugins' / 'cache' / 'hibye-plugins' / 'a'

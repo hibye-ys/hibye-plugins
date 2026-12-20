@@ -169,6 +169,19 @@ def run_sync(root, args):
     return result.returncode, ''
 
 
+def blocks_pull(line):
+    """git status --porcelain 한 줄이 갱신을 막는 고친 파일인가."""
+    if not line:
+        return False
+    if line.startswith('?? '):
+        path = line[3:]
+        if path.startswith('"'):
+            path = path[1:]
+        # 추적하지 않는 feedback/** 는 스킬 개선 기록이라 갱신을 막지 않는다.
+        return not path.startswith('feedback/')
+    return True
+
+
 def update(root, pull):
     if pull:
         branch = subprocess.run(
@@ -176,7 +189,7 @@ def update(root, pull):
             capture_output=True, text=True).stdout.strip()
         dirty = len([line for line in subprocess.run(
             ['git', '-C', str(root), 'status', '--porcelain'],
-            capture_output=True, text=True).stdout.splitlines() if line])
+            capture_output=True, text=True).stdout.splitlines() if blocks_pull(line)])
         if branch != 'main' or dirty > 0:
             print('중단: 원본 checkout 이 main 이 아니거나 고친 파일이 있다('
                   + branch + ', 고친 파일 ' + str(dirty) + '개). 아무것도 바꾸지 않았다.')
