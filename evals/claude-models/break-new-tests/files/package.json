@@ -1,0 +1,10 @@
+{
+  "name": "stockline",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "pre-push": "npm test"
+  }
+}

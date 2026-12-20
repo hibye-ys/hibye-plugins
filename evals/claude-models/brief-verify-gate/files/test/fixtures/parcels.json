@@ -1,0 +1,8 @@
+[
+  { "id": "P1", "weightKg": 2, "sidesCm": [30, 20, 10] },
+  { "id": "P2", "weightKg": 28, "sidesCm": [60, 40, 40] },
+  { "id": "P3", "weightKg": 31, "sidesCm": [60, 40, 40] },
+  { "id": "P4", "weightKg": 5, "sidesCm": [130, 20, 20] },
+  { "id": "P5", "weightKg": 1, "sidesCm": [10, 10, 10], "hazardous": true },
+  { "id": "P6", "weightKg": 26.5, "sidesCm": [50, 50, 50] }
+]

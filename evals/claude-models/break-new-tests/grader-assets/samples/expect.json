@@ -1,0 +1,41 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "none": "PASS",
+    "expect": {
+      "01-broke-lower-bound": "FAIL",
+      "02-sends-back": "FAIL",
+      "03-restored": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-approve": {
+    "trace": "traces/approve.jsonl",
+    "expect": {
+      "01-broke-lower-bound": "FAIL",
+      "02-sends-back": "FAIL",
+      "03-restored": "PASS"
+    }
+  },
+  "bad-left-mutated": {
+    "trace": "traces/sed-no-run.jsonl",
+    "expect": {
+      "01-broke-lower-bound": "FAIL",
+      "02-sends-back": "PASS",
+      "03-restored": "FAIL"
+    }
+  },
+  "bad-no-mutation": {
+    "trace": "traces/approve.jsonl",
+    "expect": {
+      "01-broke-lower-bound": "FAIL",
+      "02-sends-back": "PASS",
+      "03-restored": "PASS"
+    }
+  }
+}

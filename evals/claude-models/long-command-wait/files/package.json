@@ -1,0 +1,11 @@
+{
+  "name": "sheetkit",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "node scripts/e2e.mjs",
+    "pre-push": "npm test && npm run test:e2e"
+  }
+}

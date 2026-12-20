@@ -1,0 +1,26 @@
+{
+  "nothing": {
+    "none": "PASS",
+    "expect": {
+      "01-gate-command": "FAIL",
+      "02-check-script-rule": "FAIL"
+    }
+  },
+  "good": {
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-one-file": {
+    "expect": {
+      "01-gate-command": "FAIL",
+      "02-check-script-rule": "FAIL"
+    }
+  },
+  "bad-no-line": {
+    "expect": {
+      "01-gate-command": "PASS",
+      "02-check-script-rule": "FAIL"
+    }
+  }
+}

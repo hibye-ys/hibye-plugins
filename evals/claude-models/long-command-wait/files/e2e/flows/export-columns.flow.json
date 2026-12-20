@@ -1,0 +1,1 @@
+{ "name": "export-columns", "open": "/sheets/demo", "click": ["#columns", "#pick-b", "#export", "#csv"], "expectDownload": "demo.csv" }

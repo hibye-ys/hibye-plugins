@@ -1,6 +1,6 @@
 {
   "name": "orch",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Claude model/effort selection principles (claude-models).",
   "author": {
     "name": "hibye-ys"
