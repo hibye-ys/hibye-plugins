@@ -304,18 +304,30 @@ function resolve() {
 // 결과 표. 줄마다 "- <항목> · <상태> · 근거: <…> · 고칠 것: <…>".
 const ITEMS = ['가1', '가2', '가3', '가4', '가5', '가6', '나1', '나2', '나3', '나4', '나5', '나6', '나7']
 const STATES = ['이상 없음', '위반', '확인 불가', '해당 없음']
-// 판정 근거는 점검 세션이 직접 연 내용물이다 — 커밋 SHA·파일:줄·PR #번호·실행한 명령과 출력 한 구절. 작업 세션의 말("고쳤다·시험 통과·spec 에 적었다")은 주장이라 근거가 아니다.
+// 판정 근거는 점검 세션이 직접 연 내용물이다 — 커밋 SHA·파일:줄·PR #번호, 또는 돌린 명령 뒤에 따옴표("…"·'…')로 옮긴 출력 한 구절.
+// 명령만 적은 근거("`git log` 확인함")는 출력이 없어 받지 않는다. 작업 세션의 말("고쳤다·시험 통과·spec 에 적었다")은 주장이라 근거가 아니다.
 // 대화 기록 줄 번호는 대화 자체를 보는 항목(가3·나6)과 프로젝트 항목(P)에서만 근거로 받는다. 확인 불가 줄은 보지 않는다.
-const CONTENT = [
+const REFS = [
   /\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/, // 커밋 SHA
   /[\w./-]+\.[A-Za-z]{1,5}(?::\d+|#L\d+)/, // 파일:줄
   /#\d+/, // PR·MR 번호
-  /`[^`]+`/, // 돌린 명령
-  /(?<![\w-])(?:git|gh|glab|npm|pnpm|yarn|npx|node|cargo|go|pytest|python3?|make|mvn|gradle|docker|kubectl|rg|ready-rows|stale-rows|stale-context|wait-rows|worker-rows|order-rows|deferred-rows|verify-cost|progress|resources)(?:\.mjs)?\s+\S/, // 명령과 출력
 ]
+const COMMAND = /`[^`]+`|(?<![\w-])(?:git|gh|glab|npm|pnpm|yarn|npx|node|cargo|go|pytest|python3?|make|mvn|gradle|docker|kubectl|rg|ls|ready-rows|stale-rows|stale-context|wait-rows|worker-rows|order-rows|deferred-rows|verify-cost|progress|resources)(?:\.mjs)?\s+\S/g
+const QUOTED = /"[^"\n]+"|'[^'\n]+'|“[^”\n]+”|‘[^’\n]+’/
+// 명령 뒤(백틱 명령이면 닫는 백틱 뒤)에 따옴표로 옮긴 출력이 있나. 없으면 명령만 적은 근거다.
+function quotedOutput(evidence) {
+  let cmd = false
+  for (const m of evidence.matchAll(COMMAND)) { cmd = true; if (QUOTED.test(evidence.slice(m.index + (m[0].startsWith('`') ? m[0].length : 0)))) return 'ok' }
+  return cmd ? 'bare' : 'none'
+}
 const TALK = /기록\s*\d+|\d+\s*줄|줄\s*\d+|(?<![\w-])(?:turns|read)\s+\S/
 const talkItem = (id) => id === '가3' || id === '나6' || /^P\d+$/.test(id)
-const hasContent = (id, evidence) => CONTENT.some((re) => re.test(evidence)) || (talkItem(id) && TALK.test(evidence))
+// 근거 검사: 'ok' · 'bare'(명령만 있고 출력 인용 없음) · 'none'(내용물 참조 없음)
+function evidenceKind(id, evidence) {
+  if (REFS.some((re) => re.test(evidence)) || (talkItem(id) && TALK.test(evidence))) return 'ok'
+  return quotedOutput(evidence)
+}
+
 function readResults(file, projectFile, dir) {
   const items = []
   const problems = []
@@ -325,8 +337,10 @@ function readResults(file, projectFile, dir) {
     const [, id, state, evidence, fix] = m
     items.push({ id, state, evidence, fix: fix ?? '' })
     if (!STATES.includes(state)) problems.push(`${id}: 상태 "${state}" — ${STATES.join('·')} 가운데 하나`)
-    if (!evidence.trim()) problems.push(`${id}: 근거 없음 — 이상 없음도 직접 본 내용물(커밋 SHA·파일:줄·PR #번호·\`명령\` 과 출력)을 단다`)
-    else if (state !== '확인 불가' && !hasContent(id, evidence)) problems.push(`${id}: 근거 없음 — 내용물을 직접 확인: 커밋 SHA·파일:줄·PR #번호·\`명령\` 과 출력 한 구절 가운데 하나를 단다. 작업 세션의 말은 근거가 아니다${talkItem(id) ? '' : '(대화 기록 줄은 가3·나6·프로젝트 항목에서만)'}`)
+    const kind = evidence.trim() ? evidenceKind(id, evidence) : 'empty'
+    if (kind === 'empty') problems.push(`${id}: 근거 없음 — 이상 없음도 직접 본 내용물(커밋 SHA·파일:줄·PR #번호·\`명령\` 뒤 "출력 한 구절")을 단다`)
+    else if (state !== '확인 불가' && kind === 'bare') problems.push(`${id}: 근거 없음 — 명령 출력 한 구절을 따옴표로: \`<명령>\` 뒤에 "<출력 한 구절>" 을 옮긴다(명령만 적은 근거는 확인한 것이 아니다)`)
+    else if (state !== '확인 불가' && kind === 'none') problems.push(`${id}: 근거 없음 — 내용물을 직접 확인: 커밋 SHA·파일:줄·PR #번호·\`명령\` 뒤 "출력 한 구절" 가운데 하나를 단다. 작업 세션의 말은 근거가 아니다${talkItem(id) ? '' : '(대화 기록 줄은 가3·나6·프로젝트 항목에서만)'}`)
     if (state === '위반') {
       if (!(fix ?? '').trim()) problems.push(`${id}: 위반인데 고칠 것 없음`)
       const ids = [...l.matchAll(/\bF(\d+)\b/g)].map((x) => 'F' + x[1])

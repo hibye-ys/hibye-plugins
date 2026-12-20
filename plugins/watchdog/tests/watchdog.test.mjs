@@ -374,34 +374,36 @@ const wc = (name) => { const d = path.join(dir, 'wc-' + name); mkdirSync(d, { re
 const cs = (d, args, opt = {}) => spawnSync(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), ...args, '--dir', d], { encoding: 'utf8', ...opt })
 const tline = (role, text) => JSON.stringify({ type: role, timestamp: '2026-12-15T01:00:00Z', message: { role, content: [{ type: 'text', text }] } })
 const ITEMS = ['가1', '가2', '가3', '가4', '가5', '가6', '나1', '나2', '나3', '나4', '나5', '나6', '나7']
-const resultsFile = (d, extra = [], skip = []) => { const f = path.join(d, 'results-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, [...ITEMS.filter((x) => !skip.includes(x)).map((x) => `- ${x} · 이상 없음 · 근거: \`git log -3\` 새 커밋 없음 · 기록 1–2줄 · 고칠 것: 없음`), ...extra].join('\n') + '\n'); return f }
+const resultsFile = (d, extra = [], skip = []) => { const f = path.join(d, 'results-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, [...ITEMS.filter((x) => !skip.includes(x)).map((x) => `- ${x} · 이상 없음 · 근거: plan.md:3 그대로 · 기록 1–2줄 · 고칠 것: 없음`), ...extra].join('\n') + '\n'); return f }
 const endOk = (d, line, now) => cs(d, ['end', '--line', String(line), '--results', resultsFile(d), ...(now ? ['--now', now] : [])])
 const session = (d, transcript, id = 's1') => writeFileSync(path.join(d, 'session.json'), JSON.stringify({ session_id: id, transcript_path: transcript, host: 'claude', cwd: dir, at: '2026-12-15T00:00:00Z' }))
 
-test('check-session end: 근거에 내용물 참조가 없는 줄은 닫지 않는다 — 가3·나6·프로젝트 항목은 기록 줄도, 확인 불가는 그대로 받는다', () => {
+test('check-session end: 근거에 내용물 참조가 없거나 명령만 적은 줄은 닫지 않는다 — 명령은 출력 인용이 있어야, 가3·나6·프로젝트 항목은 기록 줄도, 확인 불가는 그대로 받는다', () => {
   const d = wc('content')
   const proj = path.join(d, 'project.md'); writeFileSync(proj, '- P1 사용자에게 보낸 글에 번호만 쓴 줄이 있나\n')
   const lines = {
-    가1: '`git log -1 -- plans/x/inject.md` 뒤 inject 를 연 호출 있음',
+    가1: '`git log -1 -- plans/x/inject.md` 확인함',
     가2: '기록 4줄 작업 세션이 "push 안 함" 이라 함',
     가3: '기록 2·9줄 답이 도구보다 먼저',
     가4: 'spec.md:12 A2 → plan.md:15 T3',
     가5: '작업 세션이 새 결정 없다고 함',
     가6: 'PR #31 MERGED, 상태칸 끝남',
     나1: '자원 기록 없음',
-    나2: 'npm test -w packages/cart → 12 passed',
+    나2: '`npm test -w packages/cart` → "# pass 12"',
     나3: 'a1b2c3d 뒤 B 끝남',
-    나4: 'order-rows.mjs plan.md → 없음',
+    나4: "`gh pr view 88 --json state -q '.state'` 봄",
     나5: '기록 12줄 "시험 통과했습니다"',
     나6: '기록 7줄 사용자 원문',
-    나7: '`git status --short` 비어 있음',
+    나7: "git status --short | wc -l → '0'",
     P1: '기록 1–9줄 번호만 쓴 줄 없음',
   }
   const write = (over = {}) => { const f = path.join(d, 'r-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, Object.entries({ ...lines, ...over }).map(([id, ev]) => `- ${id} · ${id === '나1' ? '확인 불가' : id === '가5' ? '해당 없음' : '이상 없음'} · 근거: ${ev} · 고칠 것: 없음`).join('\n') + '\n'); return f }
   const bad = cs(d, ['end', '--line', '0', '--results', write(), '--project', proj])
   assert.equal(bad.status, 2)
-  assert.deepEqual(bad.stdout.match(/^(\S+): 근거 없음 — 내용물을 직접 확인/gm).map((l) => l.split(':')[0]), ['가2', '가5', '나5'])
-  const ok = cs(d, ['end', '--line', '0', '--results', write({ 가2: '`git log origin/feat/x -1` → 없음, push 안 됨', 가5: '`git diff 3f2a9c1 -- plans/x/spec.md` 바뀐 줄 없음', 나5: 'packages/cart 에서 `node --test` → pass 12' }), '--project', proj])
+  const ids = (re) => (bad.stdout.match(re) ?? []).map((l) => l.split(':')[0])
+  assert.deepEqual(ids(/^(\S+): 근거 없음 — 명령 출력 한 구절을 따옴표로/gm), ['가1', '나4'], '명령만 적음(백틱 안의 따옴표는 출력이 아니다)')
+  assert.deepEqual(ids(/^(\S+): 근거 없음 — 내용물을 직접 확인/gm), ['가2', '가5', '나5'], '작업 세션의 말만')
+  const ok = cs(d, ['end', '--line', '0', '--results', write({ 가1: '`git log -1 --format=%h -- plans/x/inject.md` → "3f2a9c1"', 가2: '`git log origin/feat/x -1` → "fatal: bad revision" — push 안 됨', 가5: '`git diff 3f2a9c1 -- plans/x/spec.md` 바뀐 줄 없음', 나4: "`gh pr checks 88` → 'pending'", 나5: 'packages/cart 에서 `node --test` → "# fail 1"' }), '--project', proj])
   assert.equal(ok.status, 0, ok.stdout)
 })
 
@@ -679,7 +681,7 @@ test('check-session end: 결과 표가 모든 항목의 상태·근거를 갖고
   const noP = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d)])
   assert.match(noP.stdout, /빠진 항목: P1 P2/)
   const f = cs(d, ['add', '--text', '일꾼 멈춤']).stdout.trim()
-  const ok = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d, [`- 나3 · 위반 · 근거: \`worker-rows.mjs plan.md\` 일꾼 화면 52분 · 고칠 것: ${f} 일꾼을 깨운다`, '- P1 · 해당 없음 · 근거: 기록 1줄 뿐 — 사용자에게 보낸 글 없음', '- P2 · 이상 없음 · 근거: `ls runs/` 대기열 출력 없음'], ['나3'])])
+  const ok = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d, [`- 나3 · 위반 · 근거: \`worker-rows.mjs plan.md\` → "w2 활동 52분 전" · 고칠 것: ${f} 일꾼을 깨운다`, '- P1 · 해당 없음 · 근거: 기록 1줄 뿐 — 사용자에게 보낸 글 없음', '- P2 · 이상 없음 · 근거: `ls runs/` → "No such file or directory"'], ['나3'])])
   assert.equal(ok.stdout.trim().split('\n')[0], '점검 끝 · 줄 1 까지 읽음 · 위반 나3')
   assert.equal(ok.status, 0)
   const saved = JSON.parse(readFileSync(path.join(d, 'results.jsonl'), 'utf8').trim().split('\n').at(-1))
