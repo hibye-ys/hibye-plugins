@@ -1,0 +1,15 @@
+name: deploy-staging
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./scripts/build-image.sh
+      - run: ./scripts/push-image.sh
+      - run: ./scripts/migrate.sh staging
+      - run: ./scripts/mount-secrets.sh staging
+      - run: ./scripts/apply.sh staging
+      - run: ./scripts/health.sh staging
+      - run: ./scripts/smoke.sh staging

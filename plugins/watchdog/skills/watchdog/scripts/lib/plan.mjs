@@ -165,3 +165,5 @@ export function readDirections(injectText) {
   return body.filter((l) => l.startsWith('- ') && !/^- 없음\s*$/.test(l)).map((line) => ({ line, key: normalizeText(line.slice(2).split(/\s+—\s+"|\s+·\s*어기면\s*:/)[0]) })).filter((d) => d.key)
 }
 export const DIRECTION_EXEMPT = /방향\s*:\s*해당\s*없음/
+// 할 일로 미루는 말(가6) — deferred-rows 와 check-session read 의 [미룸] 이 같이 쓴다.
+export const DEFER = /((?<!(?:[이가은는]|그대로) )남음|남은 일|남긴 일|남긴 것|미룸|미룬|미뤄|미루|나중에|뒤 PR|다음 PR|뒤에 한다|따로 (?:한다|정한다|과업|줄)|범위 밖|후속|때 한다|때 정한다|그때 (?:한다|정한다|묻)|다음에 한다|다음 단계에서|\b(?:[Ll]ater|[Ff]ollow[- ]?ups?)\b)/u

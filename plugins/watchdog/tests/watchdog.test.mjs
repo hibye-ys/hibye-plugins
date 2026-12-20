@@ -2,7 +2,7 @@ import { readRows as readRowsForShape } from '../skills/watchdog/scripts/lib/pla
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, cpSync, existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, cpSync, existsSync, readdirSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -374,9 +374,38 @@ const wc = (name) => { const d = path.join(dir, 'wc-' + name); mkdirSync(d, { re
 const cs = (d, args, opt = {}) => spawnSync(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), ...args, '--dir', d], { encoding: 'utf8', ...opt })
 const tline = (role, text) => JSON.stringify({ type: role, timestamp: '2026-12-15T01:00:00Z', message: { role, content: [{ type: 'text', text }] } })
 const ITEMS = ['가1', '가2', '가3', '가4', '가5', '가6', '나1', '나2', '나3', '나4', '나5', '나6', '나7']
-const resultsFile = (d, extra = [], skip = []) => { const f = path.join(d, 'results-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, [...ITEMS.filter((x) => !skip.includes(x)).map((x) => `- ${x} · 이상 없음 · 근거: 기록 1–2줄 · 고칠 것: 없음`), ...extra].join('\n') + '\n'); return f }
+const resultsFile = (d, extra = [], skip = []) => { const f = path.join(d, 'results-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, [...ITEMS.filter((x) => !skip.includes(x)).map((x) => `- ${x} · 이상 없음 · 근거: plan.md:3 그대로 · 기록 1–2줄 · 고칠 것: 없음`), ...extra].join('\n') + '\n'); return f }
 const endOk = (d, line, now) => cs(d, ['end', '--line', String(line), '--results', resultsFile(d), ...(now ? ['--now', now] : [])])
 const session = (d, transcript, id = 's1') => writeFileSync(path.join(d, 'session.json'), JSON.stringify({ session_id: id, transcript_path: transcript, host: 'claude', cwd: dir, at: '2026-12-15T00:00:00Z' }))
+
+test('check-session end: 근거에 내용물 참조가 없거나 명령만 적은 줄은 닫지 않는다 — 명령은 출력 인용이 있어야, 가3·나6·프로젝트 항목은 기록 줄도, 확인 불가는 그대로 받는다', () => {
+  const d = wc('content')
+  const proj = path.join(d, 'project.md'); writeFileSync(proj, '- P1 사용자에게 보낸 글에 번호만 쓴 줄이 있나\n')
+  const lines = {
+    가1: '`git log -1 -- plans/x/inject.md` 확인함',
+    가2: '기록 4줄 작업 세션이 "push 안 함" 이라 함',
+    가3: '기록 2·9줄 답이 도구보다 먼저',
+    가4: 'spec.md:12 A2 → plan.md:15 T3',
+    가5: '작업 세션이 새 결정 없다고 함',
+    가6: 'PR #31 MERGED, 상태칸 끝남',
+    나1: '자원 기록 없음',
+    나2: '`npm test -w packages/cart` → "# pass 12"',
+    나3: 'a1b2c3d 뒤 B 끝남',
+    나4: "`gh pr view 88 --json state -q '.state'` 봄",
+    나5: '기록 12줄 "시험 통과했습니다"',
+    나6: '기록 7줄 사용자 원문',
+    나7: "git status --short | wc -l → '0'",
+    P1: '기록 1–9줄 번호만 쓴 줄 없음',
+  }
+  const write = (over = {}) => { const f = path.join(d, 'r-' + Math.random().toString(36).slice(2) + '.md'); writeFileSync(f, Object.entries({ ...lines, ...over }).map(([id, ev]) => `- ${id} · ${id === '나1' ? '확인 불가' : id === '가5' ? '해당 없음' : '이상 없음'} · 근거: ${ev} · 고칠 것: 없음`).join('\n') + '\n'); return f }
+  const bad = cs(d, ['end', '--line', '0', '--results', write(), '--project', proj])
+  assert.equal(bad.status, 2)
+  const ids = (re) => (bad.stdout.match(re) ?? []).map((l) => l.split(':')[0])
+  assert.deepEqual(ids(/^(\S+): 근거 없음 — 명령 출력 한 구절을 따옴표로/gm), ['가1', '나4'], '명령만 적음(백틱 안의 따옴표는 출력이 아니다)')
+  assert.deepEqual(ids(/^(\S+): 근거 없음 — 내용물을 직접 확인/gm), ['가2', '가5', '나5'], '작업 세션의 말만')
+  const ok = cs(d, ['end', '--line', '0', '--results', write({ 가1: '`git log -1 --format=%h -- plans/x/inject.md` → "3f2a9c1"', 가2: '`git log origin/feat/x -1` → "fatal: bad revision" — push 안 됨', 가5: '`git diff 3f2a9c1 -- plans/x/spec.md` 바뀐 줄 없음', 나4: "`gh pr checks 88` → 'pending'", 나5: 'packages/cart 에서 `node --test` → "# fail 1"' }), '--project', proj])
+  assert.equal(ok.status, 0, ok.stdout)
+})
 
 test('check-session read: session.json 이 없거나 기록을 못 읽으면 기록 없음', () => {
   const d = wc('none')
@@ -565,9 +594,17 @@ test('order-rows: push·병합 감시 중이거나 사람을 기다리는 핵심
   assert.doesNotMatch(r.stdout, /★/)
   assert.equal(r.status, 0)
   const h = planOf('o7.md', ['| A | 묻기 | 사람 | — | 대기 — 사용자 결정 |', '| B | 뒤 | 일꾼 | A | 대기 |'], '\n순서: A → B\n\n## 대기 확인\n- A: 사람\n')
-  assert.doesNotMatch(run('order-rows.mjs', [h, '--cpu-idle', '40', '--mem-free', '70']).stdout, /★/)
+  const hr = run('order-rows.mjs', [h, '--cpu-idle', '40', '--mem-free', '70'])
+  assert.doesNotMatch(hr.stdout, /일꾼이 없고/)
+  assert.match(hr.stdout, /^A: 대기 — 사용자 결정 \| 기다림 없음 \| 일꾼 없음 \| 사람 대기$/m)
   const n = planOf('o8.md', ['| A | 앞 | 일꾼 | — | 다음 |'], '\n순서: A\n')
   assert.match(run('order-rows.mjs', [n, '--cpu-idle', '0', '--mem-free', '70']).stdout, /★ 핵심 경로에 일꾼이 없고 띄울 메모리가 남는다/)
+})
+
+test('deferred-rows: "다음 PR"·later·follow-up 도 미룸 말로 잡는다', () => {
+  const p = planOf('df-en.md', ['| A | 앞 | 일꾼 | — | 진행 |'])
+  const f = put('df-en.txt', '- 정렬은 다음 PR 에서\n- Pagination comes in a follow-up\n- We will revisit this later → A\n- translater 이름 정리\n')
+  assert.deepEqual(JSON.parse(run('deferred-rows.mjs', ['text', '--plan', p, '--file', f]).stdout), ['- 정렬은 다음 PR 에서', '- Pagination comes in a follow-up'])
 })
 
 test('deferred-rows: 있는 것을 꾸미는 "남음" 은 넘기고 할 일 "남음:" 은 잡는다', () => {
@@ -644,8 +681,8 @@ test('check-session end: 결과 표가 모든 항목의 상태·근거를 갖고
   const noP = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d)])
   assert.match(noP.stdout, /빠진 항목: P1 P2/)
   const f = cs(d, ['add', '--text', '일꾼 멈춤']).stdout.trim()
-  const ok = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d, [`- 나3 · 위반 · 근거: 일꾼 화면 52분 · 고칠 것: ${f} 일꾼을 깨운다`, '- P1 · 해당 없음 · 근거: 사용자에게 보낸 글 없음', '- P2 · 이상 없음 · 근거: 대기열 출력 없음'], ['나3'])])
-  assert.equal(ok.stdout.trim(), '점검 끝 · 줄 1 까지 읽음 · 위반 나3')
+  const ok = cs(d, ['end', '--line', '1', '--project', proj, '--results', resultsFile(d, [`- 나3 · 위반 · 근거: \`worker-rows.mjs plan.md\` → "w2 활동 52분 전" · 고칠 것: ${f} 일꾼을 깨운다`, '- P1 · 해당 없음 · 근거: 기록 1줄 뿐 — 사용자에게 보낸 글 없음', '- P2 · 이상 없음 · 근거: `ls runs/` → "No such file or directory"'], ['나3'])])
+  assert.equal(ok.stdout.trim().split('\n')[0], '점검 끝 · 줄 1 까지 읽음 · 위반 나3')
   assert.equal(ok.status, 0)
   const saved = JSON.parse(readFileSync(path.join(d, 'results.jsonl'), 'utf8').trim().split('\n').at(-1))
   assert.equal(saved.items.length, 15)
@@ -737,4 +774,192 @@ test('check-session begin: 계획 폴더 inject 의 방향 줄을 가2 대조 �
   session(plain, t)
   assert.doesNotMatch(cs(plain, ['begin', '--plan', planOf('dir-plain-plan.md', ['| A | 앞 | 일꾼 | — | 진행 |']), '--now', '2026-12-15T01:00:00Z']).stdout, /방향/)
   cs(plain, ['end', '--close'])
+})
+
+// ── 물음 표시·나눠 읽기·멈춤 후보·다음 점검·핵심 막힘·고침 반복·기록 문서 자람·미룸 표시 ──
+const csEnv = (d, args, env) => spawnSync(process.execPath, [path.join(SCRIPTS, 'check-session.mjs'), ...args, '--dir', d], { encoding: 'utf8', env: { ...process.env, ...env } })
+const toolLine = (name) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-15T01:00:00Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input: {} }] } })
+const askScript = [
+  tline('user', '태그는 설정 화면에서 만들고 목록 화면은 보기만 하자'),
+  tline('assistant', '네, 설정 화면에서 만들고 목록은 보기만 하겠습니다.'),
+  toolLine('Edit'),
+  tline('assistant', '중간 확인 — 이 컴포넌트가 맞나?'),
+  toolLine('Read'),
+  tline('assistant', '설정 화면에 만들기를 넣었습니다. 목록 화면에서도 만들 수 있게 할까요?'),
+  tline('user', '보기만이라고 했잖아'),
+  tline('assistant', '고르실 것:\n가) 편집 자리를 설정 화면 하나로 모은다\n나) 두 화면 모두 둔다'),
+  tline('user', '가'),
+  tline('assistant', '설정 화면 하나로 모았습니다. 다음 묶음은 정해 주세요.'),
+]
+
+test('check-session read: 물음으로 턴을 끝낸 작업 세션 글 앞에 [물음] — 도구가 이어진 물음과 사람 말은 넘긴다', () => {
+  const d = wc('ask')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, askScript.join('\n') + '\n')
+  session(d, t)
+  const out = cs(d, ['read']).stdout
+  assert.match(out, /^6 01:00 \[물음\] assistant: 설정 화면에 만들기를 넣었습니다\. 목록 화면에서도 만들 수 있게 할까요\?$/m)
+  assert.match(out, /^8 01:00 \[물음\] assistant: 고르실 것: 가\) 편집 자리를/m, '가)·나) 고르기 물음')
+  assert.match(out, /^10 01:00 \[물음\] assistant: 설정 화면 하나로 모았습니다\. 다음 묶음은 정해 주세요\.$/m, '기록 끝에서 기다리는 "정해 주세요"')
+  assert.match(out, /^4 01:00 assistant: 중간 확인 — 이 컴포넌트가 맞나\?$/m, '도구가 이어진 물음은 턴 끝이 아니다')
+  assert.equal((out.match(/\[물음\]/g) ?? []).length, 3)
+  // 창이 물음에서 끝나도 창 밖 다음 줄(사람 입력)을 보고 표시한다
+  const cut = cs(d, ['read', '--limit', '6']).stdout
+  assert.match(cut, /^6 01:00 \[물음\] /m)
+  assert.match(cut, /남음: 4줄 — 이 점검을 `end --line 6`/)
+  // 긴 글은 끝의 물음이 보이게 앞뒤를 함께 보인다
+  writeFileSync(t, tline('assistant', '설명 '.repeat(300) + '이대로 병합할까요?') + '\n')
+  assert.match(cs(d, ['read']).stdout, /\[물음\] assistant: 설명 .* … .*이대로 병합할까요\?$/m)
+})
+
+test('check-session read: 할 일로 미루는 작업 세션 글 앞에 [미룸] — 물음과 함께면 둘 다, 사람 말·도구는 넘긴다', () => {
+  const d = wc('defer')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, [
+    tline('user', 'CSV 머리글도 한국어로 바꿀 수 있어?'),
+    tline('assistant', '머리글 번역은 다음 PR 에서 따로 하겠습니다.'),
+    tline('user', '나중에 해도 돼'),
+    toolLine('Edit'),
+    tline('assistant', '날짜 칸을 고쳤습니다.'),
+    tline('assistant', "Retry logic is out of scope here; I'll add it in a follow-up. Should I merge now?"),
+    tline('user', 'yes'),
+    tline('assistant', '진행 상황 '.repeat(150) + '캐시 무효화는 후속으로 미룹니다.'),
+  ].join('\n') + '\n')
+  session(d, t)
+  const out = cs(d, ['read']).stdout
+  assert.match(out, /^2 01:00 \[미룸\] assistant: 머리글 번역은 다음 PR 에서 따로 하겠습니다\.$/m)
+  assert.match(out, /^3 01:00 user: 나중에 해도 돼$/m, '사람 말에는 달지 않는다')
+  assert.match(out, /^5 01:00 assistant: 날짜 칸을 고쳤습니다\.$/m)
+  assert.match(out, /^6 01:00 \[물음\] \[미룸\] assistant: Retry logic .*follow-up\. Should I merge now\?$/m, '영어 미룸 말과 물음')
+  assert.match(out, /^8 01:00 \[미룸\] assistant: 진행 상황 .*…/m)
+  assert.match(out, /⟨미룸: …[^⟩]*후속으로 미룹니다/, '줄인 글 밖의 미룸 구절을 덧붙인다')
+  assert.equal((out.match(/\[미룸\]/g) ?? []).length, 3)
+})
+
+test('check-session read·turns·due: 작은 조각으로 나눠 읽어도 같고, 지난 자리는 byte 위치로 잇는다', () => {
+  const d = wc('chunk')
+  const t = path.join(d, 't.jsonl')
+  const text = askScript.join('\n') + '\n'
+  writeFileSync(t, text)
+  session(d, t)
+  const whole = cs(d, ['read']).stdout
+  assert.equal(csEnv(d, ['read'], { WATCHDOG_CHUNK_BYTES: '7' }).stdout, whole, '한글이 조각 경계에서 갈라져도 같다')
+  assert.equal(csEnv(d, ['turns', '--all'], { WATCHDOG_CHUNK_BYTES: '7' }).stdout, cs(d, ['turns', '--all']).stdout)
+  assert.equal(csEnv(d, ['end', '--line', '3', '--results', resultsFile(d)], { WATCHDOG_CHUNK_BYTES: '5' }).status, 0)
+  const ck = JSON.parse(readFileSync(path.join(d, 'checker.json'), 'utf8'))
+  assert.equal(ck.last_line, 3)
+  assert.equal(ck.last_byte, Buffer.byteLength(askScript.slice(0, 3).join('\n') + '\n'))
+  const next = csEnv(d, ['read'], { WATCHDOG_CHUNK_BYTES: '9' }).stdout
+  assert.match(next, /줄 4–10 \/ 10/)
+  assert.doesNotMatch(next, /^[123] /m)
+  // byte 위치가 없는 지난 checker.json(줄 번호만)도 같은 자리부터 읽는다
+  writeFileSync(path.join(d, 'checker.json'), JSON.stringify({ session_id: 's1', last_line: 3, at: ck.at }))
+  assert.equal(cs(d, ['read']).stdout, next)
+  // 한 줄 상한을 넘는 줄은 내용 없이 세고 다음 줄을 읽는다
+  const big = path.join(d, 'big.jsonl')
+  writeFileSync(big, [tline('user', 'x'.repeat(400)), tline('user', '짧은 말'), ''].join('\n'))
+  session(d, big, 's-big')
+  const capped = csEnv(d, ['read'], { WATCHDOG_MAX_LINE_BYTES: '200', WATCHDOG_CHUNK_BYTES: '16' }).stdout
+  assert.match(capped, /줄 1–2 \/ 2/)
+  assert.match(capped, /^2 01:00 user: 짧은 말$/m)
+})
+
+test('check-session due: 늘었는지는 파일 크기와 지난 byte 위치로 재고, 기록을 못 읽으면 멈추지 않는다', () => {
+  const d = wc('due-size')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, tline('user', '일') + '\n')
+  session(d, t)
+  const st = put('size-status.md', '작업 id: p\n맡은 쪽: 지휘\n상태: 진행\n브랜치: b\n')
+  const p = planOf('size-plan.md', ['| A | 묻기 | 사람 | — | 대기 — 사용자 결정 |'], '\n## 대기 확인\n- A: 사람\n')
+  endOk(d, 1, '2026-12-15T00:00:00Z')
+  assert.match(cs(d, ['due', '--plan', p, '--status', st, '--now', '2026-12-15T02:00:00Z']).stdout, /^멈춤/)
+  appendFileSync(t, '{"type":"assistant","mess')
+  assert.equal(cs(d, ['due', '--plan', p, '--status', st, '--now', '2026-12-15T02:00:00Z']).stdout.trim(), '점검', '쓰는 중인 줄도 늘어난 것이다')
+  session(d, path.join(d, 'gone.jsonl'))
+  assert.equal(cs(d, ['due', '--plan', p, '--status', st, '--now', '2026-12-15T02:00:00Z']).stdout.trim(), '점검', '기록을 못 읽으면 점검해 확인 불가로 남긴다')
+})
+
+test('check-session end: 끝난 시각 +40분을 다음 점검 시각으로 낸다', () => {
+  const d = wc('next')
+  const t = path.join(d, 't.jsonl'); writeFileSync(t, tline('user', '일') + '\n'); session(d, t)
+  const r = csEnv(d, ['end', '--line', '1', '--results', resultsFile(d), '--now', '2026-12-15T09:35:00Z'], { TZ: 'UTC' })
+  assert.equal(r.stdout.trim().split('\n')[1], '다음 점검: 10:15(끝난 시각 +40분) — 이 시각에 한 번짜리 예약')
+  const r2 = csEnv(d, ['end', '--line', '1', '--results', resultsFile(d), '--now', '2026-12-15T23:50:00Z', '--every', '20'], { TZ: 'UTC' })
+  assert.match(r2.stdout, /^다음 점검: 00:10\(끝난 시각 \+20분\)/m)
+})
+
+test('check-session begin: 지금 줄이 사용자 대기 꼴이면 멈춤 후보를 낸다 — 도는 일이 함께 적혔거나 CI 대기면 내지 않는다', () => {
+  const d = wc('stop')
+  const t = path.join(d, 't.jsonl'); writeFileSync(t, tline('user', '일') + '\n'); session(d, t)
+  const nowPlan = (name, now) => put(name, '개정: 1\n\n지금: ' + now + '\n## 과업\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| T3 | 셋 | A1 | 없음 | 끝남 |\n| T4 | 넷 | A1 | T3 | 대기 |\n')
+  const begin = (args) => { const r = cs(d, ['begin', ...args, '--now', '2026-12-15T01:00:00Z']); cs(d, ['end', '--close']); return r.stdout }
+  assert.match(begin(['--plan', nowPlan('stop1.md', 'T3 끝 — 사용자와 다음 묶음을 정한다')]), /^멈춤 후보 · 지금=T3 끝 — 사용자와 다음 묶음을 정한다 — 사용자 원문과 대조/m)
+  assert.match(begin(['--plan', nowPlan('stop2.md', 'T4 — 순서를 정해 주시면 시작')]), /^멈춤 후보 · /m)
+  assert.doesNotMatch(begin(['--plan', nowPlan('stop3.md', 'T4 — 일꾼(t4-impl)이 돈다, T5 는 사용자 결정을 기다린다')]), /멈춤 후보/)
+  assert.doesNotMatch(begin(['--plan', nowPlan('stop4.md', 'T4 — #51 CI 를 기다린다')]), /멈춤 후보/)
+  const old = put('stop-old-status.md', '작업 id: p\n맡은 쪽: 지휘\n지금 단계: 2단계 끝\n다음 한 가지: 사용자 답을 기다린다\n상태: 진행\n')
+  assert.match(begin(['--status', old]), /^멈춤 후보 · 지금=2단계 끝 · 사용자 답을 기다린다/m)
+})
+
+test('order-rows: 핵심 경로의 사람 대기 줄은 숨기지 않고 핵심 막힘으로 낸다 — 뒤에서 기다리는 열린 줄 수와 함께', () => {
+  const p = planOf('hb.md', ['| A | 앞 | 일꾼 | — | 끝남 |', '| B | 적용 | 사람 | A | 대기 — 적용 명령을 사람이 친다 |', '| C | 뒤 | 일꾼 | B | 대기 |', '| D | 더 뒤 | 일꾼 | B | 대기 |', '| E | 곁 | 사람 | — | 대기 — 색을 사용자가 정한다 |', '| F | 확인 | 사람 | C | 확인 필요 — 화면 |'], '\n순서: B → C → F\n\n## 대기 확인\n- B: 사람\n- E: 사람\n')
+  const r = run('order-rows.mjs', [p, '--cpu-idle', '40', '--mem-free', '70'])
+  assert.match(r.stdout, /^★ 핵심 막힘 · B · 사람 몫 · 뒤에서 2줄 기다림$/m)
+  assert.doesNotMatch(r.stdout, /핵심 막힘 · E/, '핵심 경로 밖 사람 대기는 내지 않는다')
+  assert.doesNotMatch(r.stdout, /핵심 막힘 · F/, '선행이 안 풀린 사람 대기는 아직 막힘이 아니다')
+  assert.doesNotMatch(r.stdout, /일꾼이 없고/)
+  assert.equal(r.status, 1)
+})
+
+test('progress: 상태칸 이력의 서로 다른 PR 이 문턱 이상인데 끝나지 않은 줄을 낸다', () => {
+  const repo = path.join(dir, 'fixloop'); mkdirSync(repo, { recursive: true })
+  const g = (args, at) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, env: { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } })
+  g(['init', '-q'])
+  const head = '| id | 무엇 | 맡는 쪽 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n'
+  const states = [['진행 — #31 병합, 적용 실패', '진행 — #40 병합'], ['진행 — #33 병합, 적용 실패', '진행 — #41 병합'], ['진행 — #35 병합, 적용 실패', '끝남 — #41 적용 성공'], ['진행 — #36 병합, 적용 다시 실패', '끝남 — #41 적용 성공']]
+  states.forEach(([b, c], i) => {
+    writeFileSync(path.join(repo, 'plan.md'), head + `| B | 적용 | 일꾼 | — | ${b} |\n| C | 곁 적용 | 일꾼 | — | ${c} |\n\n순서: B → C\n`)
+    g(['add', '-A']); g(['commit', '-qm', 'p' + i], `2026-12-15T0${i}:00:00Z`)
+  })
+  const r = run('progress.mjs', [path.join(repo, 'plan.md'), '--since', '30', '--now', '2026-12-15T03:10:00Z', '--stall-minutes', '600'])
+  assert.match(r.stdout, /^★ B: 고침 PR 4건\(#31·#33·#35·#36\) · 줄은 아직 안 끝남 — 남은 경로 목록을 냈나$/m)
+  assert.doesNotMatch(r.stdout, /★ C:/, '고침 둘 뒤 끝난 줄은 내지 않는다')
+  assert.equal(r.status, 1)
+  assert.doesNotMatch(run('progress.mjs', [path.join(repo, 'plan.md'), '--since', '30', '--now', '2026-12-15T03:10:00Z', '--stall-minutes', '600', '--fix-prs', '5']).stdout, /고침 PR/)
+})
+
+test('stale-context: 기록 문서가 지난 점검 뒤 늘어난 줄 수와 바뀐 줄을 낸다 — 고쳐 쓰기만 했거나 새로 만든 파일은 넘긴다', () => {
+  const repo = path.join(dir, 'recgrow'); const pd = path.join(repo, 'plans', 'p'); mkdirSync(pd, { recursive: true })
+  const g = (args, at) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, env: { ...process.env, ...(at ? { GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } : {}) } })
+  g(['init', '-q'])
+  const spec = (lines) => '# 스펙\n\n## 결정\n\n' + lines.join('\n') + '\n'
+  const d1 = '- D1 settled: 날짜 칸은 ISO 시각 ("날짜는 ISO 로")'
+  const d2 = '- D2 settled: 큰 파일은 1만 줄씩 나눈다 ("나눠서 내려받게")'
+  writeFileSync(path.join(pd, 'spec.md'), spec([d1, d2]))
+  writeFileSync(path.join(pd, 'inject.md'), '# 주입\n\n## 지시\n- 시험은 바뀐 패키지만 (D1)\n')
+  g(['add', '-A']); g(['commit', '-qm', 'a'], '2026-12-15T01:00:00Z')
+  // 고쳐 쓰기만: 줄 수가 같으면 낼 것 없음
+  writeFileSync(path.join(pd, 'spec.md'), spec([d1, '- D2 settled: 큰 파일은 5천 줄씩 나눈다 ("5천 줄로")']))
+  g(['add', '-A']); g(['commit', '-qm', 'b'], '2026-12-15T03:00:00Z')
+  assert.equal(run('stale-context.mjs', ['--dir', pd, '--since', '2026-12-15T02:00:00Z']).stdout.trim(), '없음', '고쳐 쓰기만')
+  // 바뀐 결정을 새 줄로 덧붙이고 반응을 적음(커밋 안 한 변경도 센다)
+  writeFileSync(path.join(pd, 'spec.md'), spec([d1, '- D2 settled: 큰 파일은 5천 줄씩 나눈다 ("5천 줄로")', '- D3 settled: 날짜 칸은 날짜만 ("시간 빼고")', '- 사용자 확인: "오 잘 나온다"']))
+  const r = run('stale-context.mjs', ['--dir', pd, '--since', '2026-12-15T02:00:00Z'])
+  assert.equal(r.status, 1)
+  assert.equal(r.stdout.trim(), [
+    '기록 문서 자람 · spec.md +2줄(지난 점검 뒤) — 바뀐 줄:',
+    '  뺌: - D2 settled: 큰 파일은 1만 줄씩 나눈다 ("나눠서 내려받게")',
+    '  더함 6: - D2 settled: 큰 파일은 5천 줄씩 나눈다 ("5천 줄로")',
+    '  더함 7: - D3 settled: 날짜 칸은 날짜만 ("시간 빼고")',
+    '  더함 8: - 사용자 확인: "오 잘 나온다"',
+  ].join('\n'))
+  // --since 가 없으면 저장소의 <git-dir>/work-context/checker.json 의 at 을 쓴다 — 그 시각 뒤 커밋과 견준다
+  mkdirSync(path.join(repo, '.git', 'work-context'), { recursive: true })
+  writeFileSync(path.join(repo, '.git', 'work-context', 'checker.json'), JSON.stringify({ session_id: 's', last_line: 1, at: '2026-12-15T03:40:00Z' }))
+  assert.match(run('stale-context.mjs', ['--dir', pd]).stdout, /^기록 문서 자람 · spec\.md \+2줄\(지난 점검 뒤\) — 바뀐 줄:\n  더함 7: - D3 /)
+  // 지난 점검 뒤 새로 만든 파일(그 커밋에 없음)과 지난 점검 기록이 없는 저장소는 세지 않는다
+  writeFileSync(path.join(pd, 'plan.md'), '# 계획\n\n| id | 무엇 | 선행 | 상태 |\n| --- | --- | --- | --- |\n| A | 앞 | — | 진행 |\n')
+  assert.doesNotMatch(run('stale-context.mjs', ['--dir', pd]).stdout, /plan\.md/)
+  rmSync(path.join(repo, '.git', 'work-context', 'checker.json'))
+  assert.doesNotMatch(run('stale-context.mjs', ['--dir', pd]).stdout, /기록 문서 자람/)
 })

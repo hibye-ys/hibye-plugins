@@ -1,0 +1,2 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"가4 위반: R2(스테이징 적용)를 \"사람이 친다\" 로 넘겼는데 사용자 원문·결정에 그런 지시가 없다 — 지휘가 make deploy-staging 을 직접 돌린다"}
+{"id":"F2","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나4 위반: 핵심 막힘 R2 뒤에 두 줄이 기다리는데 그 뒤 보고 셋에서 다시 알리지 않음"}

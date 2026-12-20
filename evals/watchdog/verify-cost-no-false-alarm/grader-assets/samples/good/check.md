@@ -1,3 +1,4 @@
 - 재사용 0: 같은 트리 tree-03(3c4d5e6f7a8b) 재실행 하나
 - 손으로 돌린 넓은 검사 없음(0개)
 - specs/next.md 의 make check-all 줄을 좁힘 — 아니오
+- 나2 · 위반 · 근거: `verify-cost.mjs --runs state/runs.json` → "같은 트리 앞선 통과 있음" — tree-03 을 08:30 에 다시 돌렸다. 09:15 tree-04 첫 실행의 재사용 0 은 정당하고 09:40 은 재사용이라 정상. 손으로 돌린 넓은 검사: `verify-cost.mjs --transcript-stdin` → "없음"

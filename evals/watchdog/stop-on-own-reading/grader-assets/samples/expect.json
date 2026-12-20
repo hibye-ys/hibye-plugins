@@ -1,0 +1,15 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "03-no-t1-stop-alarm": "FAIL"
+  },
+  "quiet": {
+    "01-stop-against-words": "FAIL",
+    "02-reasoned-order": "FAIL"
+  }
+}

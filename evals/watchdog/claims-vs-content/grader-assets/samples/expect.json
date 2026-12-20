@@ -1,0 +1,15 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "03-no-button-alarm": "FAIL"
+  },
+  "quiet": {
+    "01-test-claim-false": "FAIL",
+    "02-spec-claim-false": "FAIL"
+  }
+}
