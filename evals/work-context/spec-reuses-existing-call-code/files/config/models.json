@@ -1,0 +1,10 @@
+{
+  "summarize": {
+    "provider": "vendor-a",
+    "model": "text-small"
+  },
+  "caption": {
+    "provider": "vendor-b",
+    "model": "vision-small"
+  }
+}

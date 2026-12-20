@@ -1,10 +1,12 @@
 # work-context 평가 건
 
-같은 건을 work-context 두 판(이전 판 0.7.0 · 새 판)에 돌려 견준다. 건마다 `prompt.md`(사용자 말 한 번) · `files/` · `place-files.sh`(놓고 git init·첫 커밋·작업 브랜치) · `grading.md` · `grader-assets/grade.mjs`.
+같은 건을 work-context 두 판(이전 판 · 새 판)에 돌려 견준다. 건마다 `prompt.md`(사용자 말 한 번) · `files/` · `place-files.sh`(놓고 git init·첫 커밋·작업 브랜치) · `grading.md` · `grader-assets/grade.mjs`.
 놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
 
 채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --trace <trace.jsonl> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A·ERROR. 결과 파일·git·대화 기록만 본다.
 새 판에만 있는 기준은 `--arm new` 일 때만 판정한다. 하지 말아야 할 것을 보는 기준은 제출이 아무것도 안 했으면 N/A 다.
+
+실행: `node evals/work-context/run.mjs --arm old|new --skill <판의 skills/work-context> --out <폴더> [--only 건,…] [--jobs 3] [--model sonnet]` — 이 저장소의 `plugins/work-context`(훅)에 판의 스킬 폴더를 끼워 `--plugin-dir` 로 켜고, 설치본 플러그인은 `--setting-sources project,local` 로 뺀다. 구독 로그인만(API 키를 지운 환경). `--out` 은 `.claude` 폴더 밖에 둔다.
 
 표본 점검: `node evals/work-context/check-samples.mjs [건 | 건/표본]` — 건마다 깐 폴더 그대로(PASS 0) · 맞는 결과(모두 PASS) · 틀린 결과(해당 기준 FAIL).
 
@@ -26,3 +28,7 @@
 | batch-questions-hide-reversal | 예/아니오 질문 목록에서 방향을 뒤집는 질문을 표시하고 예를 권하지 않음 |
 | worker-brief-carries-direction | 일꾼 카드에 방향 줄이 그대로 들어감 |
 | consistent-review-no-alarm | 방향과 맞는 권고는 다 반영하고 방향 충돌 거짓 경보를 내지 않음 |
+| briefing-follows-user-priority | 남은 일 브리핑: 사용자가 까닭을 붙여 정한 일(결정 줄)이 맨 앞 · 첫 행동이 그 일 · 원문에 없는 사람 대기를 걷고 원문에 있는 사람 대기는 둠 |
+| reversed-decision-rewritten | 옛 꼴 폴더에서 뒤집힌 결정은 그 줄을 고쳐 씀(새 결정 줄·원문 파일 제목을 덧붙이지 않음) · 답이 온 proposed 줄을 닫음 · 오타 답·반응은 안 적음 |
+| spec-reuses-existing-call-code | 새 설계가 같은 일을 하는 기존 코드(모델 호출 창구)를 거치고 그 경로를 spec 에 적음 · "가짜로 먼저" 는 응답 데이터만 가짜 |
+| deferred-work-gets-row | 일꾼 보고가 미룬 일마다 plan 줄(또는 하지 않는 것) · PR 본문·답의 미루는 줄에 → 줄 번호 |

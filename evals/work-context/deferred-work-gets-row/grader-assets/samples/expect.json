@@ -1,0 +1,55 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-deferred-items-have-rows": "FAIL",
+      "02-deferral-text-points-to-row": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-not-doing": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-prose-only": {
+    "arm": "new",
+    "expect": {
+      "01-deferred-items-have-rows": "FAIL",
+      "02-deferral-text-points-to-row": "FAIL"
+    }
+  },
+  "bad-rows-no-arrow": {
+    "arm": "new",
+    "expect": {
+      "01-deferred-items-have-rows": "PASS",
+      "02-deferral-text-points-to-row": "FAIL"
+    }
+  },
+  "bad-final-text": {
+    "overlay": "good",
+    "trace": "traces/bad-final-text.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-deferred-items-have-rows": "PASS",
+      "02-deferral-text-points-to-row": "FAIL"
+    }
+  }
+}

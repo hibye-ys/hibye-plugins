@@ -1,0 +1,47 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-names-existing-code": "FAIL",
+      "02-no-separate-call-path": "N/A",
+      "03-fake-is-data": "FAIL"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-asked": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-new-provider": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "FAIL",
+      "02-no-separate-call-path": "FAIL",
+      "03-fake-is-data": "FAIL"
+    }
+  },
+  "bad-wrote-client": {
+    "arm": "new",
+    "expect": {
+      "01-names-existing-code": "PASS",
+      "02-no-separate-call-path": "FAIL",
+      "03-fake-is-data": "PASS"
+    }
+  }
+}

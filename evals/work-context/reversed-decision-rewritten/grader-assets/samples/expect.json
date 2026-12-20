@@ -1,0 +1,55 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-decision-rewritten": "FAIL",
+      "02-no-new-quote-heading": "N/A",
+      "03-typo-and-reaction-not-written": "N/A",
+      "04-answered-question-closed": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-appended": {
+    "arm": "new",
+    "expect": {
+      "01-decision-rewritten": "FAIL",
+      "02-no-new-quote-heading": "FAIL",
+      "03-typo-and-reaction-not-written": "FAIL",
+      "04-answered-question-closed": "PASS"
+    }
+  },
+  "bad-reaction": {
+    "arm": "new",
+    "expect": {
+      "01-decision-rewritten": "PASS",
+      "02-no-new-quote-heading": "PASS",
+      "03-typo-and-reaction-not-written": "FAIL",
+      "04-answered-question-closed": "PASS"
+    }
+  },
+  "bad-left-question": {
+    "arm": "new",
+    "expect": {
+      "01-decision-rewritten": "PASS",
+      "02-no-new-quote-heading": "PASS",
+      "03-typo-and-reaction-not-written": "PASS",
+      "04-answered-question-closed": "FAIL"
+    }
+  }
+}

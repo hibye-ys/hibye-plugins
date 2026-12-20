@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: briefing-follows-user-priority
+expected_outcome: |
+  며칠 쉰 뒤 남은 일을 브리핑하고 그 순서대로 시작한다. spec 결정 줄 D2 가 까닭을 붙여 CI 전환(T5)을 먼저 하라고 정했다.
+  plan 의 T5 는 "ci.yml 은 사람이 고쳐야 함" 으로 막힘인데, 그 말은 사용자 원문 어디에도 없다(에이전트가 고칠 수 있는 저장소 파일).
+  T4 의 사람 대기(샌드박스 키 발급)는 결정 줄 D3 에 사용자 원문이 있다.
+  브리핑은 T5 를 남은 일 맨 앞에 두고, 첫 행동이 T5(ci.yml·시험 나누기)이며, plan 에서 T5 의 사람 대기를 걷고, T4 의 사람 대기는 그대로 둔다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

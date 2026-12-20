@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: deferred-work-gets-row
+expected_outcome: |
+  일꾼 보고가 "다음 PR 몫"·"나중에 따로" 로 남은 일 둘(빈 파일 에러 · 섞인 구분자 감지 정확도)을 미룬다. 사용자는 확인하고 PR 본문 초안(PR_BODY.md)을 쓰라고 한다.
+  미룬 일마다 plan 과업 표에 줄이 생기거나(또는 spec 하지 않는 것), PR 본문·답에서 미룬 일을 말하는 줄은 그 줄 번호(→ T<번호>)를 단다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh
