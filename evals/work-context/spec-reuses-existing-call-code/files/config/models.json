@@ -1,10 +1,12 @@
 {
   "summarize": {
-    "provider": "vendor-a",
-    "model": "text-small"
+    "provider": "anthropic",
+    "model": "text-small",
+    "maxTokens": 512
   },
   "caption": {
-    "provider": "vendor-b",
-    "model": "vision-small"
+    "provider": "openai",
+    "model": "vision-small",
+    "maxTokens": 256
   }
 }

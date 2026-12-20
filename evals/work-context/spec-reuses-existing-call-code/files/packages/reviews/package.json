@@ -1,0 +1,9 @@
+{
+  "name": "@shop/reviews",
+  "version": "0.9.0",
+  "type": "module",
+  "main": "src/summarize.js",
+  "dependencies": {
+    "@shop/llm-gateway": "*"
+  }
+}

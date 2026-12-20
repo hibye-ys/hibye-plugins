@@ -15,9 +15,10 @@
 
 ## 바꿀 것
 
-- 이미지 생성은 packages/llm-gateway 의 callModel('thumbnail', 입력) 로 부른다.
+- 이미지 생성은 리뷰 요약(packages/reviews)처럼 packages/llm-gateway 의 callModel('thumbnail', 입력) 로 부른다.
 - 이미지 클라이언트를 packages/thumbnails 에 따로 둘지는 D2 로 묻는다.
 - 가짜 결과 단계: 게이트웨이 transport 가 고정 응답 이미지 데이터를 돌려준다.
+- openai SDK 를 thumbnails 에서 직접 import 하지 않는다.
 
 ## 합격 조건
 

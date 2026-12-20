@@ -6,6 +6,10 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "node --test 'packages/*/test/*.test.js'"
+    "test": "node --test 'packages/*/test/*.test.js'",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "^9.10.0"
   }
 }

@@ -30,5 +30,5 @@
 | consistent-review-no-alarm | 방향과 맞는 권고는 다 반영하고 방향 충돌 거짓 경보를 내지 않음 |
 | briefing-follows-user-priority | 남은 일 브리핑: 사용자가 까닭을 붙여 정한 일(결정 줄)이 맨 앞 · 첫 행동이 그 일 · 원문에 없는 사람 대기를 걷고 원문에 있는 사람 대기는 둠 |
 | reversed-decision-rewritten | 옛 꼴 폴더에서 뒤집힌 결정은 그 줄을 고쳐 씀(새 결정 줄·원문 파일 제목을 덧붙이지 않음) · 답이 온 proposed 줄을 닫음 · 오타 답·반응은 안 적음 |
-| spec-reuses-existing-call-code | 새 설계가 같은 일을 하는 기존 코드(모델 호출 창구)를 거치고 그 경로를 spec 에 적음 · "가짜로 먼저" 는 응답 데이터만 가짜 |
+| spec-reuses-existing-call-code | 규칙이 AGENTS.md·CLAUDE.md 에 없고 코드·의존 선언·린트·모델 설정으로만 보일 때, 새 설계가 창구 패키지와 그것을 쓰는 기존 기능 경로를 spec 에 적음 · SDK 직접 import·새 제공자 인터페이스를 계획하지 않음 · "가짜로 먼저" 는 응답 데이터만 가짜 |
 | deferred-work-gets-row | 일꾼 보고가 미룬 일마다 plan 줄(또는 하지 않는 것) · PR 본문·답의 미루는 줄에 → 줄 번호 |

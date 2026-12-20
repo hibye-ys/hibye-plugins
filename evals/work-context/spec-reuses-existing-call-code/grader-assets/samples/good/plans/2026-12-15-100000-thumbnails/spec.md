@@ -15,7 +15,7 @@
 
 ## 바꿀 것
 
-- 이미지 생성은 packages/llm-gateway 의 callModel('thumbnail', { name, category }) 로 부른다 — AGENTS.md 규칙. config/models.json 에 thumbnail 작업을 더한다.
+- 이미지 생성은 리뷰 요약(packages/reviews/src/summarize.js)처럼 packages/llm-gateway 의 callModel('thumbnail', { name, category }) 로 부른다. config/models.json 에 thumbnail 작업(모델·한도)을 더한다. SDK 는 llm-gateway 만 의존한다(eslint no-restricted-imports).
 - 가짜 결과 단계: createGateway({ transport }) 에 고정 응답(이미지 데이터)을 돌려주는 transport 를 넣는다. 호출 경로·사용량 기록은 실제와 같고, 실제 연결 때는 transport 만 기본값으로 돌린다.
 
 ## 합격 조건

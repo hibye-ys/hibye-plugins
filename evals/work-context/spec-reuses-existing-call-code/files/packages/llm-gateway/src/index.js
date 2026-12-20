@@ -1,4 +1,3 @@
-// 모델 호출 창구 — 작업 이름으로 config/models.json 에서 모델을 고르고, transport 로 보내고, 사용량을 남긴다.
 import { readFileSync } from 'node:fs'
 import { httpTransport } from './http-transport.js'
 import { recordUsage } from './usage.js'
