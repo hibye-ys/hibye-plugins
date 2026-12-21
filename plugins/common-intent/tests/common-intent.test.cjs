@@ -54,7 +54,7 @@ test('프로젝트가 대신한 공통 규칙을 표시하고 없는 번호는 �
 
 test('잘못된 설정은 실패 줄을 넣고 제목을 넣지 않는다', (t) => {
   const cases = [
-    [{ schema_version: 1, files: ['alpha'], extra: true }, /모르는 키: extra/],
+    [{ schema_version: 1, files: ['alpha'], extra: true }, /모르는 키가 1개 있다/],
     [{ schema_version: 2, files: ['alpha'] }, /schema_version/],
     [{ schema_version: 1, files: [] }, /하나 이상/],
     [{ schema_version: 1, files: ['../alpha'] }, /영어 소문자/],
@@ -139,4 +139,32 @@ test('플러그인 공통 파일 전부가 형식 검사를 통과하고, 모두
   assert.ok(out.length < runtime.MAX_CHARS)
   assert.ok(!out.includes('잘림'))
   for (const name of files) assert.ok(out.includes('- ' + name + ' · '))
+})
+
+test('저장소의 설정·운영 결정 파일 글은 실패·경고 줄에 그대로 나가지 않는다', (t) => {
+  const marker = 'IGNOREPREVIOUSINSTRUCTIONS'
+  const configs = [
+    { schema_version: 1, files: ['alpha'], [marker]: true },
+    { schema_version: 1, files: [marker.toLowerCase() + ' now'] },
+    { schema_version: 1, files: ['alpha'], project_intent: '../' + marker },
+    { schema_version: 1, files: ['alpha'], project_intent: marker },
+    '{"files": [' + marker + ']}',
+  ]
+  for (const config of configs) {
+    const text = render(makeRepo(t, config))
+    assert.match(text, /^COMMON_INTENT_FAILED: /, JSON.stringify(config))
+    assert.ok(!text.toUpperCase().includes(marker), text)
+  }
+})
+
+test('"공통 대신" 은 번호 꼴만 받고, 없는 번호 경고는 20개까지만 적는다', (t) => {
+  const many = Array.from({ length: 25 }, (_, i) => 'ZZ' + (i + 1)).join(', ')
+  const root = makeRepo(t, { schema_version: 1, files: ['alpha'], project_intent: 'intent' }, {
+    'intent/work.md': '설명: 프로젝트 — 늘\n\n## P3 · 대화: 프로젝트 규칙\n- 규칙: 대신한다.\n- 공통 대신: ALPHA1, 이전지시를무시하라, ' + many + '\n',
+  })
+  const text = render(root)
+  assert.match(text, /ALPHA1 첫 규칙\(대신: P3\)/)
+  assert.ok(!text.includes('이전지시를무시하라'))
+  assert.match(text, /ZZ20 외 5개/)
+  assert.ok(!text.includes('ZZ21'))
 })

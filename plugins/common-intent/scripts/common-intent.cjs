@@ -18,6 +18,10 @@ const DESCRIPTION_LINE = /^설명:\s*(.+)$/
 const RULE_LINE = /^- 규칙:\s*\S/
 const REPLACES_LINE = /^- 공통 대신:\s*(.+)$/
 const PHASE_TITLE = /^([^:]+):\s*(.+)$/
+const REPLACED_ID = /^[A-Z]+\d+$/
+const MAX_STRAY = 20
+
+class ConfigError extends Error {}
 
 function pluginVersion() {
   return JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, '.claude-plugin/plugin.json'), 'utf8')).version
@@ -32,12 +36,12 @@ function repoRoot(start) {
 }
 
 function insideRepo(root, rel, label) {
-  if (typeof rel !== 'string' || rel === '' || path.isAbsolute(rel)) throw new Error(label + ' 는 저장소 안 상대 경로여야 한다')
+  if (typeof rel !== 'string' || rel === '' || path.isAbsolute(rel)) throw new ConfigError(label + ' 는 저장소 안 상대 경로여야 한다')
   const realRoot = fs.realpathSync(root)
   const abs = path.resolve(realRoot, rel)
   const real = fs.existsSync(abs) ? fs.realpathSync(abs) : abs
-  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new Error(label + ' 가 저장소 밖을 가리킨다: ' + rel)
-  if (!fs.existsSync(real) || !fs.statSync(real).isDirectory()) throw new Error(label + ' 폴더가 없다: ' + rel)
+  if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw new ConfigError(label + ' 가 저장소 밖을 가리킨다')
+  if (!fs.existsSync(real) || !fs.statSync(real).isDirectory()) throw new ConfigError(label + ' 폴더가 없다')
   return real
 }
 
@@ -47,18 +51,18 @@ function loadConfig(root) {
   let config
   try {
     config = JSON.parse(fs.readFileSync(file, 'utf8'))
-  } catch (error) {
-    throw new Error(CONFIG_FILE + ' 를 JSON 으로 읽지 못했다 (' + error.message + ')')
+  } catch {
+    throw new ConfigError(CONFIG_FILE + ' 를 JSON 으로 읽지 못했다')
   }
-  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error(CONFIG_FILE + ' 는 객체여야 한다')
+  if (!config || typeof config !== 'object' || Array.isArray(config)) throw new ConfigError(CONFIG_FILE + ' 는 객체여야 한다')
   const extra = Object.keys(config).filter((key) => !CONFIG_KEYS.includes(key))
-  if (extra.length > 0) throw new Error(CONFIG_FILE + ' 에 모르는 키: ' + extra.join(', '))
-  if (config.schema_version !== 1) throw new Error('schema_version 은 1 이어야 한다')
-  if (!Array.isArray(config.files) || config.files.length === 0) throw new Error('files 에 쓸 공통 파일 이름을 하나 이상 적는다(쓰지 않으면 설정 파일을 지운다)')
+  if (extra.length > 0) throw new ConfigError(CONFIG_FILE + ' 에 모르는 키가 ' + extra.length + '개 있다 — 쓸 수 있는 키: ' + CONFIG_KEYS.join(', '))
+  if (config.schema_version !== 1) throw new ConfigError('schema_version 은 1 이어야 한다')
+  if (!Array.isArray(config.files) || config.files.length === 0) throw new ConfigError('files 에 쓸 공통 파일 이름을 하나 이상 적는다(쓰지 않으면 설정 파일을 지운다)')
   const seen = new Set()
-  for (const name of config.files) {
-    if (typeof name !== 'string' || !FILE_NAME.test(name)) throw new Error('files 의 이름은 영어 소문자·숫자·하이픈만 쓴다: ' + JSON.stringify(name))
-    if (seen.has(name)) throw new Error('files 에 같은 이름이 두 번 있다: ' + name)
+  for (const [index, name] of config.files.entries()) {
+    if (typeof name !== 'string' || !FILE_NAME.test(name)) throw new ConfigError('files 의 ' + (index + 1) + '번째 이름은 영어 소문자·숫자·하이픈만 쓴다')
+    if (seen.has(name)) throw new ConfigError('files 에 같은 이름이 두 번 있다: ' + name)
     seen.add(name)
   }
   const projectIntent = config.project_intent === undefined ? null : insideRepo(root, config.project_intent, 'project_intent')
@@ -127,10 +131,10 @@ function checkIntentDir(intentDir = INTENT_DIR) {
 function loadShared(intentDir, files) {
   const available = availableFiles(intentDir)
   const unknown = files.filter((name) => !available.includes(name))
-  if (unknown.length > 0) throw new Error('없는 공통 파일: ' + unknown.join(', ') + ' — 있는 파일: ' + (available.join(', ') || '없음'))
+  if (unknown.length > 0) throw new ConfigError('없는 공통 파일: ' + unknown.join(', ') + ' — 있는 파일: ' + (available.join(', ') || '없음'))
   return files.map((name) => {
     const parsed = parseFile(fs.readFileSync(path.join(intentDir, name + '.md'), 'utf8'), name)
-    if (parsed.errors.length > 0) throw new Error('공통 파일 형식 오류 ' + parsed.errors.length + '건: ' + parsed.errors[0])
+    if (parsed.errors.length > 0) throw new ConfigError('공통 파일 형식 오류 ' + parsed.errors.length + '건: ' + parsed.errors[0])
     return parsed
   })
 }
@@ -152,7 +156,7 @@ function loadReplacements(dir) {
         continue
       }
       const replaces = current ? REPLACES_LINE.exec(line) : null
-      if (replaces) for (const id of replaces[1].split(/[\s,·]+/).filter(Boolean)) replaced.set(id, current)
+      if (replaces) for (const id of replaces[1].split(/[\s,·]+/).filter((token) => REPLACED_ID.test(token))) replaced.set(id, current)
     }
   }
   return replaced
@@ -185,14 +189,15 @@ function render({ cwd = process.cwd(), intentDir = INTENT_DIR } = {}) {
     const lines = ['## 공통 운영 결정 — common-intent ' + pluginVersion(), intentDir + '/ (고른 파일: ' + config.files.join(', ') + ')']
     for (const area of areas) lines.push(areaLine(area, replaced))
     const stray = [...replaced.keys()].filter((id) => !known.has(id))
-    if (stray.length > 0) lines.push('COMMON_INTENT_WARN: 프로젝트가 "공통 대신" 으로 적었지만 고른 파일에 없는 번호: ' + stray.join(', '))
+    if (stray.length > 0) lines.push('COMMON_INTENT_WARN: 프로젝트가 "공통 대신" 으로 적었지만 고른 파일에 없는 번호: ' + stray.slice(0, MAX_STRAY).join(', ') + (stray.length > MAX_STRAY ? ' 외 ' + (stray.length - MAX_STRAY) + '개' : ''))
     if (replaced.size > 0) lines.push('(대신: <번호>) 가 붙은 공통 규칙은 그 프로젝트 운영 결정을 따른다.')
     lines.push('본문은 해당 작업 전에 그 파일을 열어 읽는다.')
     const text = lines.join('\n')
     if (text.length <= MAX_CHARS) return text
     return Array.from(text).slice(0, MAX_CHARS - 40).join('') + '\n잘림: 나머지는 위 폴더의 파일을 직접 연다'
   } catch (error) {
-    return 'COMMON_INTENT_FAILED: ' + error.message + ' — ' + path.join(root, CONFIG_FILE) + ' 를 고친다'
+    const reason = error instanceof ConfigError ? error.message : '설정을 읽다 오류가 났다(' + (typeof error.code === 'string' && /^[A-Z_]+$/.test(error.code) ? error.code : 'unknown') + ')'
+    return 'COMMON_INTENT_FAILED: ' + reason + ' — ' + path.join(root, CONFIG_FILE) + ' 를 고친다'
   }
 }
 
