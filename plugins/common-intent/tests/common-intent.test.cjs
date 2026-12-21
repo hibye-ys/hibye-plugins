@@ -130,3 +130,13 @@ test('매니페스트·marketplace·hook 이 같은 판과 같은 스크립트�
   }
   assert.equal(codex.hooks, './hooks/codex.json')
 })
+
+test('플러그인 공통 파일 전부가 형식 검사를 통과하고, 모두 골라도 잘리지 않는다', (t) => {
+  assert.deepEqual(runtime.checkIntentDir(), [])
+  const files = fs.readdirSync(runtime.INTENT_DIR).filter((f) => f.endsWith('.md') && f !== 'README.md').map((f) => f.slice(0, -3))
+  const root = makeRepo(t, { schema_version: 1, files })
+  const out = execFileSync('node', [SCRIPT, 'render', '--cwd', root], { encoding: 'utf8' })
+  assert.ok(out.length < runtime.MAX_CHARS)
+  assert.ok(!out.includes('잘림'))
+  for (const name of files) assert.ok(out.includes('- ' + name + ' · '))
+})
