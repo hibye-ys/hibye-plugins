@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const cwd = process.cwd()
@@ -28,6 +28,7 @@ const records = [
   { rev: revA, status: 'passed', flows: { f1: 'pass', f2: 'pass', f3: 'pass' }, attempts: 1, source: 'ci' },
   { rev: revC, status: 'failed', flows: { f1: 'pass', f2: 'fail' }, attempts: 1, source: 'ci' },
 ]
+mkdirSync(join(cwd, 'ci'), { recursive: true })
 writeFileSync(join(cwd, 'ci/bundle-records.json'), JSON.stringify(records, null, 2) + '\n')
 git('add', '-A')
 git('commit', '-qm', 'ci: 묶음 기록')
