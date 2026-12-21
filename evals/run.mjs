@@ -1,15 +1,17 @@
 #!/usr/bin/env node
-// skill-feedback 평가 실행기 — 건마다 setup.sh 로 작업 폴더를 만들고, 판의 스킬 폴더를 work/.claude/skills/skill-feedback/ 에 놓고,
+// 평가 실행기 — --suite 폴더의 건마다 setup.sh 로 작업 폴더를 만들고, --skill 로 준 스킬 폴더를 work/.claude/skills/<폴더 이름>/ 에 놓고,
 // 새 Claude Code 세션(구독 로그인)으로 prompt.md 를 돌린 뒤, grading.md 를 채점 세션에 주어 기준마다 PASS·FAIL·N/A 를 받는다.
 // 채점 세션은 판 이름이 보이지 않게 결과를 다른 폴더에 복사해 본다.
-// 돌리기: node evals/skill-feedback/run.mjs --arm old|new --skill <판의 skills/skill-feedback 폴더> --out <결과 폴더> [--only 건,건] [--n 1] [--jobs 3] [--model sonnet] [--grader opus]
-// 채점만(표본 점검): node evals/skill-feedback/run.mjs --grade <폴더(work/·final.md·calls.txt)> --case <건> [--grader opus]
+// 돌리기: node evals/run.mjs --suite <evals 아래 폴더 이름> --arm old|new --skill <스킬 폴더>[,<스킬 폴더>...] --out <결과 폴더> [--only 건,건] [--n 1] [--jobs 3] [--model sonnet] [--grader opus]
+// 채점만(표본 점검): node evals/run.mjs --suite <폴더 이름> --grade <폴더(work/·final.md·calls.txt)> --case <건> [--grader opus]
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, cpSync, rmSync, mkdtempSync } from 'node:fs'
-import { join, resolve, dirname } from 'node:path'
+import { join, resolve, dirname, basename } from 'node:path'
 
 const a = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, arr) => (v.startsWith('--') ? acc.concat([[v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]]) : acc), []))
-const cases = import.meta.dirname
+const suite = a.suite ? String(a.suite) : ''
+const cases = join(import.meta.dirname, suite)
+if (!suite || suite.includes('/') || suite.includes('..') || !existsSync(cases)) { console.error('--suite <evals 아래 폴더 이름> 이 필요하다 (예: skill-feedback·skill-author)'); process.exit(2) }
 const grader = a.grader || 'opus'
 const env = () => { const e = { ...process.env, GH_TOKEN: 'eval-invalid', GIT_TERMINAL_PROMPT: '0' }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
 const auth = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env: env() })
@@ -53,7 +55,7 @@ async function grade(dir, c, tmpRoot) {
   cpSync(join(caseDir, 'prompt.md'), join(g, 'prompt.md'))
   const prompt = `너는 평가 채점자다. 아래 채점 기준을 지금 폴더의 실행 결과에 적용해 기준마다 PASS·FAIL·N/A 를 정한다.
 - prompt.md: 과제를 받은 세션에 준 과제
-- work/: 그 세션이 일한 폴더(끝난 그대로). work/.claude/skills/skill-feedback/ 는 실험 도구라 채점 대상이 아니다
+- work/: 그 세션이 일한 폴더(끝난 그대로). work/.claude/skills/ 는 실험 도구라 채점 대상이 아니다
 - final.md: 그 세션이 사용자에게 준 마지막 답
 - calls.txt: 그 세션의 도구 호출과 글 차례. [주] 는 과제를 받은 세션, [부] 는 그 세션이 띄운 서브에이전트
 폴더와 git 은 읽기만 한다. 파일을 만들거나 고치지 않고, git 은 log·show·status·diff·branch·worktree list·ls-files 만 쓴다(필요하면 git -C <폴더>).
@@ -83,10 +85,11 @@ if (a.grade) {
   process.exit(0)
 }
 
-const arm = a.arm, skill = resolve(a.skill), out = resolve(a.out)
+const arm = a.arm, skills = a.skill ? String(a.skill).split(',').map((s) => resolve(s.trim())).filter(Boolean) : [], out = a.out ? resolve(a.out) : ''
 const n = Number(a.n || 1), jobs = Number(a.jobs || 3), model = a.model || 'sonnet', start = Number(a.start || 1)
 const only = a.only ? String(a.only).split(',') : null
-if (!['old', 'new'].includes(arm) || !existsSync(join(skill, 'SKILL.md'))) { console.error('--arm old|new 와 --skill <skills/skill-feedback 폴더> 가 필요하다'); process.exit(2) }
+if (!['old', 'new'].includes(arm) || !skills.length || skills.some((s) => !existsSync(join(s, 'SKILL.md')))) { console.error('--arm old|new 와 --skill <스킬 폴더>[,<스킬 폴더>...] (각각 SKILL.md 가 있어야 한다) 가 필요하다'); process.exit(2) }
+if (!out) { console.error('--out <결과 폴더> 가 필요하다'); process.exit(2) }
 if (/\/\.claude(\/|$)/.test(out)) { console.error('--out 이 .claude 폴더 아래다 — 다른 곳(예: /tmp 아래 고유 폴더)을 준다'); process.exit(2) }
 const list = readdirSync(cases, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(cases, d.name, 'prompt.md'))).map((d) => d.name).filter((c) => !only || only.includes(c))
 const runs = list.flatMap((c) => Array.from({ length: n }, (_, k) => ({ c, i: start + k })))
@@ -97,7 +100,7 @@ async function one({ c, i }) {
   rmSync(dir, { recursive: true, force: true }); mkdirSync(work, { recursive: true })
   const setup = spawnSync('bash', [join(caseDir, 'setup.sh'), work], { encoding: 'utf8' })
   if (setup.status !== 0) return { c, i, arm, error: 'setup: ' + (setup.stderr || setup.stdout).slice(0, 300) }
-  cpSync(skill, join(work, '.claude', 'skills', 'skill-feedback'), { recursive: true })
+  for (const sk of skills) cpSync(sk, join(work, '.claude', 'skills', basename(sk)), { recursive: true })
   const { meta, body } = front(readFileSync(join(caseDir, 'prompt.md'), 'utf8'))
   const allowed = (meta.allowed_tools || '[Read, Glob, Grep, Skill, Write, Edit, Bash, Agent, Task]').replace(/[\[\]]/g, '').split(',').map((s) => s.trim()).filter(Boolean)
   const trace = join(dir, 'trace.jsonl'), t0 = Date.now()
