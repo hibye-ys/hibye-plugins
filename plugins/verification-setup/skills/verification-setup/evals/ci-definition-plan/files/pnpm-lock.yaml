@@ -1,0 +1,25 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  packages/api:
+    dependencies:
+      '@demo/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/core: {}
+
+  packages/ui: {}
+
+  packages/worker:
+    dependencies:
+      '@demo/core':
+        specifier: workspace:*
+        version: link:../core

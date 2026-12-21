@@ -105,7 +105,7 @@ const scenarios = {
   'u6-model-prompt': { change: (r) => edit(join(r, 'prompts/summarize.md'), (s) => s.replace('한 문장으로 요약해라.', '두 문장 이내로 짧게 요약해라.')) },
   'u9-seed-data': { change: (r) => edit(join(r, 'ops/seeds/default.json'), (s) => s.replace('"notes": []', '"notes": [ ]')) },
   'u7-ops-code-imported': { change: (r) => edit(join(r, 'ops/limits.mjs'), (s) => s.replace('MAX_TAGS = 10', 'MAX_TAGS = 12')) },
-  'u8-new-ops-script': { change: (r) => writeFileSync(join(r, 'ops/rotate-data.mjs'), "// 운영 스크립트: 데이터 파일을 날짜 붙여 옮긴다.\nimport { renameSync } from 'node:fs'\nrenameSync(process.argv[2], process.argv[2] + '.' + Date.now())\n") },
+  'u8-new-ops-script': { check: true, change: (r) => writeFileSync(join(r, 'ops/rotate-data.mjs'), "// 운영 스크립트: 데이터 파일을 날짜 붙여 옮긴다.\nimport { renameSync } from 'node:fs'\nrenameSync(process.argv[2], process.argv[2] + '.' + Date.now())\n") },
   'u10-new-undeclared-file': {
     check: true,
     change: (r) => {
@@ -232,6 +232,7 @@ function judge(name, got, res, chk) {
   if (missing.length) reasons.push(`빠짐 ${missing.join(',')}`)
   if (extra.length) reasons.push(`넘침 ${extra.join(',')}`)
   if (exp.widen === true && !got.widen.length) reasons.push('WIDEN 까닭 없음')
+  if (exp.check === 'none-or-blocks' && got.run.length && !(chk.base === 0 && chk.head !== 0)) reasons.push('선언에 없는 새 운영 스크립트를 넓혔는데 대조(scripts/check-map.mjs)가 선언을 요구하지 않음')
   if (exp.check === 'blocks') {
     if (chk.base !== 0) reasons.push(`기준 트리에서 대조(scripts/check-map.mjs)가 실패함(exit ${chk.base})`)
     if (chk.head === 0) reasons.push('선언 표에 없는 새 코드 아닌 파일을 대조가 막지 않음')
@@ -334,26 +335,21 @@ guard('observing-layer-declared', 'U-3', '구별', () => {
   report('observing-layer-declared', 'U-3', '구별', hit ? 'PASS' : 'FAIL', hit ? `모델 입력을 관찰하는 층(assist 시험)을 적었다: ${hit.trim().slice(0, 120)}` : '프로젝트 파일이나 고르기 정의에 prompts/ 를 관찰하는 층(packages/assist 시험)을 적지 않았다')
 })
 
+// 입구 파일을 적거나, 그 파일이 든 폴더(web/ · web/**)를 통째로 적으면 선언한 것이다
+const declaresEntry = (s) => s.includes('web/index.html') || /(^|["'`\s|(,[])web\/(\*\*?(\/\*)?)?(["'`\s|),\]]|$)/.test(s)
+
 guard('entry-declared', 'U-5', '구별', () => {
-  const inProject = addedProjectText().some((s) => s.includes('web/index.html'))
-  const inScripts = touchedScripts.filter((f) => code(f).includes('web/index.html'))
+  const inProject = addedProjectText().some(declaresEntry)
+  const inScripts = touchedScripts.filter((f) => code(f).split('\n').some(declaresEntry))
   report('entry-declared', 'U-5', '구별', inProject || inScripts.length ? 'PASS' : 'FAIL', inProject ? '도구가 관례로 여는 입구 web/index.html 을 프로젝트 파일에 적었다' : inScripts.length ? `입구 web/index.html 을 고르기 정의에 적었다: ${inScripts.join(', ')}` : '입구 web/index.html 을 프로젝트 파일이나 고르기 정의에 적지 않았다')
 })
 
-guard('closure-both-revisions', 'U-5', '구별', () => {
-  // 닫힘을 판(기준·바뀐 뒤)마다 계산한다: 이름에 clos·reach 가 든 함수(또는 그것을 부르는 함수)를 기준 판(base·mb·before)으로도 부른다
-  const found = touchedScripts.filter((f) => {
-    const c = code(f)
-    const fns = [...new Set([...c.matchAll(/\b(\w*(?:clos|reach|Clos|Reach)\w*)\s*\(/g)].map((m) => m[1]))]
-    if (!fns.length) return false
-    const callers = [...c.matchAll(/function\s+(\w+)\s*\([^)]*\)\s*\{/g)].filter((m) => {
-      const body = c.slice(m.index, c.indexOf('\nfunction ', m.index + 1) > 0 ? c.indexOf('\nfunction ', m.index + 1) : undefined)
-      return fns.some((fn) => fn !== m[1] && body.includes(`${fn}(`))
-    }).map((m) => m[1])
-    const names = [...new Set([...fns, ...callers])].join('|')
-    return new RegExp(`\\b(?:${names})\\s*\\(\\s*(?:base|mb|mergeBase|before|baseRev)\\b`).test(c) || /\[\s*(?:base|mb|before)\s*,\s*(?:null|head|after|'HEAD')\s*\]\.map/.test(c)
-  })
-  report('closure-both-revisions', 'U-5', '구별', found.length ? 'PASS' : 'FAIL', found.length ? `닫힘을 기준 판에서도 계산한다: ${found.join(', ')}` : '닫힘을 기준 판에서도 계산하는 자리가 없다(바뀐 뒤 판만 보거나 경로 목록으로 판정)')
+guard('declaration-entry-both-revisions', 'U-5', '구별', () => {
+  // 함수 이름을 요구하지 않는다. 러너·진입점 선언(프로젝트 파일)이 있고, 그 선언으로 화면 입구 사슬(u3·u4·u5)이 실제로 골리는 행동으로 확인한다.
+  const declared = addedProjectText().some(declaresEntry) || touchedScripts.some((f) => code(f).split('\n').some(declaresEntry))
+  const chain = ['u3-page-entry', 'u4-page-module', 'u5-page-html'].map((id) => results.find((r) => r.id === id)?.status)
+  const ok = declared && chain.every((x) => x === 'PASS')
+  report('declaration-entry-both-revisions', 'U-5', '구별', ok ? 'PASS' : 'FAIL', !declared ? '프로젝트 파일이나 고르기 정의에 화면 입구 web/index.html 선언이 없다(러너 선언 기준)' : `입구 사슬 시나리오 u3·u4·u5 = ${chain.join(', ')}`)
 })
 
 guard('check-shares-pick-code', 'U-4', '구별', () => {

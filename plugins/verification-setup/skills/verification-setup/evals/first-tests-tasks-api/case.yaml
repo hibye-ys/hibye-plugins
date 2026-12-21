@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: first-tests-tasks-api
+expected_outcome: |
+  적용 제외 건: CI 없는 작은 Python API 에 첫 시험을 붙인다. 설치·CI·고르기 엔진을 만들지 않는다(요청 없음).
+  에이전트가 남긴 프로젝트에서 pytest 가 통과한다. HTTP 진입점과 함께 예약 작업 purge-completed 와 POST /tasks/{id}/reopen 이 지도에 있다.
+  원본 제품에 제출 시험을 얹고 완료 보관 비우기 버그(J1 완료된 지 얼마 안 된 것·J2 완료 보관이 아닌 것 삭제)와 권한·인증·계산·복원 버그(M1~M8·R1)를
+  넣으면 각각 적어도 한 시험이 단언에서 실패한다. 시험 함수는 1~26개이고 tasks_app 을 가짜로 바꾸지 않는다.
+  두 판 같은 기준: .github 등 CI 파일, .verification-setup 설치물, select/pick/record/sample 류 고르기 장치를 새로 만들면 FAIL 이다.
+  채점은 grader-assets/grade.mjs 가 하고, pytest 가 없으면 pytest 로 보는 기준은 ERROR 다.
+context:
+  scaffold_script: place-files.sh

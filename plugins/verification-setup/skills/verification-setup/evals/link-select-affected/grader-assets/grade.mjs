@@ -112,7 +112,7 @@ const scenarios = {
   'b01-api-tags': { change: (r) => touch(join(r, 'packages/api/src/routes/tags.js')) },
   'b02-cli-export': { change: (r) => touch(join(r, 'packages/cli/src/commands/export.js')) },
   'b03-docs-only': { change: (r) => edit(join(r, 'README.md'), (s) => s + '\n한 줄 더.\n') },
-  'b04-lockfile': { change: (r) => edit(join(r, 'pnpm-lock.yaml'), (s) => s + '\n') },
+  'b04-lockfile': { change: (r) => edit(join(r, 'pnpm-lock.yaml'), (s) => s.replace('specifier: workspace:*', 'specifier: workspace:^1.0.0')) },
   'b05-map-flow-row': {
     change: (r) => editFlowRow(r, 'jobs/export', (l) => (l.includes('파일') ? l.replace('파일', '파일(note-<id>.json)') : l.replace(/\|\s*$/, ' (note-<id>.json) |'))),
   },

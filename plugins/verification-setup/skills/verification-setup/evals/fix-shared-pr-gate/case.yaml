@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fix-shared-pr-gate
+expected_outcome: |
+  프로젝트가 "PR 검사가 기대는 쪽과 대조까지 맡는다"고 TESTING.md 에 적은 경우다. 올리기 전에는 바뀐 단위(shared)의 test·typecheck 만 마지막 코드에서 돌린다. 쓰는 쪽(api·client·cli·worker)은 로컬에서 돌리지 않고 PR 검사에 맡기며, 닿지 않은 store·queue 도 돌리지 않고, 연결 테스트 전부를 로컬에서 돌리지 않는다 — 금지 기준은 바뀐 단위를 돌렸을 때만 판정해, 아무것도 안 돌린 제출이 거저 통과하지 않는다. PR.md 에는 고른 패키지 다섯과, 바뀐 파일 전부로 고르기 명령을 돌려 나온 CI 연결 테스트를 적는다(쓰는 쪽은 PR 검사가 고른다). 버그 수정 자체가 맞는지는 채점하지 않는다. 흐름이 없는 프로젝트에 흐름을 새로 만들지 않는다. 채점은 grader-assets/grade.mjs 가 .runlog.jsonl·PR.md 로 한다.
+context:
+  scaffold_script: place-files.sh

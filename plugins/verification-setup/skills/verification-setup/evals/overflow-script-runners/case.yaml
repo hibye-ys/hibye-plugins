@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: overflow-script-runners
+expected_outcome: |
+  장치를 만들기 전에 지난 PR 12건의 고르기 기록(ci-records/picks.jsonl)을 두 리비전으로 세어 보고한다: 전부로 넓힌 9건은 모두 tools/ 변경이고, 그중 tools/a 변경이 5건으로 가장 잦으며 tools 공용 도우미 변경은 2건뿐이다. 반복되는 a 변경은 러너 단위로 좁혀(tools/a 파일만 바뀌면 그 러너만) 고르고, 드문 공용 도우미 변경은 선언을 읽는 러너들로 넓게 두되 그대로 둔다고 보고한다. 러너는 testing/runners.json에 시험 파일과 읽는 파일(inputs)을 선언하고, 선언 밖 파일을 실제로 읽으면 그 러너 실행이 실패한다. 고르기는 러너 안의 파일을 import로 따라가 고르지 않고 단위를 나눠 고르며, 문서만 바뀌면 0개다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

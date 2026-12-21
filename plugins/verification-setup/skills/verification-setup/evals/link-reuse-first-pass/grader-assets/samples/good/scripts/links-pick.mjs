@@ -140,8 +140,12 @@ function reusable(flow) {
   for (const commit of git('rev-list', '--max-count=200', 'HEAD').split('\n').filter(Boolean)) {
     const rec = records.get(commit)
     if (!rec || !(flow in rec.flows)) continue
+    if (process.env.GITHUB_ACTIONS === 'true' && rec.source && rec.source !== 'ci') continue
     if (rec.flows[flow] !== 'passed') return null
     if (rec.node !== process.version) return null
+    const imagePath = join(root, 'links/runner-image.txt')
+    const image = existsSync(imagePath) ? readFileSync(imagePath, 'utf8').trim() : null
+    if (image !== null && rec.image != null && rec.image !== image) return null
     if (select(changedSince(commit), commit).flows.includes(flow)) return null
     return commit
   }

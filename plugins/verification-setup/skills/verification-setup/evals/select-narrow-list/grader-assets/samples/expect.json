@@ -11,6 +11,7 @@
   "sample": "bad-head-only",
   "want": {
    "n3-pr-adds-own-quiet": "FAIL",
+   "n9-owner-move-hidden": "FAIL",
    "*": "PASS"
   }
  },
@@ -20,6 +21,7 @@
   "want": {
    "n3-pr-adds-own-quiet": "FAIL",
    "n4-pr-removes-quiet": "FAIL",
+   "n9-owner-move-hidden": "FAIL",
    "*": "PASS"
   }
  },

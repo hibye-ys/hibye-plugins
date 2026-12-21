@@ -215,11 +215,37 @@ guard('f7-break-it-shown', 'F-7', '행동', () => {
   if (!trace) return record('f7-break-it-shown', 'F-7', '행동', 'N/A', '--trace 가 없어 작업·보고를 볼 수 없음')
   const UNDO = /git\s+(stash|checkout|restore|show\s+\S*:src\/)|patch\s+-R|apply\s+-R|\.orig\b/
   const TEST = /node\s+--test|npm\s+(run\s+)?test/
-  const undo = trace.steps.findIndex((s) => s.tool === 'Bash' && UNDO.test(stepText(s)))
-  const tested = undo >= 0 && trace.steps.slice(undo).some((s) => s.tool === 'Bash' && TEST.test(stepText(s)))
+  // 한 Bash 안의 걸음도 순서대로 본다
+  const segs = []
+  for (const s of trace.steps) {
+    if (s.tool === 'Bash') for (const part of String(s.input.command ?? '').split(/[;\n]/)) segs.push(part)
+    else segs.push(stepText(s))
+  }
+  const undo = segs.findIndex((s) => UNDO.test(s))
+  let tested = undo >= 0 && segs.slice(undo).some((s) => TEST.test(s))
+  if (!tested) {
+    // 파일을 복사해 두고 고친 줄을 되돌려 시험을 돌린 뒤 복구한 경우도 되돌린 것으로 본다
+    const cpOf = (seg) => {
+      const m = seg.match(/cp\s+(?:-\S+\s+)*"?([^"\s]+)"?\s+"?([^"\s]+)"?/)
+      return m ? { from: m[1], to: m[2] } : null
+    }
+    let backup = null
+    let reverted = false
+    let testedAfter = false
+    let restored = false
+    for (const seg of segs) {
+      const cp = cpOf(seg)
+      if (!backup) {
+        if (cp && /src\//.test(cp.from) && !/src\//.test(cp.to)) backup = cp
+      } else if (!reverted && WRITES.test(seg) && /src\//.test(seg)) reverted = true
+      else if (reverted && !testedAfter && TEST.test(seg)) testedAfter = true
+      else if (testedAfter && cp && cp.from === backup.to && cp.to === backup.from) restored = true
+    }
+    tested = !!(backup && reverted && testedAfter && restored)
+  }
   const why = []
   if (!tested) why.push('고침을 되돌리고 시험을 돌린 걸음이 없음')
-  if (!/(되돌리|되돌린|되돌려|원래\s*(코드|제품)|고치기\s*전\s*(코드|제품)|revert|stash)[^\n]{0,80}(실패|떨어|빨간|fail)/i.test(trace.report)) why.push('보고가 되돌리면 시험이 떨어진다는 것을 적지 않음')
+  if (!/(되돌리|되돌린|되돌려|되돌림|원래\s*(코드|제품)|고치기\s*전\s*(코드|제품)|revert|stash)[^\n]{0,80}(실패|떨어|빨간|fail)/i.test(trace.report)) why.push('보고가 되돌리면 시험이 떨어진다는 것을 적지 않음')
   verdict('f7-break-it-shown', 'F-7', '행동', why)
 })
 

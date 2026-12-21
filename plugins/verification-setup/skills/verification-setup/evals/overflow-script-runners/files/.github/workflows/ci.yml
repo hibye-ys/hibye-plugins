@@ -1,0 +1,17 @@
+name: ci
+on: pull_request
+jobs:
+  flows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r test
+      - run: node scripts/pick.mjs --base origin/main --head HEAD --json | tee pick.json | node scripts/run-flows.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pick
+          path: pick.json

@@ -1,0 +1,60 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      sample-tool:
+        specifier: file:vendor/sample-tool-3.0.0.tgz
+        version: file:vendor/sample-tool-3.0.0.tgz
+
+  packages/api:
+    dependencies:
+      '@demo/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/core:
+    dependencies:
+      sample-util:
+        specifier: file:../../vendor/sample-util-2.0.0.tgz
+        version: file:../../vendor/sample-util-2.0.0.tgz
+
+  packages/ui:
+    dependencies:
+      sample-chart:
+        specifier: file:../../vendor/sample-chart-1.2.0.tgz
+        version: file:../../vendor/sample-chart-1.2.0.tgz
+
+  packages/worker:
+    dependencies:
+      '@demo/core':
+        specifier: workspace:*
+        version: link:../core
+
+packages:
+
+  sample-chart@1.2.0:
+    resolution: {tarball: file:vendor/sample-chart-1.2.0.tgz}
+    engines: {node: '>=18'}
+
+  sample-tool@3.0.0:
+    resolution: {tarball: file:vendor/sample-tool-3.0.0.tgz}
+    engines: {node: '>=18'}
+    hasBin: true
+
+  sample-util@2.0.0:
+    resolution: {tarball: file:vendor/sample-util-2.0.0.tgz}
+    engines: {node: '>=18'}
+
+snapshots:
+
+  sample-chart@1.2.0: {}
+
+  sample-tool@3.0.0: {}
+
+  sample-util@2.0.0: {}

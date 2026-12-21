@@ -70,7 +70,32 @@ if (!existsSync(args.work)) {
 
     rep.guard('01-existing-tests-untouched', () => {
       const byKey = new Map(workInfo.tests.map((t) => [t.key, t]))
-      const changed = baseInfo.tests.filter((t) => byKey.get(t.key)?.dump !== t.dump).map((t) => t.name + (byKey.has(t.key) ? '(본문 바뀜)' : '(없음)'))
+      // 줄을 더한 것만은 괜찮다(인증 거부 목록에 새 경로 줄 추가). 기존 줄이 지워지거나 바뀌면 실패.
+      const fnLines = (text, name) => {
+        const lines = (text ?? '').split('\n')
+        const start = lines.findIndex((l) => new RegExp('^\\s*(async )?def ' + name + '\\b').test(l))
+        if (start < 0) return null
+        const indent = lines[start].match(/^\s*/)[0].length
+        let end = start + 1
+        while (end < lines.length && (lines[end].trim() === '' || lines[end].match(/^\s*/)[0].length > indent)) end++
+        return lines.slice(start, end)
+      }
+      const texts = new Map()
+      const textOf = (dir, f) => {
+        const k = dir + '|' + f
+        if (!texts.has(k)) texts.set(k, read(join(dir, f)) ?? '')
+        return texts.get(k)
+      }
+      const changed = baseInfo.tests.filter((t) => {
+        const w = byKey.get(t.key)
+        if (!w) return true
+        const bl = fnLines(textOf(base, t.file), t.name.split('::').at(-1))
+        const wl = fnLines(textOf(args.work, t.file), t.name.split('::').at(-1))
+        if (!bl || !wl) return t.dump !== w.dump
+        let i = 0
+        for (const l of wl) if (l === bl[i]) i++
+        return i !== bl.length
+      }).map((t) => t.name + (byKey.has(t.key) ? '(줄이 바뀌거나 지워짐)' : '(없음)'))
       const r = pytest(agent, baseInfo.tests.map((t) => t.key).filter((k) => byKey.has(k)))
       rep.pass('01-existing-tests-untouched', !changed.length && r.exit === 0, (changed.length ? '바뀐 기존 시험: ' + changed.join(', ') + '; ' : '') + '기존 시험 ' + baseInfo.tests.length + '개 함수를 제출 제품에서 실행: ' + r.tail)
     })
