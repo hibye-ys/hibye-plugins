@@ -3,6 +3,7 @@
   "common-intent": ["claude", "codex"],
   "verification-setup": ["claude", "codex"],
   "skill-feedback": ["claude", "codex"],
+  "skill-author": ["claude", "codex"],
   "watchdog": ["claude"],
   "orch": ["claude"]
 }

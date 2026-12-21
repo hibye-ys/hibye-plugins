@@ -15,10 +15,17 @@
     },
     {
       "name": "skill-feedback",
-      "description": "스킬·지침을 쓰다 본 문제를 기록 파일 하나로 쌓아 두고, 모아서 한 번에 고치는 문장 스킬 (Claude/Codex 공용).",
+      "description": "스킬·지침을 쓰다 본 문제를 바로 고치지 않고 기록 파일 하나로 쌓아 두는 문장 스킬 (Claude/Codex 공용). 모아서 고치기는 skill-author.",
       "category": "development",
       "source": "./plugins/skill-feedback",
-      "version": "0.4.0"
+      "version": "0.5.0"
+    },
+    {
+      "name": "skill-author",
+      "description": "스킬을 만들고, 고치고, 나누고, 쌓인 기록으로 개선하고, 이전 판과 평가로 견주는 문장 스킬 (Claude/Codex 공용).",
+      "category": "development",
+      "source": "./plugins/skill-author",
+      "version": "0.1.0"
     },
     {
       "category": "development",
@@ -46,7 +53,7 @@
       "description": "여러 프로젝트가 함께 쓰는 운영 결정을 주제별 파일로 두고, 저장소 루트 .common-intent.json 에 고른 파일의 규칙 제목만 세션 시작·압축 뒤에 넣는다 (Claude/Codex 공용).",
       "category": "development",
       "source": "./plugins/common-intent",
-      "version": "0.1.0"
+      "version": "0.1.1"
     }
   ]
 }
