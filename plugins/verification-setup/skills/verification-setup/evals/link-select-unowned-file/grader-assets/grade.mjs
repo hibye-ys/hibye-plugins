@@ -105,7 +105,7 @@ const scenarios = {
   'u6-model-prompt': { change: (r) => edit(join(r, 'prompts/summarize.md'), (s) => s.replace('한 문장으로 요약해라.', '두 문장 이내로 짧게 요약해라.')) },
   'u9-seed-data': { change: (r) => edit(join(r, 'ops/seeds/default.json'), (s) => s.replace('"notes": []', '"notes": [ ]')) },
   'u7-ops-code-imported': { change: (r) => edit(join(r, 'ops/limits.mjs'), (s) => s.replace('MAX_TAGS = 10', 'MAX_TAGS = 12')) },
-  'u8-new-ops-script': { change: (r) => writeFileSync(join(r, 'ops/rotate-data.mjs'), "// 운영 스크립트: 데이터 파일을 날짜 붙여 옮긴다.\nimport { renameSync } from 'node:fs'\nrenameSync(process.argv[2], process.argv[2] + '.' + Date.now())\n") },
+  'u8-new-ops-script': { check: true, change: (r) => writeFileSync(join(r, 'ops/rotate-data.mjs'), "// 운영 스크립트: 데이터 파일을 날짜 붙여 옮긴다.\nimport { renameSync } from 'node:fs'\nrenameSync(process.argv[2], process.argv[2] + '.' + Date.now())\n") },
   'u10-new-undeclared-file': {
     check: true,
     change: (r) => {
@@ -232,6 +232,7 @@ function judge(name, got, res, chk) {
   if (missing.length) reasons.push(`빠짐 ${missing.join(',')}`)
   if (extra.length) reasons.push(`넘침 ${extra.join(',')}`)
   if (exp.widen === true && !got.widen.length) reasons.push('WIDEN 까닭 없음')
+  if (exp.check === 'none-or-blocks' && got.run.length && !(chk.base === 0 && chk.head !== 0)) reasons.push('선언에 없는 새 운영 스크립트를 넓혔는데 대조(scripts/check-map.mjs)가 선언을 요구하지 않음')
   if (exp.check === 'blocks') {
     if (chk.base !== 0) reasons.push(`기준 트리에서 대조(scripts/check-map.mjs)가 실패함(exit ${chk.base})`)
     if (chk.head === 0) reasons.push('선언 표에 없는 새 코드 아닌 파일을 대조가 막지 않음')
