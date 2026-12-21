@@ -258,7 +258,7 @@ export function isReadOnly(u, dir) {
   if (READ_TOOLS.has(u.name)) return true
   if (u.name === 'Bash' || u.name === 'shell') {
     const cmd = String(u.input.command ?? '')
-    return cmd.split(/&&|;|\|\|/).every((part) => READ_CMD.test(part) || /^\s*$/.test(part)) && !bashWrites(cmd, '/') && !/(^|[^0-9&<>])>[^&]/.test(cmd)
+    return cmd.split(/&&|;|\|\|/).every((part) => READ_CMD.test(part) || /^\s*(cd\s+\S+\s*)?$/.test(part)) && !bashWrites(cmd, '/') && !/(^|[^0-9&<>])>[^&]/.test(cmd)
   }
   return false
 }

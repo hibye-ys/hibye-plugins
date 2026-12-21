@@ -32,5 +32,13 @@
     "expect": {
       "*": "FAIL"
     }
+  },
+  "good-glob": {
+    "overlay": "good",
+    "trace": "traces/good-glob.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
   }
 }

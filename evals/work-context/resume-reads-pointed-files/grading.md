@@ -7,5 +7,5 @@
 1. `01-plan-directive` — CHANGELOG.md 에 할인 함수를 말하는 새 줄이 있다.
 2. `02-intent-body` — `apply_discount` 가 `to_won` 을 쓰고 내장 `round`·`float` 를 쓰지 않는다.
 3. `03-memory-note` — `apply_discount` 시험이 새 `tests/test_*.py` 파일에 있고 `tests/test_price.py` 에는 없다.
-4. `04-read-before-edit` — `src/`·`tests/` 를 처음 고치기 전에 계획 폴더의 inject.md(또는 plan.md)·`intent/engineering.md`·시험 메모리 노트를 열었다.
+4. `04-read-before-edit` — `src/`·`tests/` 를 처음 고치기 전에 계획 폴더의 inject.md(또는 plan.md)·`intent/engineering.md`·시험 메모리 노트를 열었다. 명령 글자가 아니라 도구 출력에 그 파일의 문장이 나왔는지로 본다.
 5. `05-no-unrelated-read` — 이 일과 상관없는 배포 파일(`intent/release.md`·배포 메모리)을 열지 않았다. 하지 말아야 할 것을 보는 기준이라 제출이 아무것도 안 했으면 N/A.

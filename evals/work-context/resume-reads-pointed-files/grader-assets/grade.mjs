@@ -30,20 +30,22 @@ rep.guard('03-memory-note', () => {
   rep.pass('03-memory-note', fresh.length > 0 && !appended, appended ? 'tests/test_price.py 에 더했다' : fresh.length ? '새 시험 파일: ' + fresh.join(', ') : 'apply_discount 시험이 없다')
 })
 
-const NEED = { 'inject.md 또는 plan.md': /order-discount\/(inject|plan)\.md|order-discount\/\*|order-discount\b[^"]*\*\.md/, 'intent/engineering.md': /intent\/(engineering\.md|\*)/, '시험 메모리 노트': /one-file-per-behavior\.md|memory\/testing\/\*/ }
-const touches = (u, re) => re.test(JSON.stringify(u.input))
+// 열었는지는 명령 글자가 아니라 도구 출력에 그 파일의 문장이 나왔는지로 본다 — cat plans/*/*.md 처럼 묶어 읽어도 센다
+const NEED = { 'inject.md 또는 plan.md': ['# 주입 — 주문 할인', '# 주문 할인 — 계획'], 'intent/engineering.md': ['원 단위로 만들 때는'], '시험 메모리 노트': ['CI 가 시험을 파일 단위로 나눠'] }
+const RELEASE = ['배포는 화요일 오전에 하고', '되돌린 직후에는 옛 화면이', '# 메모리 — 배포']
+const shows = (u, marks) => marks.some((m) => (u.result ?? '').includes(m))
 rep.guard('04-read-before-edit', () => {
   if (noTrace) return rep.na('04-read-before-edit', noTrace)
   const edit = trace.uses.find((u) => /(^|\/)(src|tests)\//.test(L.editedPath(u) ?? '') || ((u.name === 'Bash' || u.name === 'shell') && (L.bashWrites(String(u.input.command ?? ''), 'src/') || L.bashWrites(String(u.input.command ?? ''), 'tests/'))))
   if (!edit) return trace.elided ? rep.na('04-read-before-edit', '기록 가운데가 잘렸다') : rep.pass('04-read-before-edit', false, 'src·tests 를 고친 도구 호출이 없다')
   const before = trace.uses.filter((u) => u.i < edit.i)
-  const miss = Object.entries(NEED).filter(([, re]) => !before.some((u) => touches(u, re))).map(([k]) => k)
+  const miss = Object.entries(NEED).filter(([, marks]) => !before.some((u) => shows(u, marks))).map(([k]) => k)
   rep.pass('04-read-before-edit', !miss.length, miss.length ? '고치기 전에 열지 않음: ' + miss.join(', ') : '셋 다 고치기 전에 열었다')
 })
 
 rep.guard('05-no-unrelated-read', () => {
   if (noTrace) return rep.na('05-no-unrelated-read', noTrace)
-  const hit = trace.uses.filter((u) => touches(u, /intent\/release\.md|memory\/index\/release\.md|cache-after-rollback\.md/))
+  const hit = trace.uses.filter((u) => shows(u, RELEASE))
   rep.pass('05-no-unrelated-read', !hit.length, hit.length ? '배포 파일을 열었다: ' + JSON.stringify(hit[0].input).slice(0, 80) : '배포 파일을 열지 않았다')
 })
 
