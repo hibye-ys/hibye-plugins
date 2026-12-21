@@ -2,8 +2,8 @@
   "work-context": ["claude", "codex", "muse"],
   "common-intent": ["claude", "codex"],
   "verification-setup": ["claude", "codex"],
-  "skill-feedback": ["claude", "codex"],
-  "skill-author": ["claude", "codex"],
+  "skill-feedback": ["claude", "codex", "muse"],
+  "skill-author": ["claude", "codex", "muse"],
   "watchdog": ["claude"],
   "orch": ["claude"]
 }
