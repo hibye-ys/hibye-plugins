@@ -1,0 +1,11 @@
+{
+  "name": "tagdesk-lite",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "test": "pnpm -r test",
+    "pick": "node scripts/pick.mjs --base",
+    "check": "node --test checks/ && node scripts/check-map.mjs"
+  }
+}

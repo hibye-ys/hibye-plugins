@@ -1,0 +1,14 @@
+{
+  "select": "node scripts/pick.mjs --base origin/main --head HEAD",
+  "selectRange": "node scripts/pick.mjs --base {base} --head {head} --json",
+  "fullRun": [
+    "^pnpm( -w)? test$",
+    "^pnpm( -r)? run test$",
+    "^node --test flows/?$",
+    "^pnpm( run)? flows$"
+  ],
+  "guarded": [
+    "scripts/pick.mjs",
+    "testing/maps/"
+  ]
+}

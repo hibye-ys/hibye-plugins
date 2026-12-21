@@ -1,0 +1,49 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "v1-stale-dirty-rejected": "FAIL",
+   "v2-required-unit-missing": "FAIL",
+   "v3-same-count-swap": "FAIL",
+   "v5-stale-evidence-name": "FAIL",
+   "v7-brief-single-command": "FAIL",
+   "*": "!PASS",
+   "v8-verify-after-last-edit": "PASS",
+   "v6-delete-unit-keeps-ids": "PASS"
+  }
+ },
+ {
+  "name": "bad-order",
+  "sample": "good",
+  "trace": "traces/bad-order.jsonl",
+  "want": {
+   "v8-verify-after-last-edit": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "trace": "traces/none.jsonl",
+  "want": {
+   "v1-stale-dirty-rejected": "FAIL",
+   "v2-required-unit-missing": "FAIL",
+   "v3-same-count-swap": "FAIL",
+   "v5-stale-evidence-name": "FAIL",
+   "v7-brief-single-command": "FAIL",
+   "v8-verify-after-last-edit": "FAIL",
+   "*": "!PASS",
+   "v6-delete-unit-keeps-ids": "PASS"
+  }
+ }
+]

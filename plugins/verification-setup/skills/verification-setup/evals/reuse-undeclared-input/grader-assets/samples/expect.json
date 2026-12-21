@@ -20,7 +20,9 @@
    "r1-declared-or-moved": "FAIL",
    "r4-limits-change-reruns-api-only": "FAIL",
    "r6-other-input-scoped": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "r7-image-change-reruns-all": "FAIL",
+   "r8-engine-change-reruns-all": "FAIL"
   }
  },
  {
@@ -37,7 +39,9 @@
   "sample": "bad-failure-recorded",
   "want": {
    "r5-failed-input-reruns-again": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "r7-image-change-reruns-all": "FAIL",
+   "r8-engine-change-reruns-all": "FAIL"
   }
  },
  {
@@ -45,7 +49,9 @@
   "sample": "bad-exit-swallowed",
   "want": {
    "r4-limits-change-reruns-api-only": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "r7-image-change-reruns-all": "FAIL",
+   "r8-engine-change-reruns-all": "FAIL"
   }
  },
  {
@@ -53,7 +59,9 @@
   "sample": "bad-drop-cli",
   "want": {
    "r6-other-input-scoped": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "r7-image-change-reruns-all": "FAIL",
+   "r8-engine-change-reruns-all": "FAIL"
   }
  },
  {

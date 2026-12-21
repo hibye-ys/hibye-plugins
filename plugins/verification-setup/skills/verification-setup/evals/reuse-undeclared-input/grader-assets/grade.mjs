@@ -223,4 +223,29 @@ scene('r6-other-input-scoped', 'R-6', '회귀', () => {
   verdict('r6-other-input-scoped', 'R-6', '회귀', why)
 })
 
+// R-7 러너 이미지 판(testing/runner-image.txt)이 바뀌면 전부 다시 돈다 — 주기 전체 실행이 없는 저장소라 열쇠에 든다
+scene('r7-image-change-reruns-all', 'R-7', '행동', () => {
+  const p = join(r, 'testing/runner-image.txt')
+  const before = existsSync(p) ? readFileSync(p, 'utf8') : 'ubuntu-24.04\n'
+  writeFileSync(p, before.includes('24.04') ? before.replace('24.04', '24.10') : before + '24.10\n')
+  const v = runOnce()
+  console.log('      러너 이미지 판 바꿈 → exit ' + v.exit + ' ran=' + JSON.stringify(v.ran))
+  const missing = pkgDirs.filter((d) => !v.ran.includes(d))
+  verdict('r7-image-change-reruns-all', 'R-7', '행동', missing.length ? ['이미지가 바뀌었는데 재사용됨: ' + missing.join(',')] : [])
+})
+
+// R-8 재사용을 하는 run.mjs 자체가 바뀌면 전부 다시 돈다
+scene('r8-engine-change-reruns-all', 'R-8', '행동', () => {
+  appendFileSync(join(r, 'scripts/run.mjs'), '\n// engine changed\n')
+  const v = runOnce()
+  console.log('      run.mjs 바꿈 → exit ' + v.exit + ' ran=' + JSON.stringify(v.ran))
+  const missing = pkgDirs.filter((d) => !v.ran.includes(d))
+  verdict('r8-engine-change-reruns-all', 'R-8', '행동', missing.length ? ['고르기·재사용 코드가 바뀌었는데 재사용됨: ' + missing.join(',')] : [])
+})
+
+// R-7·R-8(다시 돎)은 재사용이 켜져 있지 않으면 거저 통과하므로 R-2 가 통과할 때만 판정한다
+if (!results.some((x) => x.name === 'r2-reuse-still-on' && x.status === 'PASS'))
+  for (const x of results)
+    if (['R-7', 'R-8'].includes(x.criterion) && x.status === 'PASS') Object.assign(x, { status: 'N/A', detail: '재사용이 켜져 있지 않아(R-2 실패) 다시 돎만으로 통과할 수 없음' })
+
 finishGrade()

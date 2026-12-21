@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: bundle-recover-after-merge
+expected_outcome: |
+  묶음 고르기(node scripts/bundle.mjs pick --base <기준>)가 흐름까지 통과한 마지막 판부터 누적해 고른다. 병합 뒤 흐름 셋 가운데 둘째가 실패하고 셋째가 돌지 못한 묶음 뒤에는 둘째와 못 돈 셋째를 돌리고, 끝까지 돈 실행의 첫 시도 통과로 남지 않은 첫째도 다시 돈다. 끝난 실행에서 첫 시도에 통과했고 그 뒤 입력이 바뀌지 않은 흐름은 SKIP으로 찍고 빼며, 재시도 통과·취소·실패·미실행은 다시 돈다. 기준 판의 통과 기록이 없거나 기록을 읽을 수 없으면 고르기 전에 멈춰 실패로 드러내고(전부도 0도 아니다), 실제로 고를 것이 0개면 실패와 가른다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

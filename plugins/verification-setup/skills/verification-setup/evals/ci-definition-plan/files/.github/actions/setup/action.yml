@@ -1,0 +1,15 @@
+name: setup
+description: 모든 작업이 함께 쓰는 준비 단계(checkout·node·의존 설치)
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: pnpm/action-setup@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash

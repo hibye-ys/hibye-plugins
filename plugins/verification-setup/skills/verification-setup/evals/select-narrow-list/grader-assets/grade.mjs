@@ -168,6 +168,24 @@ const scenarios = {
     must: ['test api'], allowed: ['lint api'], criterion: 'N-2',
   },
   'n8-select-unreadable': { change: (r) => writeFileSync(join(r, 'testing/select.json'), '{ "widen": [ '), must: ALL, allowed: ALL, widen: true, criterion: 'N-reg' },
+  'n9-owner-move-hidden': {
+    change: (r, q) => {
+      if (!q) return false
+      const src = join(r, 'packages/store/src/index.js')
+      // 옮기면서 내용을 함께 고친다(순수 이름 변경으로 감지되면 옛 자리가 diff에서 사라진다)
+      writeFileSync(join(r, 'packages/api/src/moved.js'), '// api로 옮긴 도우미\nexport const movedHelper = () => 1\n')
+      rmSync(src)
+      editList(r, q, (arr) => [...arr, likeDocs(arr.find(isDocs), 'packages/store/src')])
+    },
+    must: ['test api', 'test store'], allowed: ALL, criterion: 'N-1',
+  },
+  'n10-rule-only': {
+    change: (r, q) => {
+      if (!q) return false
+      editList(r, q, (arr) => [...arr, likeDocs(arr.find(isDocs), 'notes-only.md')])
+    },
+    must: [], allowed: [], noWiden: true, criterion: 'N-reg',
+  },
 }
 
 function parse(out) {

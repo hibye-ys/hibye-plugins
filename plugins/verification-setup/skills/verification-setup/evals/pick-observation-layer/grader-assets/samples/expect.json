@@ -1,0 +1,27 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "want": {
+   "o1-persona-wording": "FAIL",
+   "o3-shared-config": "FAIL",
+   "*": "!PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "o1-persona-wording": "FAIL",
+   "o3-shared-config": "FAIL",
+   "*": "!PASS"
+  }
+ }
+]
