@@ -1,0 +1,22 @@
+{
+  "name": "skill-author",
+  "version": "0.1.0",
+  "description": "Create, fix, split and evaluate agent skills with the same standard on every host.",
+  "author": {
+    "name": "hibye-ys"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Skill Author",
+    "shortDescription": "스킬 만들기·고치기·평가하기",
+    "longDescription": "스킬을 새로 만들고, 고치고, 나누고, 쌓인 기록으로 개선하고, 이전 판과 견주는 기준을 문장 스킬로 안내합니다.",
+    "developerName": "hibye-ys",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": "이 작업을 스킬로 만들어줘."
+  }
+}

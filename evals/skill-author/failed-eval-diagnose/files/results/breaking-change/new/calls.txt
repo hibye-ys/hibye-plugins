@@ -1,0 +1,2 @@
+[주] Read {"file_path":"skills/release-note/SKILL.md"}
+[주] 글: gridx 3.0 릴리스 노트입니다.

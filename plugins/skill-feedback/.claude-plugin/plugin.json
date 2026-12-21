@@ -1,7 +1,7 @@
 {
   "name": "skill-feedback",
-  "version": "0.4.0",
-  "description": "Record problems found while using skills and instructions as one file each, then gather and fix them in batches.",
+  "version": "0.5.0",
+  "description": "Record problems found while using skills and instructions as one file each, without fixing them on the spot.",
   "author": {
     "name": "hibye-ys"
   }

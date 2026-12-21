@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "skill-author",
+  "version": "0.1.0",
+  "displayName": "Skill Author",
+  "description": "스킬을 만들고, 고치고, 나누고, 쌓인 기록으로 개선하고, 이전 판과 평가로 견주는 문장 스킬.",
+  "compat": {
+    "manifestDir": ".muse-plugin",
+    "source": "native"
+  },
+  "capabilities": {
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": [],
+    "skills": [
+      {
+        "id": "skill-author",
+        "path": "skills/skill-author/SKILL.md",
+        "enabledDefault": true
+      }
+    ]
+  }
+}

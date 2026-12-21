@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "skill-feedback",
+  "version": "0.5.0",
+  "displayName": "Skill Feedback",
+  "description": "스킬·지침을 쓰다 본 문제를 바로 고치지 않고 기록 파일 하나로 쌓아 두는 문장 스킬.",
+  "compat": {
+    "manifestDir": ".muse-plugin",
+    "source": "native"
+  },
+  "capabilities": {
+    "commands": [],
+    "hooks": [],
+    "mcpServers": [],
+    "reminders": [],
+    "skills": [
+      {
+        "id": "skill-feedback",
+        "path": "skills/skill-feedback/SKILL.md",
+        "enabledDefault": true
+      }
+    ]
+  }
+}

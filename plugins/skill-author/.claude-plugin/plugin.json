@@ -1,0 +1,8 @@
+{
+  "name": "skill-author",
+  "version": "0.1.0",
+  "description": "Create, fix, split and evaluate agent skills with the same standard on every host.",
+  "author": {
+    "name": "hibye-ys"
+  }
+}

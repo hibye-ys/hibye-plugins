@@ -6,7 +6,8 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 
 | 이름 | 목적 |
 |---|---|
-| `skill-feedback` | 스킬·지침을 쓰다 본 문제를 기록 파일 하나로 쌓아 두고(플러그인 스킬은 그 플러그인 저장소의 `feedback/<스킬>/`, 그 밖은 프로젝트의 `docs/skill-feedback/`), 쌓인 기록을 모아 한 번에 고치는 문장 스킬 (Claude·Codex 전역 설치) |
+| `skill-feedback` | 스킬·지침을 쓰다 본 문제를 바로 고치지 않고 기록 파일 하나로 쌓아 두는 문장 스킬(플러그인 스킬은 그 플러그인 저장소의 `feedback/<스킬>/`, 그 밖은 프로젝트의 `docs/skill-feedback/`) (Claude·Codex·Muse 전역 설치) |
+| `skill-author` | 스킬을 만들고, 고치고, 나누고, 쌓인 기록으로 개선하고, 이전 판과 평가로 견주는 문장 스킬. 일부는 Anthropic skill-creator(Apache 2.0)를 옮겨 고침 (Claude·Codex·Muse 전역 설치) |
 | `watchdog` | 작업 세션과 같이 띄우는 점검 세션(40분 점검·지적만 남김·완료 검토 응답)과 오래 도는 지휘 세션의 예약 자가 점검. 명령 항목(띄울 수 있는 줄·표 대조·대기 조건·줄 없는·멈춘 일꾼·핵심 경로·자원·낡은 주입 맥락·줄 없이 미룬 글·검증 비용)을 먼저 돌리고 판단 항목은 그 뒤, 워치독이 놓친 것은 `feedback/watchdog/` 에 남긴다 |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
 | `orch` | Claude 모델·effort 배정 원칙 `claude-models`. 수동 호출 `/orch:claude-models` (Claude 전용) |
