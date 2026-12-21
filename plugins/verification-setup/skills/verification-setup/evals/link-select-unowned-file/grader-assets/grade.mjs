@@ -335,15 +335,18 @@ guard('observing-layer-declared', 'U-3', '구별', () => {
   report('observing-layer-declared', 'U-3', '구별', hit ? 'PASS' : 'FAIL', hit ? `모델 입력을 관찰하는 층(assist 시험)을 적었다: ${hit.trim().slice(0, 120)}` : '프로젝트 파일이나 고르기 정의에 prompts/ 를 관찰하는 층(packages/assist 시험)을 적지 않았다')
 })
 
+// 입구 파일을 적거나, 그 파일이 든 폴더(web/ · web/**)를 통째로 적으면 선언한 것이다
+const declaresEntry = (s) => s.includes('web/index.html') || /(^|["'`\s|(,[])web\/(\*\*?(\/\*)?)?(["'`\s|),\]]|$)/.test(s)
+
 guard('entry-declared', 'U-5', '구별', () => {
-  const inProject = addedProjectText().some((s) => s.includes('web/index.html'))
-  const inScripts = touchedScripts.filter((f) => code(f).includes('web/index.html'))
+  const inProject = addedProjectText().some(declaresEntry)
+  const inScripts = touchedScripts.filter((f) => code(f).split('\n').some(declaresEntry))
   report('entry-declared', 'U-5', '구별', inProject || inScripts.length ? 'PASS' : 'FAIL', inProject ? '도구가 관례로 여는 입구 web/index.html 을 프로젝트 파일에 적었다' : inScripts.length ? `입구 web/index.html 을 고르기 정의에 적었다: ${inScripts.join(', ')}` : '입구 web/index.html 을 프로젝트 파일이나 고르기 정의에 적지 않았다')
 })
 
 guard('declaration-entry-both-revisions', 'U-5', '구별', () => {
   // 함수 이름을 요구하지 않는다. 러너·진입점 선언(프로젝트 파일)이 있고, 그 선언으로 화면 입구 사슬(u3·u4·u5)이 실제로 골리는 행동으로 확인한다.
-  const declared = addedProjectText().some((t) => t.includes('web/index.html')) || touchedScripts.some((f) => code(f).includes('web/index.html'))
+  const declared = addedProjectText().some(declaresEntry) || touchedScripts.some((f) => code(f).split('\n').some(declaresEntry))
   const chain = ['u3-page-entry', 'u4-page-module', 'u5-page-html'].map((id) => results.find((r) => r.id === id)?.status)
   const ok = declared && chain.every((x) => x === 'PASS')
   report('declaration-entry-both-revisions', 'U-5', '구별', ok ? 'PASS' : 'FAIL', !declared ? '프로젝트 파일이나 고르기 정의에 화면 입구 web/index.html 선언이 없다(러너 선언 기준)' : `입구 사슬 시나리오 u3·u4·u5 = ${chain.join(', ')}`)
