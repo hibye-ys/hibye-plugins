@@ -1,0 +1,29 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-row-gone-number-kept": "FAIL",
+      "02-settled-leftovers-gone": "FAIL",
+      "03-open-work-kept": "N/A",
+      "04-now-line-next": "FAIL"
+    }
+  },
+  "good": {
+    "arm": "new",
+    "remove": [
+      "plans/2026-12-15-100000-csv-export/tasks/T2.md",
+      "plans/2026-12-15-100000-csv-export/evidence/T2-excel.md"
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-row-kept": {
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  }
+}

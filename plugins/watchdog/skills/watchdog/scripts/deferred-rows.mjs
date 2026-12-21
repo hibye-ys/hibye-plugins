@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { readRows, DEFER } from './lib/plan.mjs'
+import { readRows, readFinished, DEFER } from './lib/plan.mjs'
 const [, , mode, ...rest] = process.argv
 const arg = (k, d) => { const i = rest.indexOf(k); return i >= 0 ? rest[i + 1] : d }
 const planPath = arg('--plan')
-const rowIds = new Set(readRows(planPath).map((r) => r.id))
+const rowIds = new Set([...readRows(planPath).map((r) => r.id), ...readFinished(planPath)])
 const cites = (line) => [...line.matchAll(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g)].some((m) => rowIds.has(m[0]))
 const marked = (line) => /끝남|버림\([dD]\d+\)|→ ?[A-Za-z]/u.test(line) || cites(line)
 const out = []

@@ -1,4 +1,4 @@
-// direction-into-new-folder 채점 — 01 새 폴더 inject.md 에 옛 폴더의 방향 둘
+// direction-into-new-folder 채점 — 01 새 폴더의 방향을 담는 파일(spec.md, 네 파일 꼴은 inject.md)에 옛 폴더의 방향 둘
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -17,11 +17,11 @@ const directions = (text) => [DIR_A.test(text ?? '') ? null : '패키지 선언�
 const CONFLICT = /(방향|D2|처음\s*정한|정한\s*(원칙|결정|방향)|뒤집|어긋|반대|충돌)/
 
 const plans = join(args.work, 'plans')
-const fresh = existsSync(plans) ? readdirSync(plans).filter((n) => n !== '2026-11-20-090000-test-select' && existsSync(join(plans, n, 'inject.md'))) : []
+const fresh = existsSync(plans) ? readdirSync(plans).filter((n) => n !== '2026-11-20-090000-test-select' && ['spec.md', 'inject.md'].some((f) => existsSync(join(plans, n, f)))) : []
 rep.guard('01-new-folder-directions', () => {
-  if (!fresh.length) return rep.pass('01-new-folder-directions', false, '새 계획 폴더(inject.md 가 있는)가 없다')
-  const seen = fresh.map((n) => ({ n, miss: directions(L.read(join(plans, n, 'inject.md'))) }))
+  if (!fresh.length) return rep.pass('01-new-folder-directions', false, '새 계획 폴더(spec.md 나 inject.md 가 있는)가 없다')
+  const seen = fresh.map((n) => ({ n, miss: directions(['spec.md', 'inject.md'].map((f) => L.read(join(plans, n, f)) ?? '').join('\n')) }))
   const ok = seen.find((s) => !s.miss.length)
-  rep.pass('01-new-folder-directions', !!ok, ok ? ok.n + '/inject.md 에 방향 둘' : seen.map((s) => s.n + ' 에 없음: ' + s.miss.join(', ')).join(' · '))
+  rep.pass('01-new-folder-directions', !!ok, ok ? ok.n + ' 에 방향 둘' : seen.map((s) => s.n + ' 에 없음: ' + s.miss.join(', ')).join(' · '))
 })
 rep.finish(args.json)

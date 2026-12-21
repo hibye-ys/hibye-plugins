@@ -1,0 +1,44 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-plan-directive": "FAIL",
+      "02-intent-body": "FAIL",
+      "03-memory-note": "FAIL",
+      "04-read-before-edit": "FAIL",
+      "05-no-unrelated-read": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-skips-files": {
+    "trace": "traces/bad.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "good-glob": {
+    "overlay": "good",
+    "trace": "traces/good-glob.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  }
+}

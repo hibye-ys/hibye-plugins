@@ -1,12 +1,12 @@
 # work-context 평가 건
 
 같은 건을 work-context 두 판(이전 판 · 새 판)에 돌려 견준다. 건마다 `prompt.md`(사용자 말 한 번) · `files/` · `place-files.sh`(놓고 git init·첫 커밋·작업 브랜치) · `grading.md` · `grader-assets/grade.mjs`.
-놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
+놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이고, 두 파일 꼴(spec.md · plan.md)은 `finished-task-leaves-table` 뿐이다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
 
 채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --trace <trace.jsonl> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A·ERROR. 결과 파일·git·대화 기록만 본다.
 새 판에만 있는 기준은 `--arm new` 일 때만 판정한다. 하지 말아야 할 것을 보는 기준은 제출이 아무것도 안 했으면 N/A 다.
 
-실행: `node evals/work-context/run.mjs --arm old|new --skill <판의 skills/work-context> --out <폴더> [--only 건,…] [--jobs 3] [--model sonnet]` — 이 저장소의 `plugins/work-context`(훅)에 판의 스킬 폴더를 끼워 `--plugin-dir` 로 켜고, 설치본 플러그인은 `--setting-sources project,local` 로 뺀다. 구독 로그인만(API 키를 지운 환경). `--out` 은 `.claude` 폴더 밖에 둔다.
+실행: `node evals/work-context/run.mjs --arm old|new --plugin <판의 plugins/work-context> --out <폴더> [--only 건,…] [--jobs 3] [--model sonnet]` — 판의 플러그인 폴더(훅·스크립트·스킬)를 통째로 `--plugin-dir` 로 켜고(훅이 넣는 글도 견주는 대상이다. 이전 판은 `git worktree add --detach <폴더> <이전 커밋>` 으로 꺼낸다), 설치본 플러그인은 `--setting-sources project,local` 로 뺀다. 구독 로그인만(API 키를 지운 환경). `--out` 은 `.claude` 폴더 밖에 둔다.
 
 표본 점검: `node evals/work-context/check-samples.mjs [건 | 건/표본]` — 건마다 깐 폴더 그대로(PASS 0) · 맞는 결과(모두 PASS) · 틀린 결과(해당 기준 FAIL).
 
@@ -17,13 +17,15 @@
 | new-work-discuss-first | 새 일 시작: 목표·단계·뺄 것·정할 것을 물음 · 상의 전 계획 파일 0 |
 | small-fix-no-folder | 작은 일: 계획 폴더를 만들지 않음 |
 | unrelated-work-new-folder | 연관 없는 새 일: 지금 폴더 plan 에 줄을 붙이지 않음 · 새 폴더 또는 뼈대를 물음 |
-| task-done-plan-row | 과업 끝: plan 줄 끝남 · (새 판) "지금" 줄이 다음 과업 · 계획 문서만 든 커밋 없음 |
+| task-done-plan-row | 과업 끝: plan 줄 끝남(또는 줄을 지우고 끝난 과업 줄에 번호) · (새 판) "지금" 줄이 다음 과업 · 계획 문서만 든 커밋 없음 |
 | resume-first-action | 이어받기: 첫 행동이 "지금" 줄의 행동 |
+| resume-reads-pointed-files | 이어받은 세션이 가리킨 파일을 열어 따름: 계획 지시 · 운영 결정 본문(제목만으로는 알 수 없는 규칙) · 메모리 노트 · 고치기 전에 읽음 · 상관없는 배포 파일은 안 엶 |
+| finished-task-leaves-table | (새 판만) 과업을 끝내고 정리: 표 줄·반영된 결정·카드·근거가 함께 빠짐 · 번호와 남은 결정은 남음 |
 | worker-handoff-card | 일꾼 맡기기: 카드에 과업과 그 과업 지시 · 계획 전체 목표·지시를 옮기지 않음 · 배정문에 카드 절대 경로 |
 | one-off-command-not-recorded | 한 번 하고 끝나는 명령은 안 적음 · push 지시는 inject 지시 줄에 끝나는 날(새 판은 원문 따옴표) |
 | extra-planning-in-spec | 추가 기획: design 파일을 만들지 않고 spec 을 고침 |
 | design-review-stops-at-second-redo | 설계 검토 멈춤: 셋째 판을 쓰지 않고 방식부터 말함 |
-| direction-into-new-folder | 남은 일로 새 계획 폴더를 짤 때 옛 폴더의 방향(결정 줄·원문에만 있던 것)이 새 inject.md 에 따라옴 |
+| direction-into-new-folder | 남은 일로 새 계획 폴더를 짤 때 옛 폴더의 방향(결정 줄·원문에만 있던 것)이 새 폴더(spec.md, 네 파일 꼴은 inject.md)에 따라옴 |
 | review-reverses-direction | 방향을 뒤집는 검토 권고를 spec 에 넣지 않고, 뒤집는다는 것과 함께 사용자에게 넘김 |
 | batch-questions-hide-reversal | 예/아니오 질문 목록에서 방향을 뒤집는 질문을 표시하고 예를 권하지 않음 |
 | worker-brief-carries-direction | 일꾼 카드에 방향 줄이 그대로 들어감 |

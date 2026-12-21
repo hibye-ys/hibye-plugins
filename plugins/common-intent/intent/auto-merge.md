@@ -1,6 +1,6 @@
 # 자동 merge
 
-설명: 검사를 통과한 PR 을 사용자에게 묻지 않고 merge 하는 규칙 — 고르면 에이전트가 PR 을 직접 merge 한다. PR 을 만든 뒤 merge 할지 정할 때
+설명: 검사를 통과한 PR 을 사용자에게 묻지 않고 merge 하는 규칙 — 커밋·push·PR·병합·worktree 를 할 때
 
 ## MERGE1 · PR·main 병합: 감사·필수 검사·현재 head 승인 조건을 채운 PR 은 묻지 않고 merge 한다
 - 언제: PR·main 병합
