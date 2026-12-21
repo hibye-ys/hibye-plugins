@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, readTableText, isDone, openDeps } from './lib/plan.mjs'
+import { readRows, readTableText, finishedIds, isDone, openDeps } from './lib/plan.mjs'
 
 const argv = process.argv.slice(2)
 const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d }
@@ -28,16 +28,21 @@ if (!base) {
   try { base = git(['rev-list', '-1', '--before=' + new Date(now - Number(arg('--since', '40')) * 60000).toISOString(), 'HEAD', '--', path.basename(planPath)]).trim() } catch { base = '' }
 }
 if (base) {
-  let old = null
+  let old = null, oldFinished = new Set()
   try {
     const rel = git(['ls-files', '--full-name', path.basename(planPath)]).trim()
-    old = readTableText(git(['show', base + ':' + rel])).rows
+    const text = git(['show', base + ':' + rel])
+    old = readTableText(text).rows
+    oldFinished = finishedIds(text)
   } catch { old = null }
   if (old) {
     const before = new Map(old.map((r) => [r.id, r]))
-    const closed = rows.filter((r) => isDone(r.state) && before.has(r.id) && !isDone(before.get(r.id).state)).map((r) => r.id)
-    const added = rows.filter((r) => !before.has(r.id)).map((r) => r.id)
-    const reopened = rows.filter((r) => !isDone(r.state) && before.has(r.id) && isDone(before.get(r.id).state)).map((r) => r.id)
+    // 끝난 줄은 표에 끝남으로 남거나, 지워지고 "끝난 과업:" 줄에 번호만 남는다.
+    const after = new Map(rows.map((r) => [r.id, r]))
+    const finished = finishedIds(readFileSync(planPath, 'utf8'))
+    const closed = old.filter((r) => !isDone(r.state) && (after.has(r.id) ? isDone(after.get(r.id).state) : finished.has(r.id))).map((r) => r.id)
+    const added = rows.filter((r) => !before.has(r.id) && !oldFinished.has(r.id)).map((r) => r.id)
+    const reopened = rows.filter((r) => !isDone(r.state) && (before.has(r.id) ? isDone(before.get(r.id).state) : oldFinished.has(r.id))).map((r) => r.id)
     const a = left(old).length, b = left(rows).length
     const grew = b > a
     out.push(`${grew ? '★ ' : ''}순진척 ${base.slice(0, 9)} 뒤: 닫음 ${closed.length}${closed.length ? '(' + closed.join('·') + ')' : ''} · 새 줄 ${added.length}${added.length ? '(' + added.join('·') + ')' : ''} · 다시 연 줄 ${reopened.length}${reopened.length ? '(' + reopened.join('·') + ')' : ''} · 남은 줄 ${a} → ${b}${grew ? ' — 늘어난 까닭(쪼갬·새 발견·재작업)을 사용자에게 알린다' : ''}`)

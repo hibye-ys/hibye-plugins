@@ -1,7 +1,7 @@
 {
   "name": "work-context",
-  "version": "0.11.0",
-  "description": "계획 폴더(스펙·계획·주입 파일·status.md)를 세션 시작·압축 뒤에 주입하고, 점검 세션의 새 지적만 턴과 도구 뒤에 넣는다",
+  "version": "0.12.0",
+  "description": "계획 폴더(spec.md·plan.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에는 작업·지금 줄·읽을 파일 경로만, 그 뒤에는 점검 세션의 새 지적과 계획이 밖에서 바뀌었다는 한 줄만 넣는다",
   "author": {
     "name": "hibye-ys"
   },

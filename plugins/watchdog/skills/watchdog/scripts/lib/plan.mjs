@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import os from 'node:os'
+import path from 'node:path'
 
 const RULE = /^\|?\s*:?-{3,}/
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/
@@ -42,6 +43,34 @@ export function readTableText(text) {
 
 export const readRows = (planPath) => readTable(planPath).rows
 
+// "끝난 과업: T01~T17 · T19 · 내용은 `git log …`" 줄의 id. 두 파일 꼴은 끝난 과업의 줄을 표에서 지우고 번호만 여기 남긴다.
+export function finishedIds(text) {
+  const ids = new Set()
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*끝난 과업\s*:\s*(.*)$/)
+    if (!m) continue
+    const list = m[1].split('내용은')[0].replace(/`[^`]*`/g, '')
+    for (const r of list.matchAll(/([A-Za-z][A-Za-z0-9-]*)(?:\s*[~～]\s*([A-Za-z][A-Za-z0-9-]*))?/g)) {
+      const from = r[1].match(/^(.*?)(\d+)$/), to = r[2]?.match(/^(.*?)(\d+)$/)
+      if (!from || !to || from[1] !== to[1]) { ids.add(r[1]); if (r[2]) ids.add(r[2]); continue }
+      for (let n = Number(from[2]); n <= Number(to[2]); n++) ids.add(from[1] + String(n).padStart(from[2].length, '0'))
+    }
+  }
+  return ids
+}
+export const readFinished = (planPath) => finishedIds(readFileSync(planPath, 'utf8'))
+
+// 계획 폴더의 파일 자리. 두 파일 꼴(plan.md·spec.md)은 머리·지시가 plan.md, 방향이 spec.md 에 있고, 옛 꼴은 status.md·inject.md 에 있다.
+const hasSection = (file, name) => existsSync(file) && readFileSync(file, 'utf8').split('\n').some((l) => l.trim() === '## ' + name)
+export function planFiles(dir) {
+  const at = (name) => path.join(dir, name)
+  return {
+    head: existsSync(at('status.md')) ? at('status.md') : at('plan.md'),
+    directives: hasSection(at('plan.md'), '지시') ? at('plan.md') : at('inject.md'),
+    directions: hasSection(at('spec.md'), '방향') ? at('spec.md') : at('inject.md'),
+  }
+}
+
 // plan.md 의 "지금:" 줄(새 꼴). 없으면 null.
 export function readNow(planPath) {
   const lines = readFileSync(planPath, 'utf8').split('\n')
@@ -49,10 +78,12 @@ export function readNow(planPath) {
   return i < 0 ? null : { text: lines[i].trim(), body: lines[i].replace(/^\s*지금\s*:\s*/, '').trim(), line: i + 1 }
 }
 
-// status.md 머리. 새 꼴은 작업 id·맡은 쪽·상태·브랜치 네 줄, 옛 꼴은 지금 단계·다음 한 가지가 더 있다.
-export function readHead(statusPath) {
+// 계획 폴더 머리(plan.md, 옛 꼴은 status.md). 작업 id·맡은 쪽·상태·브랜치 네 줄이고, 더 옛 꼴은 지금 단계·다음 한 가지가 더 있다.
+// plan.md 는 첫 "## " 앞까지만 머리로 본다.
+export function readHead(headPath) {
   const head = {}
-  for (const l of readFileSync(statusPath, 'utf8').split('\n')) {
+  for (const l of readFileSync(headPath, 'utf8').split('\n')) {
+    if (l.startsWith('## ') && path.basename(headPath) === 'plan.md') break
     const m = l.match(/^[\s>*_-]*(작업 id|맡은 쪽|지금 단계|다음 한 가지|브랜치|상태|점검|계획)\s*:\s*(.*)$/)
     if (m && !(m[1] in head)) head[m[1]] = { text: l.trim(), value: m[2].trim() }
   }
@@ -151,13 +182,13 @@ export async function measure({ cpuIdle, memFree } = {}) {
   }
 }
 
-// inject.md 의 "## 방향" 칸. 줄 하나가 방향 하나('- <규칙> — "<원문 구절>" · 어기면: <드러나는 모양>')이고,
+// spec.md(옛 꼴은 inject.md)의 "## 방향" 칸. 줄 하나가 방향 하나('- <규칙> — "<원문 구절>" · 어기면: <드러나는 모양>')이고,
 // 대조 키는 규칙 부분에서 띄어쓰기·문장 부호를 뺀 글자다 — 카드가 줄을 어떻게 감싸든 옮겼으면 맞는다(work-context 훅과 같은 규칙).
 export function normalizeText(text) {
   return String(text).toLowerCase().replace(/[\s"'`“”‘’「」『』.,·:;()[\]{}<>—–\-_*#>|!?~]/g, '')
 }
-export function readDirections(injectText) {
-  const lines = String(injectText ?? '').split('\n')
+export function readDirections(text) {
+  const lines = String(text ?? '').split('\n')
   const at = lines.findIndex((l) => l.trim() === '## 방향')
   if (at < 0) return []
   const body = []

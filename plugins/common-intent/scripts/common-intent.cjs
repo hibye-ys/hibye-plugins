@@ -1,6 +1,6 @@
 'use strict'
-// 프로젝트가 저장소 루트 .common-intent.json 에 고른 공통 운영 결정 파일의 규칙 제목을
-// 세션 시작·압축 뒤에 넣는다. 설정 파일이 없는 저장소에는 아무것도 넣지 않는다.
+// 프로젝트가 저장소 루트 .common-intent.json 에 고른 공통 운영 결정 파일의 경로와 읽는 때를
+// 세션 시작·압축 뒤에 넣는다. 규칙 제목·본문은 넣지 않는다. 설정 파일이 없는 저장소에는 아무것도 넣지 않는다.
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
@@ -17,7 +17,6 @@ const PROJECT_HEADING = /^## ([A-Z]+\d+) · /
 const DESCRIPTION_LINE = /^설명:\s*(.+)$/
 const RULE_LINE = /^- 규칙:\s*\S/
 const REPLACES_LINE = /^- 공통 대신:\s*(.+)$/
-const PHASE_TITLE = /^([^:]+):\s*(.+)$/
 const REPLACED_ID = /^[A-Z]+\d+$/
 const MAX_STRAY = 20
 
@@ -162,19 +161,16 @@ function loadReplacements(dir) {
   return replaced
 }
 
-function areaLine(area, replaced) {
-  const groups = []
-  for (const entry of area.entries) {
-    const mark = replaced.has(entry.id) ? '(대신: ' + replaced.get(entry.id) + ')' : ''
-    const phase = PHASE_TITLE.exec(entry.title)
-    const item = entry.id + ' ' + (phase ? phase[2].trim() : entry.title) + mark
-    const key = phase ? phase[1].trim() : null
-    const found = key === null ? null : groups.find((group) => group.phase === key)
-    if (found) found.items.push(item)
-    else groups.push({ phase: key, items: [item] })
+// 설명 줄의 줄표 뒤가 읽는 때다. 읽는 때가 같은 파일은 한 줄로 묶는다.
+function readWhenLines(areas) {
+  const groups = new Map()
+  for (const { name, description } of areas) {
+    const text = description ?? '읽는 때가 적혀 있지 않다'
+    const at = text.indexOf(' — ')
+    const when = (at < 0 ? text : text.slice(at + 3)).trim()
+    groups.set(when, [...(groups.get(when) ?? []), name + '.md'])
   }
-  if (groups.length === 0) return '- ' + area.name + ': 항목 없음'
-  return '- ' + area.name + ' · ' + groups.map((group) => group.phase === null ? group.items.join(' · ') : group.phase + ': ' + group.items.join(' · ')).join(' ‖ ')
+  return [...groups].map(([when, files]) => '- ' + when + ': ' + files.join(' · '))
 }
 
 function render({ cwd = process.cwd(), intentDir = INTENT_DIR } = {}) {
@@ -186,12 +182,11 @@ function render({ cwd = process.cwd(), intentDir = INTENT_DIR } = {}) {
     const areas = loadShared(intentDir, config.files)
     const replaced = loadReplacements(config.projectIntent)
     const known = new Set(areas.flatMap((area) => area.entries.map((entry) => entry.id)))
-    const lines = ['## 공통 운영 결정 — common-intent ' + pluginVersion(), intentDir + '/ (고른 파일: ' + config.files.join(', ') + ')']
-    for (const area of areas) lines.push(areaLine(area, replaced))
+    const lines = ['공통 운영 결정(common-intent ' + pluginVersion() + ') — 이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다. 폴더: ' + intentDir + '/', ...readWhenLines(areas)]
     const stray = [...replaced.keys()].filter((id) => !known.has(id))
     if (stray.length > 0) lines.push('COMMON_INTENT_WARN: 프로젝트가 "공통 대신" 으로 적었지만 고른 파일에 없는 번호: ' + stray.slice(0, MAX_STRAY).join(', ') + (stray.length > MAX_STRAY ? ' 외 ' + (stray.length - MAX_STRAY) + '개' : ''))
-    if (replaced.size > 0) lines.push('(대신: <번호>) 가 붙은 공통 규칙은 그 프로젝트 운영 결정을 따른다.')
-    lines.push('본문은 해당 작업 전에 그 파일을 열어 읽는다.')
+    const instead = [...replaced].filter(([id]) => known.has(id))
+    if (instead.length > 0) lines.push('공통 대신 프로젝트 결정을 따르는 규칙: ' + instead.map(([id, project]) => id + ' → ' + project).join(' · '))
     const text = lines.join('\n')
     if (text.length <= MAX_CHARS) return text
     return Array.from(text).slice(0, MAX_CHARS - 40).join('') + '\n잘림: 나머지는 위 폴더의 파일을 직접 연다'

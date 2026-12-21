@@ -1,5 +1,5 @@
 {
-  "description": "작업 맥락 주입: 세션 시작·압축 뒤 계획 폴더(목표·지시·읽을 곳·지금 줄과 진행 줄)·운영 결정을 주입하고 메모리 인덱스는 따로 훅 하나로 주입한다(훅마다 10,000자 한도). 매 턴과 도구 뒤에는 점검 세션의 새 지적과 경고만, 계획 파일 편집 뒤에는 바뀐 칸만 넣고, 점검 명령 직후 점검 질문을 상기한다. 점검 세션이 붙은 worktree 에서는 완료 검토 통과 없이 상태를 끝남으로 바꾸는 편집을 막고, 점검이 한 시간 넘게 멈추면 알린다.",
+  "description": "작업 맥락 주입: 세션 시작·압축 뒤 이 브랜치의 작업·지금 줄·먼저 읽을 파일과 작업별로 읽을 파일 경로만 넣는다. 매 턴과 도구 뒤에는 점검 세션의 새 지적과, 계획 폴더가 이 세션 밖에서 바뀌었다는 한 줄만 넣는다. 방향이 빠진 일꾼 지시서와, 완료 검토 통과 없이 상태를 끝남으로 바꾸는 편집을 막는다.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,14 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start --split-memory --host claude",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start --host claude",
             "statusMessage": "작업 맥락 주입",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" session-start-memory",
-            "statusMessage": "메모리 인덱스 주입",
             "timeout": 30
           }
         ]
@@ -25,13 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn --split-memory",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn --host claude",
             "statusMessage": "작업 맥락 확인",
-            "timeout": 15
-          },
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" turn-memory",
             "timeout": 15
           }
         ]
@@ -68,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit --split-memory",
+            "command": "node \"$CLAUDE_PLUGIN_ROOT/scripts/work-context.cjs\" post-edit",
             "timeout": 15
           }
         ]

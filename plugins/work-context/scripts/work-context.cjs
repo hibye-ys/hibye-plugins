@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 'use strict'
 /*
- * work-context — inject the active plan folder (inject.md, the status head and plan.md's 지금 line)
- * plus the intent and memory indexes at session start, re-inject only what changed after a plan-file
- * edit, and pass on the check session's findings once each, at a turn or after a tool call.
+ * work-context — at session start (compact included) say which work this checkout is on, its 지금 line,
+ * the files to read first, and which operating-decision file goes with which kind of work. The bodies
+ * stay in the files: nothing here repeats a goal, a directive, a rule title or the memory index.
  *
- * Plan folder: <plans.directory>/<slug>/{status.md,inject.md}. Opt-in config
- * `.work-context.json` at the checkout root. Git queries, path confinement,
- * intent parsing and memory index resolution below are local copies of the
- * project-context implementations (never require() across plugins).
+ * Plan folder: <plans.directory>/<slug>/ holding plan.md (head, 지금, 지시, 과업) and spec.md (목표, 방향,
+ * 범위, 합격 조건, 결정). Folders written before that shape hold status.md (the head) and inject.md
+ * (목표, 방향, 지시) as well and keep working until they end. Opt-in config `.work-context.json` at the
+ * checkout root. Git queries, path confinement, intent parsing and memory index resolution below are
+ * local copies of the project-context implementations (never require() across plugins).
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -20,58 +21,37 @@ const CONFIG_FILE = '.work-context.json'
 const ACTIVE_POINTER_FILE = 'work-context-active'
 const STATUS_FILE = 'status.md'
 const INJECT_FILE = 'inject.md'
-// Host ceilings for one additionalContext string (2026-11-30):
-//  - Claude Code: 10,000 characters, no setting; more is written to a file and only a
-//    2,000-character preview reaches the model (code.claude.com/docs/en/hooks).
-//  - Codex: additionalContextLimit, an approximate token threshold (default 2,500),
-//    raised in hooks/codex.json (developers.openai.com/codex/hooks).
-//  - Muse: 16,000 bytes of hook stdout including JSON escaping (hooks/muse-hook.cjs);
-//    not confirmed against the Muse binary.
-// So the full text stays under the Claude figure; Muse passes its own byte budget.
-const MAX_FULL_CHARS = 9000
+const PLAN_FILE = 'plan.md'
+const SPEC_FILE = 'spec.md'
+const PLAN_FILES = Object.freeze([PLAN_FILE, SPEC_FILE, STATUS_FILE, INJECT_FILE])
+// One additionalContext string: Claude Code keeps 10,000 characters, Muse 16,000 bytes of hook stdout.
+// The session-start text is far below both; the ceiling matters for check findings.
 const HARD_FULL_CHARS = 9800
-const RECORD_VERSION = 3
+const CUT_NOTE_RESERVE = 100
+const RECORD_VERSION = 4
 const MAX_BROKEN_PLANS = 8
+const MAX_OPEN_PLANS = 8
+const NOW_SHOWN_LIMIT = 200
 const DIRECTIVE_LINE_LIMIT = 150
 const DIRECTIVE_SECTION_LIMIT = 1500
 const HEAD_FIELD_LIMIT = 150
 const PLAN_ROW_LIMIT = 300
 const WARN_NAME_COUNT = 3
-const PLAN_FILE = 'plan.md'
-const CHECKLIST_REL = 'skills/work-context/assets/checklist.md'
-const CUT_NOTE_RESERVE = 100
-const CHECKLIST_FILE = path.resolve(__dirname, '..', CHECKLIST_REL)
-
-// The checklist is one file (assets/checklist.md). The hook shows it only right after a checkpoint
-// command; the session-start text has no checklist column. A missing or empty file is reported in the
-// text, never silently blank.
-function checklistText() {
-  try {
-    const text = fs.readFileSync(CHECKLIST_FILE, 'utf8').trim()
-    if (text) return text
-    return `점검 질문 파일이 비어 있다: ${CHECKLIST_REL} — 점검 질문 없이 진행하지 말고 스킬 5절을 연다`
-  } catch (error) {
-    return `점검 질문 파일을 읽지 못했다: ${CHECKLIST_REL} (${error.code || error.message}) — 점검 질문 없이 진행하지 말고 스킬 5절을 연다`
-  }
-}
 
 // Two head shapes. The new head is four lines and leaves progress to plan.md (its 지금 line and task
 // table); the old head is six lines and carries the stage itself. Folders in either shape keep working.
 const STATUS_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지', '브랜치', '상태'])
 const NEW_STATUS_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '상태', '브랜치'])
 const OLD_ONLY_FIELDS = Object.freeze(['지금 단계', '다음 한 가지'])
-const NOW_FIELDS = Object.freeze(['작업 id', '맡은 쪽', '지금 단계', '다음 한 가지'])
-const NEW_NOW_FIELDS = Object.freeze(['작업 id', '맡은 쪽'])
 const CHECK_FIELD = '점검'
 const PLAN_LINK_FIELD = '계획'
-const DEFAULT_CHECKPOINT_COMMANDS = Object.freeze(['git push', 'gh pr create', 'gh pr merge', 'orca orchestration worker-start'])
 const STATUS_VALUES = Object.freeze(['진행', '멈춤', '끝남'])
 const STATUS_DONE = '끝남'
-const INJECT_SECTIONS = Object.freeze(['목표', '지시', '읽을 곳'])
-// Optional inject.md column: what the result must and must not look like, in the user's words. Only the user
-// changes it. It goes out with the full text, after a plan-file edit and after a checkpoint command, and a
-// worker brief launched without it is denied (hosts that cannot deny get a warning after the launch).
+// What the result must and must not look like, in the user's words (spec.md, or inject.md in an older
+// folder). Only the user changes it, and a worker brief launched without it is denied (hosts that cannot
+// deny get a warning after the launch).
 const DIRECTION_SECTION = '방향'
+const DIRECTIVE_SECTION = '지시'
 const DIRECTION_LINE_LIMIT = 300
 const DIRECTION_SECTION_LIMIT = 1200
 const DEFAULT_DISPATCH_COMMANDS = Object.freeze(['orca orchestration worker-start'])
@@ -147,7 +127,7 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
   }
   confined(root, CONFIG_FILE, 'config')
   const config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
-  keys(config, ['schema_version', 'plans', 'memory', 'intent', 'checkpoints', 'dispatch'], 'config')
+  keys(config, ['schema_version', 'plans', 'memory', 'intent', 'dispatch'], 'config')
   if (config.schema_version !== 1) throw new Error('config.schema_version must equal 1')
   if (!config.plans || typeof config.plans !== 'object' || Array.isArray(config.plans)) throw new Error('config.plans must be an object with directory')
   keys(config.plans, ['directory'], 'plans')
@@ -164,13 +144,6 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
       relative(config.intent.directory, 'intent.directory')
     }
   }
-  let checkpointCommands = [...DEFAULT_CHECKPOINT_COMMANDS]
-  if (config.checkpoints !== undefined) {
-    keys(config.checkpoints, ['commands'], 'checkpoints')
-    const list = config.checkpoints.commands
-    if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new Error('checkpoints.commands must be an array of non-empty strings')
-    checkpointCommands = list.map((x) => x.trim())
-  }
   let dispatchCommands = [...DEFAULT_DISPATCH_COMMANDS]
   if (config.dispatch !== undefined) {
     keys(config.dispatch, ['commands'], 'dispatch')
@@ -178,7 +151,7 @@ function loadWorkContextConfig({ repoRoot = process.cwd(), ...options } = {}) {
     if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !x.trim())) throw new Error('dispatch.commands must be an array of non-empty strings')
     dispatchCommands = list.map((x) => x.trim())
   }
-  return { enabled: true, repoRoot: root, configPath, plans: config.plans, memory: config.memory, intent: config.intent, checkpointCommands, dispatchCommands }
+  return { enabled: true, repoRoot: root, configPath, plans: config.plans, memory: config.memory, intent: config.intent, dispatchCommands }
 }
 
 // --- plan files ---------------------------------------------------------------
@@ -252,36 +225,15 @@ function statusBody(lines, after) {
   return { lines: rest.length, headings: rest.filter((line) => /^#{1,6} /.test(line)).length, tableLines: rest.filter((line) => line.trimStart().startsWith('|')).length }
 }
 
-function parseInject(text, fileRel) {
+// The text under '## <name>', without its blank edges; null when the file has no such section.
+function sectionBody(text, name) {
+  if (typeof text !== 'string') return null
   const lines = text.split('\n')
-  const sections = {}
-  const missing = []
-  const problems = []
-  if (!(lines[0] || '').startsWith('# 주입')) problems.push(`${fileRel}: 첫 줄이 '# 주입 — <제목>'이 아니다`)
-  const at = {}
-  lines.forEach((line, i) => {
-    const trimmed = line.trim()
-    for (const name of [...INJECT_SECTIONS, DIRECTION_SECTION]) {
-      if (trimmed === `## ${name}` && at[name] === undefined) at[name] = i
-    }
-  })
-  for (const name of INJECT_SECTIONS) if (at[name] === undefined) missing.push(name)
-  const ordered = INJECT_SECTIONS.filter((name) => at[name] !== undefined)
-  for (let i = 1; i < ordered.length; i++) {
-    if (at[ordered[i]] < at[ordered[i - 1]]) { problems.push(`${fileRel}: '## 목표/지시/읽을 곳' 순서가 바뀌었다`); break }
-  }
-  for (const name of [...INJECT_SECTIONS, DIRECTION_SECTION]) {
-    if (at[name] === undefined) continue
-    let end = lines.length
-    for (let i = at[name] + 1; i < lines.length; i++) {
-      if (lines[i].startsWith('## ')) { end = i; break }
-    }
-    const body = lines.slice(at[name] + 1, end)
-    while (body.length > 0 && body[0].trim() === '') body.shift()
-    while (body.length > 0 && body[body.length - 1].trim() === '') body.pop()
-    sections[name] = body.join('\n')
-  }
-  return { sections, missing, problems }
+  const at = lines.findIndex((line) => line.trim() === `## ${name}`)
+  if (at < 0) return null
+  let end = lines.findIndex((line, i) => i > at && line.startsWith('## '))
+  if (end < 0) end = lines.length
+  return lines.slice(at + 1, end).join('\n').trim()
 }
 
 // --- intent (copied from project-context) --------------------------------------
@@ -326,15 +278,6 @@ function parseIntentFile(text, file) {
   return { entries, errors, description }
 }
 
-function idLabel(ids) {
-  if (ids.length === 0) return '항목 없음'
-  if (ids.length === 1) return ids[0]
-  const parts = ids.map((id) => /^([A-Z]+)(\d+)$/u.exec(id))
-  const contiguous = parts.every((part, index) => part !== null && part[1] === parts[0][1] &&
-    Number(part[2]) === Number(parts[0][2]) + index)
-  return contiguous ? `${ids[0]}–${ids.at(-1)}` : ids.join(', ')
-}
-
 function loadIntentLedger({ repoRoot = process.cwd(), readFile = fs.readFileSync, listDir = fs.readdirSync, config } = {}) {
   const settings = config || loadWorkContextConfig({ repoRoot })
   if (!settings.enabled || !settings.intent) return { entries: [], errors: [], areas: [] }
@@ -352,7 +295,7 @@ function loadIntentLedger({ repoRoot = process.cwd(), readFile = fs.readFileSync
     const parsed = parseIntentFile(readFile(confined(repoRoot, rel, 'intent file'), 'utf8'), rel)
     entries.push(...parsed.entries)
     errors.push(...parsed.errors)
-    areas.push({ file: rel, description: parsed.description, ids: parsed.entries.map((entry) => entry.id), titles: parsed.entries.map((entry) => `${entry.id} ${entry.title}`) })
+    areas.push({ file: rel, description: parsed.description })
   }
   const byId = new Map()
   for (const entry of entries) {
@@ -362,21 +305,7 @@ function loadIntentLedger({ repoRoot = process.cwd(), readFile = fs.readFileSync
   return { entries, errors, areas }
 }
 
-// --- memory -------------------------------------------------------------------
-function loadMemoryIndex({ config }) {
-  const root = config.repoRoot
-  const indexRel = `${config.memory.directory}/${config.memory.index}`
-  const indexAbs = confined(root, indexRel, 'memory.index')
-  const text = fs.readFileSync(indexAbs, 'utf8')
-  const listLines = []
-  for (const line of text.split('\n')) {
-    if (line.startsWith('## ')) listLines.push(`### ${line.slice(3)}`)
-    else if (line.startsWith('- [')) listLines.push(line)
-  }
-  return { indexRel, indexAbs, listLines }
-}
-
-const MEMORY_LINK_TITLE = /^(- \[[^\]]*\]\([^)]*\))/u
+// --- memory index check ---------------------------------------------------------
 const MEMORY_LINK = /\[[^\]]*\]\(([^)]+)\)/gu
 
 function resolveMemoryCheck({ repoRoot = process.cwd(), config, ...options } = {}) {
@@ -450,7 +379,15 @@ function inspectMemoryIndex({ repoRoot = process.cwd(), ...options } = {}) {
 }
 
 // --- active plan ----------------------------------------------------------------
-const NO_PLAN = Object.freeze({ planRel: null, planAbs: null, statusRel: null, injectRel: null, via: 'none', others: Object.freeze([]) })
+const NO_PLAN = Object.freeze({ planRel: null, planAbs: null, headFile: null, via: 'none', others: Object.freeze([]) })
+
+// The file that carries a folder's head: status.md in a folder written before the two-file shape, plan.md
+// in every other one.
+function headFileOf(planAbs) {
+  return fs.existsSync(path.join(planAbs, STATUS_FILE)) ? STATUS_FILE : PLAN_FILE
+}
+
+const byNewest = (a, b) => (b.mtimeMs - a.mtimeMs) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0)
 
 function scanPlanHeads(root, plansDirRel) {
   const plansDirAbs = confined(root, plansDirRel, 'plans.directory')
@@ -468,47 +405,28 @@ function scanPlanHeads(root, plansDirRel) {
   for (const entry of entries) {
     if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
     const rel = `${plansDirRel}/${entry.name}`
-    const statusRel = `${rel}/${STATUS_FILE}`
-    let statusAbs
-    try {
-      statusAbs = confined(root, statusRel, 'plan status')
-    } catch { continue }
+    let headFile
+    let headAbs
     let text
+    let mtimeMs
     try {
-      if (!fs.statSync(statusAbs).isFile()) continue
-      text = fs.readFileSync(statusAbs, 'utf8')
+      headFile = headFileOf(confined(root, rel, 'plan folder'))
+      headAbs = confined(root, `${rel}/${headFile}`, 'plan head')
+      const stat = fs.statSync(headAbs)
+      if (!stat.isFile()) continue
+      mtimeMs = stat.mtimeMs
+      text = fs.readFileSync(headAbs, 'utf8')
     } catch { continue }
-    const parsed = parseStatusHead(text, statusRel)
+    const parsed = parseStatusHead(text, `${rel}/${headFile}`)
     if (parsed.errors.length > 0) {
-      if (text.split('\n').some((line, i) => i > 0 && line.startsWith(`${STATUS_FIELDS[0]}:`))) broken.push({ rel, error: parsed.errors[0], mtimeMs: fs.statSync(statusAbs).mtimeMs })
+      if (text.split('\n').some((line, i) => i > 0 && line.startsWith(`${STATUS_FIELDS[0]}:`))) broken.push({ rel, error: parsed.errors[0], mtimeMs })
       continue
     }
-    found.push({ rel, abs: path.dirname(statusAbs), head: parsed.head, mtimeMs: fs.statSync(statusAbs).mtimeMs })
+    found.push({ rel, abs: path.dirname(headAbs), headFile, head: parsed.head, mtimeMs })
   }
-  broken.sort((a, b) => (b.mtimeMs - a.mtimeMs) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
+  found.sort(byNewest)
+  broken.sort(byNewest)
   return { found, broken }
-}
-
-const RESUME_ATTACH_LINE = '사용자가 가리킨 폴더가 있으면 그 status.md 머리의 맡은 쪽·브랜치 줄을 자기 것으로 고친다(다음 턴부터 주입된다). 브랜치 줄을 고칠 수 없으면 `<git-dir>/work-context-active` 첫 줄에 폴더 경로를 적는다.'
-const MAX_RESUME_CANDIDATES = 8
-
-function resumeCandidateLines(root, plansDirRel) {
-  let found
-  try {
-    found = scanPlanHeads(root, plansDirRel).found
-  } catch { return [] }
-  const candidates = found.filter((c) => c.head['상태'] !== STATUS_DONE)
-  candidates.sort((a, b) => (b.mtimeMs - a.mtimeMs) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
-  return candidates.slice(0, MAX_RESUME_CANDIDATES).map((c) => `- ${c.head['작업 id']} · ${c.rel} · ${c.head['맡은 쪽']} · ${c.head['브랜치']}`)
-}
-
-function brokenPlanLines(root, plansDirRel) {
-  let broken
-  try {
-    broken = scanPlanHeads(root, plansDirRel).broken
-  } catch { return [] }
-  if (broken.length === 0) return []
-  return ['머리를 읽을 수 없는 계획 폴더 — 새로 만들기 전에 그 status.md 머리를 고친다:', ...broken.slice(0, MAX_BROKEN_PLANS).map((b) => `- ${b.rel} — ${b.error}`)]
 }
 
 function resolveActivePlan({ repoRoot, config, branch, ...options } = {}) {
@@ -525,18 +443,15 @@ function resolveActivePlan({ repoRoot, config, branch, ...options } = {}) {
   }
   if (first) {
     const planAbs = confined(root, first, ACTIVE_POINTER_FILE)
-    return { planRel: first, planAbs, statusRel: `${first}/${STATUS_FILE}`, injectRel: `${first}/${INJECT_FILE}`, via: 'pointer', others: [] }
+    return { planRel: first, planAbs, headFile: headFileOf(planAbs), via: 'pointer', others: [] }
   }
-  // 2. scan <plans.directory>/*/status.md for this branch.
-  const { found } = scanPlanHeads(root, settings.plans.directory)
+  // 2. scan <plans.directory>/*/ heads for this branch.
   const resolvedBranch = branch ?? currentBranch(root, options)
-  const candidates = found
+  const candidates = scanPlanHeads(root, settings.plans.directory).found
     .filter((c) => c.head['브랜치'] === resolvedBranch && c.head['상태'] !== STATUS_DONE)
-    .map(({ rel, abs, mtimeMs }) => ({ rel, abs, mtimeMs }))
   if (candidates.length === 0) return { ...NO_PLAN, others: [] }
-  candidates.sort((a, b) => (b.mtimeMs - a.mtimeMs) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
   const [best, ...rest] = candidates
-  return { planRel: best.rel, planAbs: best.abs, statusRel: `${best.rel}/${STATUS_FILE}`, injectRel: `${best.rel}/${INJECT_FILE}`, via: candidates.length > 1 ? 'newest' : 'scan', others: rest.map((c) => c.rel) }
+  return { planRel: best.rel, planAbs: best.abs, headFile: best.headFile, via: candidates.length > 1 ? 'newest' : 'scan', others: rest.map((c) => c.rel) }
 }
 
 // --- context --------------------------------------------------------------------
@@ -546,77 +461,26 @@ function loadContext({ startDir = process.cwd(), env = process.env, ...options }
   const root = settings.repoRoot
   const branch = currentBranch(root, { env, ...options })
   const plan = resolveActivePlan({ config: settings, branch, env, ...options })
-  const ctx = {
-    enabled: true, settings, root, branch, plan,
-    statusAbs: null, injectAbs: null,
-    statusText: null, statusParsed: null, statusError: null,
-    injectText: null, injectParsed: null, injectError: null,
-    planMdAbs: null, planText: null, planParsed: null,
-    ledger: null, intentError: null, memory: null, memoryError: null,
+  const ctx = { enabled: true, settings, root, branch, plan, files: {}, head: null, headError: null, planParsed: null, direction: null, directives: null }
+  if (!plan.planRel) return ctx
+  for (const name of PLAN_FILES) {
+    const file = { abs: confined(root, `${plan.planRel}/${name}`, 'plan file'), text: null }
+    try {
+      file.text = fs.readFileSync(file.abs, 'utf8')
+    } catch (error) { if (name === plan.headFile) ctx.headError = error.code || error.message }
+    ctx.files[name] = file
   }
-  if (plan.planRel) {
-    ctx.statusAbs = confined(root, plan.statusRel, 'plan status')
-    ctx.injectAbs = confined(root, plan.injectRel, 'plan inject')
-    try {
-      ctx.statusText = fs.readFileSync(ctx.statusAbs, 'utf8')
-      ctx.statusParsed = parseStatusHead(ctx.statusText, plan.statusRel)
-    } catch (error) { ctx.statusError = error.message }
-    try {
-      ctx.injectText = fs.readFileSync(ctx.injectAbs, 'utf8')
-      ctx.injectParsed = parseInject(ctx.injectText, plan.injectRel)
-    } catch (error) { ctx.injectError = error.message }
-    // plan.md is optional: old folders may lack it, and nothing else in the folder is read here.
-    ctx.planMdAbs = confined(root, `${plan.planRel}/${PLAN_FILE}`, 'plan file')
-    try {
-      ctx.planText = fs.readFileSync(ctx.planMdAbs, 'utf8')
-      ctx.planParsed = parsePlan(ctx.planText)
-    } catch { ctx.planText = null }
-  }
-  if (settings.intent) {
-    try {
-      ctx.ledger = loadIntentLedger({ repoRoot: root, config: settings })
-    } catch (error) { ctx.intentError = error.message }
-  }
-  if (settings.memory) {
-    try {
-      ctx.memory = loadMemoryIndex({ config: settings })
-    } catch (error) { ctx.memoryError = error.message }
-  }
+  const headText = ctx.files[plan.headFile].text
+  if (headText !== null) ctx.head = parseStatusHead(headText, `${plan.planRel}/${plan.headFile}`)
+  if (ctx.files[PLAN_FILE].text !== null) ctx.planParsed = parsePlan(ctx.files[PLAN_FILE].text)
+  // An older folder keeps both columns in inject.md.
+  const old = ctx.files[INJECT_FILE].text
+  ctx.direction = sectionBody(ctx.files[SPEC_FILE].text, DIRECTION_SECTION) ?? sectionBody(old, DIRECTION_SECTION)
+  ctx.directives = sectionBody(ctx.files[PLAN_FILE].text, DIRECTIVE_SECTION) ?? sectionBody(old, DIRECTIVE_SECTION)
   return ctx
 }
 
 // --- rendering ------------------------------------------------------------------
-function injectSectionLines(ctx, name) {
-  const fileRel = ctx.plan.injectRel
-  if (ctx.injectText === null) return [`${fileRel} 없음${ctx.injectError ? ` (${ctx.injectError})` : ''}`]
-  if (name === '목표' && ctx.injectParsed.problems.length > 0 && ctx.injectParsed.missing.length === INJECT_SECTIONS.length) return [...ctx.injectParsed.problems]
-  if (ctx.injectParsed.missing.includes(name)) return [`${fileRel}: '## ${name}' 절이 없다`]
-  const body = ctx.injectParsed.sections[name] ?? ''
-  if (body === '') return [`${fileRel}의 '## ${name}' 본문이 비었다`]
-  if (name === '목표' && ctx.injectParsed.problems.length > 0) return [...ctx.injectParsed.problems, body]
-  return [body]
-}
-
-// The 지금 column. An old head carries the stage itself (지금 단계 · 다음 한 가지). A new head leaves it
-// to plan.md: its 지금 line, then the task rows whose 상태 is 진행 (with their table header). foldRows
-// turns those rows into a count, for a host ceiling only.
-function nowLines(ctx, { withCheck = true, foldRows = false } = {}) {
-  const fileRel = ctx.plan.statusRel
-  if (ctx.statusText === null) return [`${fileRel} 없음${ctx.statusError ? ` (${ctx.statusError})` : ''}`]
-  if (ctx.statusParsed.errors.length > 0) return [...ctx.statusParsed.errors]
-  const old = ctx.statusParsed.format === 'old'
-  const fields = old ? NOW_FIELDS : NEW_NOW_FIELDS
-  const shown = withCheck ? [...fields, CHECK_FIELD] : fields
-  const verbatim = ctx.statusParsed.headLines.filter((line) => shown.some((field) => line.startsWith(`${field}:`)))
-  const planRel = `${ctx.plan.planRel}/${PLAN_FILE}`
-  const now = ctx.planParsed?.now ? [ctx.planParsed.now] : []
-  if (old) return [...verbatim, ...now, `(source: ${fileRel}${now.length > 0 ? ` · ${planRel}` : ''})`]
-  const active = ctx.planParsed ? activeRowLines(ctx.planParsed.rows) : []
-  const rowCount = ctx.planParsed ? ctx.planParsed.rows.filter((row) => row.active).length : 0
-  const rows = foldRows && rowCount > 0 ? [`진행 줄 ${rowCount}개 — 한도에 맞춰 줄였다. ${planRel} 의 과업 표를 연다`] : active
-  return [...verbatim, ...now, ...rows, `(source: ${fileRel} · ${planRel})`]
-}
-
 // The 지금 line of plan.md: the nearest `지금:` line above the `## 과업` heading (anywhere when there is none).
 const NOW_LINE = /^지금:\s*\S/
 function parsePlan(text) {
@@ -629,96 +493,119 @@ function parsePlan(text) {
   return { now, rows: planTaskRows(text) }
 }
 
-// Rows whose 상태 is 진행, each table's header and separator kept above its rows.
-function activeRowLines(rows) {
+function clip(text, max) {
+  const chars = Array.from(text)
+  return chars.length <= max ? text : `${chars.slice(0, max).join('')}…`
+}
+
+// What is being done now, one or two lines. An old head carries the stage itself (지금 단계 · 다음 한 가지).
+function nowLines(ctx) {
+  const now = ctx.planParsed?.now
+  if (now) return [clip(now, NOW_SHOWN_LIMIT)]
+  if (ctx.head?.format === 'old') return OLD_ONLY_FIELDS.map((field) => `${field}: ${clip(ctx.head.head[field], NOW_SHOWN_LIMIT)}`)
+  return [`지금: 적혀 있지 않다 — ${PLAN_FILE} 의 '## 과업' 위에 '지금: <과업 id> — <다음 행동 또는 기다리는 조건>' 한 줄을 적는다`]
+}
+
+const memoryIndexRel = (ctx) => `${ctx.settings.memory.directory}/${ctx.settings.memory.index}`
+const READ_NOTES = Object.freeze({
+  two: [[PLAN_FILE, '지금·지시·과업'], [SPEC_FILE, '목표·방향·범위, 결정은 필요할 때']],
+  four: [[INJECT_FILE, '목표·방향·지시'], [PLAN_FILE, '과업'], [SPEC_FILE, '결정이 필요할 때']],
+})
+const WORKER_LINE = '지시서를 받은 일꾼이면 계획 폴더 대신 지시서를 읽고 그 일만 한다.'
+
+function readFirstLine(ctx) {
+  const parts = []
+  if (ctx.plan.planRel) {
+    const notes = READ_NOTES[ctx.plan.headFile === STATUS_FILE ? 'four' : 'two']
+    const files = notes.filter(([name]) => ctx.files[name].text !== null).map(([name, note]) => `${name}(${note})`)
+    if (files.length > 0) parts.push(`계획 폴더의 ${files.join(' · ')}`)
+  }
+  if (ctx.settings.memory) parts.push(`${memoryIndexRel(ctx)}(매번 지킬 것)`)
+  return parts.length > 0 ? `먼저 읽는다(대화가 요약된 뒤에도 다시): ${parts.join(', ')}` : null
+}
+
+// When to read a file, from its own head: the part of an operating-decision file's 설명 line after the dash,
+// and the 읽는 때 line of a memory index that the root index links to. Files that say the same go on one
+// line, so one list tells what each kind of work needs.
+const READ_WHEN_LINE = /^>?\s*읽는 때:\s*(.+?)\.?\s*$/m
+const HEAD_CHARS = 1000
+
+function intentReads(ctx) {
+  return loadIntentLedger({ repoRoot: ctx.root, config: ctx.settings }).areas.map((area) => {
+    const text = area.description ?? '읽는 때가 적혀 있지 않다'
+    const at = text.indexOf(' — ')
+    return { when: (at < 0 ? text : text.slice(at + 3)).trim(), file: area.file }
+  })
+}
+
+function memoryReads(ctx) {
+  const { directory, index } = ctx.settings.memory
+  const root = fs.readFileSync(confined(ctx.root, `${directory}/${index}`, 'memory.index'), 'utf8')
   const out = []
-  let header = null
-  for (const row of rows.filter((item) => item.active)) {
-    if (row.headerLine !== header) {
-      header = row.headerLine
-      out.push(row.headerLine)
-      if (row.separatorLine) out.push(row.separatorLine)
-    }
-    out.push(row.line)
+  for (const found of root.matchAll(/\]\(([^)#\s]+\.md)\)/g)) {
+    const rel = path.posix.normalize(`${directory}/${path.posix.dirname(index)}/${found[1]}`)
+    let head
+    try { head = fs.readFileSync(confined(ctx.root, rel, 'memory link'), 'utf8').slice(0, HEAD_CHARS) } catch { continue }
+    const when = READ_WHEN_LINE.exec(head)
+    if (when && !out.some((item) => item.file === rel)) out.push({ when: when[1], file: rel })
   }
   return out
 }
 
-const PHASE_TITLE = /^([^:]+):\s*(.+)$/
-
-function intentAreaLine(stem, titles) {
-  const groups = []
-  for (const item of titles) {
-    const at = item.indexOf(' ')
-    const title = at < 0 ? '' : item.slice(at + 1)
-    const phase = PHASE_TITLE.exec(title)
-    if (!phase) {
-      groups.push({ phase: null, items: [item] })
-      continue
-    }
-    const short = `${item.slice(0, at)} ${phase[2].trim()}`
-    const found = groups.find((group) => group.phase === phase[1].trim())
-    if (found) found.items.push(short)
-    else groups.push({ phase: phase[1].trim(), items: [short] })
+function readWhenLines(ctx) {
+  const failed = []
+  const collect = (label, read) => {
+    try { return read(ctx) } catch (error) { failed.push(`${label} 를 읽을 수 없다 (${error.message})`); return [] }
   }
-  if (groups.every((group) => group.phase === null)) return `- ${stem}: ${titles.join(' · ')}`
-  const segments = groups.map((group) => group.phase === null ? group.items[0] : `${group.phase}: ${group.items.join(' · ')}`)
-  return `- ${stem} · ${segments.join(' ‖ ')}`
+  const items = [
+    ...(ctx.settings.intent ? collect(`${ctx.settings.intent.directory}/`, intentReads) : []),
+    ...(ctx.settings.memory ? collect(memoryIndexRel(ctx), memoryReads) : []),
+  ]
+  const groups = new Map()
+  for (const { when, file } of items) groups.set(when, [...(groups.get(when) ?? []), file])
+  return [...failed, ...(groups.size > 0 ? ['이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다', ...[...groups].map(([when, files]) => `- ${when}: ${files.join(' · ')}`)] : [])]
 }
 
-// One line per file: its rule titles. A file whose titles cannot be read falls back to its
-// description and the fallback is reported.
-function intentLines(ctx) {
-  const dirRel = ctx.settings.intent.directory
-  if (ctx.intentError) return { lines: [`intent 디렉토리를 읽을 수 없다: ${dirRel} (${ctx.intentError})`], warns: [] }
-  const warns = []
-  const lines = ctx.ledger.areas.map((area) => {
-    const stem = path.posix.basename(area.file, '.md')
-    if (area.titles.length > 0) return intentAreaLine(stem, area.titles)
-    warns.push(`WORK_CONTEXT_WARN: intent ${area.file} 규칙 제목을 읽지 못해 설명으로 대신했다`)
-    return `- ${stem}: ${area.description ?? '설명 없음'}`
-  })
-  if (lines.length === 0) lines.push(`운영 결정 파일이 없다: ${dirRel}`)
-  else lines.unshift(`${dirRel}/`)
-  if (ctx.ledger.errors.length > 0) lines.push(`INTENT_LEDGER_INVALID ${ctx.ledger.errors.length}건: ${ctx.ledger.errors[0]}`)
-  lines.push('본문은 해당 작업 전에 그 파일을 열어 읽는다.')
-  return { lines, warns }
+function openPlanLines(ctx) {
+  let scan
+  try {
+    scan = scanPlanHeads(ctx.root, ctx.settings.plans.directory)
+  } catch { return [] }
+  const out = []
+  const open = scan.found.filter((c) => c.head['상태'] !== STATUS_DONE)
+  if (open.length > 0) {
+    const names = open.slice(0, MAX_OPEN_PLANS).map((c) => `${c.head['작업 id']}(${path.posix.basename(c.rel)})`)
+    out.push(`${ctx.settings.plans.directory}/ 에 끝나지 않은 작업 ${open.length}개: ${names.join(' · ')}${open.length > MAX_OPEN_PLANS ? ' 외' : ''}`)
+  }
+  if (scan.broken.length > 0) out.push('머리를 읽을 수 없는 계획 폴더 — 새로 만들기 전에 그 머리를 고친다:', ...scan.broken.slice(0, MAX_BROKEN_PLANS).map((b) => `- ${b.rel} — ${b.error}`))
+  return out
 }
 
-// tier 0 = whole index; 1 = first `###` section only; 2 = that section's link titles only (the text after
-// the link is dropped); 3 = just the pointer. The first section holds the lines read on every task, so it
-// goes last. Tiers 1 to 3 exist for hosts with a hard ceiling and always say so in the text.
-function memoryLines(ctx, tier = 0) {
-  if (ctx.memoryError) {
-    const indexRel = `${ctx.settings.memory.directory}/${ctx.settings.memory.index}`
-    return [`${indexRel} 읽기 실패: ${ctx.memoryError}`]
-  }
-  const { indexRel, listLines } = ctx.memory
-  if (tier === 3) return [indexRel, `메모리 인덱스는 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
-  if (tier === 1 || tier === 2) {
-    const second = listLines.findIndex((line, i) => i > 0 && line.startsWith('### '))
-    if (!listLines[0]?.startsWith('### ') || second < 0) return null
-    const first = listLines.slice(0, second)
-    const shown = tier === 1 ? first : first.map((line) => MEMORY_LINK_TITLE.exec(line)?.[1] ?? line)
-    return [indexRel, ...shown, `${tier === 1 ? '나머지 절은' : '첫 절의 설명과 나머지 절은'} 한도에 맞춰 줄였다 — ${indexRel} 를 직접 연다`]
-  }
-  return [indexRel, ...listLines, '해당 줄의 상세 파일은 그 작업 전에 연다.']
+function planLines(ctx) {
+  const { planRel, headFile, others } = ctx.plan
+  if (!planRel) return [`WORK_CONTEXT · 이 브랜치(${ctx.branch})에 맡은 계획 폴더가 없다 — 여러 단계로 이어지는 일이면 work-context 스킬대로 만든다`, ...openPlanLines(ctx)]
+  const headRel = `${planRel}/${headFile}`
+  if (ctx.head === null) return [`WORK_CONTEXT · ${planRel}/`, `${headRel} 없음${ctx.headError ? ` (${ctx.headError})` : ''}`]
+  if (ctx.head.errors.length > 0) return [`WORK_CONTEXT · ${planRel}/`, ...ctx.head.errors]
+  const { head } = ctx.head
+  const lines = [`WORK_CONTEXT · 작업 ${head['작업 id']} · ${head['상태']} · ${planRel}/`, ...nowLines(ctx)]
+  if (others.length > 0) lines.push(`같은 브랜치의 다른 계획 폴더: ${others.join(', ')}`)
+  return lines
 }
 
-// The four columns that live in plan files; post-edit re-injects only the ones that changed.
-const PLAN_COLUMNS = Object.freeze(['목표', DIRECTION_SECTION, '지금', '지시', '읽을 곳'])
-function planColumnLines(ctx, key, { withCheck = true, foldRows = false } = {}) {
-  if (key === '지금') return nowLines(ctx, { withCheck, foldRows })
-  if (key === DIRECTION_SECTION) return directionLines(ctx)
-  return injectSectionLines(ctx, key)
+// The whole session-start text: paths and when to read them, never a body.
+function buildText(ctx) {
+  const blocks = [
+    [...planLines(ctx), readFirstLine(ctx), ctx.plan.planRel ? WORKER_LINE : null].filter(Boolean).join('\n'),
+    readWhenLines(ctx).join('\n'),
+  ].filter(Boolean)
+  const text = blocks.join('\n\n')
+  return text.length <= HARD_FULL_CHARS ? text : `${Array.from(text).slice(0, HARD_FULL_CHARS - CUT_NOTE_RESERVE).join('')}\n잘림: 나머지는 위 폴더의 파일을 직접 연다`
 }
 
 // --- 방향 ---------------------------------------------------------------------------
 // One item per '- ' line: '- <rule> — "<user phrase>" · 어기면: <what shows>'. Its key is the rule part with
 // spacing and punctuation dropped, so a brief that copies the line matches however it wraps or quotes it.
-function directionBody(parsed) {
-  return parsed && parsed.sections ? parsed.sections[DIRECTION_SECTION] ?? null : null
-}
 function normalizeText(text) {
   return String(text).toLowerCase().replace(/[\s"'`“”‘’「」『』.,·:;()[\]{}<>—–\-_*#>|!?~]/g, '')
 }
@@ -729,95 +616,45 @@ function directionItems(body) {
     return { line, key: normalizeText(rule) }
   }).filter((item) => item.key.length > 0)
 }
-function directionLines(ctx) {
-  if (ctx.injectText === null || !ctx.injectParsed) return []
-  const body = directionBody(ctx.injectParsed)
-  return body ? [body] : []
-}
 function missingDirections(items, text) {
   if (items.length === 0 || DIRECTION_EXEMPT.test(text)) return []
   const have = normalizeText(text)
   return items.filter((item) => !have.includes(item.key))
 }
 const DIRECTION_HOW = '방향 칸을 지시서(카드)에 줄째 그대로 옮긴다. 이 일꾼의 일에 걸리지 않으면 지시서에 "방향: 해당 없음 — <까닭>" 한 줄을 적는다'
-const DIRECTION_ASK = '방향 — 내보내는 것(커밋·PR·일꾼 지시서)이 이 줄과 어긋나면 내보내지 않고 그 하나만 사용자에게 묻는다. 방향은 사용자만 바꾼다'
 
-// Plan folders this folder points at (links like ](../<folder>/...) in inject.md and spec.md). Their 방향
-// lines missing here mean the user's direction did not move into the new folder.
+// Plan folders this folder points at (links like ](../<folder>/...)). Their 방향 lines missing here mean the
+// user's direction did not move into the new folder.
 const PLAN_LINK = /\]\(\.\.\/([^/)\s]+)\//g
 function linkedDirectionGaps(ctx) {
-  if (!ctx.plan.planRel || !ctx.statusAbs) return []
-  const dir = path.dirname(ctx.statusAbs)
-  const plansAbs = path.dirname(dir)
+  const dir = ctx.plan.planAbs
   const own = path.basename(dir)
-  const texts = [ctx.injectText ?? '']
-  try { texts.push(fs.readFileSync(path.join(dir, 'spec.md'), 'utf8')) } catch { /* optional */ }
   const names = new Set()
-  for (const text of texts) for (const m of text.matchAll(PLAN_LINK)) if (m[1] !== own) names.add(m[1])
-  const mine = normalizeText(directionBody(ctx.injectParsed) ?? '')
+  for (const name of [INJECT_FILE, SPEC_FILE, PLAN_FILE]) {
+    if (name === PLAN_FILE && ctx.plan.headFile === STATUS_FILE) continue
+    for (const m of (ctx.files[name].text ?? '').matchAll(PLAN_LINK)) if (m[1] !== own) names.add(m[1])
+  }
+  const mine = normalizeText(ctx.direction ?? '')
   const gaps = []
   for (const name of names) {
-    let other
-    try { other = fs.readFileSync(path.join(plansAbs, name, INJECT_FILE), 'utf8') } catch { continue }
-    const items = directionItems(directionBody(parseInject(other, name)))
+    const read = (file) => { try { return fs.readFileSync(path.join(path.dirname(dir), name, file), 'utf8') } catch { return null } }
+    const items = directionItems(sectionBody(read(SPEC_FILE), DIRECTION_SECTION) ?? sectionBody(read(INJECT_FILE), DIRECTION_SECTION))
     if (items.length === 0 || mine.includes(normalizeText(name))) continue
     const missing = items.filter((item) => !mine.includes(item.key))
     if (missing.length > 0) gaps.push({ name, missing })
   }
   return gaps
 }
-function columnText(heading, lines) {
-  return [`## ${heading}`, ...lines].join('\n')
-}
 
+// --- plan folder shape ---------------------------------------------------------------
+// How the folder is written: over-long lines, text under an old status.md head, a moved head, rows and
+// files a finished task left behind. `render` prints them for whoever checks the folder; no hook injects
+// them, and nothing blocks.
 function localDate(now = new Date()) {
   const two = (n) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
 }
 
-// Length limits warn, never block: a warning line names the column, its size and the limit.
-function lengthWarnings(ctx) {
-  const out = []
-  if (!ctx.plan.planRel) return out
-  const warn = (key, label, n, max) => out.push({ key, text: `WORK_CONTEXT_WARN: ${label} ${n}자 — 상한 ${max}` })
-  if (ctx.injectText !== null && !ctx.injectParsed.missing.includes('지시')) {
-    const body = ctx.injectParsed.sections['지시'] ?? ''
-    body.split('\n').filter((line) => line.trim() !== '').forEach((line, i) => {
-      if (line.length > DIRECTIVE_LINE_LIMIT) warn('지시', `지시 ${i + 1}번째 줄`, line.length, DIRECTIVE_LINE_LIMIT)
-      const ended = /\(끝: (\d{4}-\d{2}-\d{2})\)/.exec(line)
-      if (ended && ended[1] < localDate()) out.push({ key: '지시', text: `WORK_CONTEXT_WARN: 지시 ${i + 1}번째 줄 끝난 날 지남(${ended[1]}) — 이번 턴에 걷어 낸다` })
-    })
-    if (body.length > DIRECTIVE_SECTION_LIMIT) warn('지시', '지시 칸', body.length, DIRECTIVE_SECTION_LIMIT)
-  }
-  const direction = ctx.injectText !== null && ctx.injectParsed ? directionBody(ctx.injectParsed) : null
-  if (direction) {
-    direction.split('\n').filter((line) => line.trim() !== '').forEach((line, i) => {
-      if (line.length > DIRECTION_LINE_LIMIT) warn(DIRECTION_SECTION, `방향 ${i + 1}번째 줄`, line.length, DIRECTION_LINE_LIMIT)
-    })
-    if (direction.length > DIRECTION_SECTION_LIMIT) warn(DIRECTION_SECTION, '방향 칸', direction.length, DIRECTION_SECTION_LIMIT)
-  }
-  if (ctx.statusParsed && ctx.statusParsed.errors.length === 0) {
-    for (const message of ctx.statusParsed.warnings) out.push({ key: '지금', text: `WORK_CONTEXT_WARN: ${message}` })
-    if (ctx.statusParsed.format === 'old') {
-      for (const field of OLD_ONLY_FIELDS) {
-        const n = ctx.statusParsed.head[field].length
-        if (n > HEAD_FIELD_LIMIT) warn('지금', field, n, HEAD_FIELD_LIMIT)
-      }
-    } else if (!ctx.planParsed?.now) {
-      out.push({ key: '지금', text: `WORK_CONTEXT_WARN: ${ctx.plan.planRel}/${PLAN_FILE} 에 '지금:' 줄이 없다 — '## 과업' 바로 위에 '지금: <과업 id> — <다음 행동 또는 기다리는 조건>' 한 줄을 둔다` })
-    } else {
-      const n = ctx.planParsed.now.slice('지금:'.length).trim().length
-      if (n > HEAD_FIELD_LIMIT) warn('지금', '지금 줄', n, HEAD_FIELD_LIMIT)
-    }
-  }
-  return out
-}
-
-// --- plan folder shape ---------------------------------------------------------------
-// Three checks on how the folder is written: text under the status.md head, long plan rows, and task
-// cards left behind for finished tasks. They stat tasks/, so only the full injection runs them: never a
-// turn, never a plan-file edit. Each kind is one WARN line with a count and the first few names. Checks
-// on files the folder no longer keeps (design files, evidence links) are gone. Nothing blocks.
 function namesOf(items) {
   const shown = items.slice(0, WARN_NAME_COUNT).join(' · ')
   return items.length > WARN_NAME_COUNT ? `${shown} 외 ${items.length - WARN_NAME_COUNT}` : shown
@@ -855,172 +692,66 @@ function planTaskRows(text) {
   return rows
 }
 
-function structureWarnings(ctx) {
-  if (ctx.structureWarns) return ctx.structureWarns
+function filesUnder(dir, rel = '') {
+  let entries
+  try { entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }) } catch { return [] }
+  return entries.flatMap((entry) => {
+    const at = rel ? `${rel}/${entry.name}` : entry.name
+    return entry.isDirectory() ? filesUnder(dir, at) : [at]
+  }).sort()
+}
+
+function shapeWarnings(ctx) {
   const out = []
-  ctx.structureWarns = out
-  if (!ctx.plan.planRel || !ctx.statusAbs) return out
-  const warn = (kind, count, text) => out.push({ kind, count, text: `WORK_CONTEXT_WARN: ${text}` })
-  const dir = path.dirname(ctx.statusAbs)
-  const body = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed.body : null
-  if (body && body.lines > 0) warn('머리 밑 본문', body.lines, `status.md 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — status.md 는 머리만 둔다`)
+  if (!ctx.plan.planRel || !ctx.head) return out
+  const warn = (text) => out.push(`WORK_CONTEXT_WARN: ${text}`)
+  const over = (label, n, max) => { if (n > max) warn(`${label} ${n}자 — 상한 ${max}`) }
+  const linesOf = (body) => body.split('\n').filter((line) => line.trim() !== '')
+  if (ctx.directives) {
+    linesOf(ctx.directives).forEach((line, i) => {
+      over(`지시 ${i + 1}번째 줄`, line.length, DIRECTIVE_LINE_LIMIT)
+      const ended = /\(끝: (\d{4}-\d{2}-\d{2})\)/.exec(line)
+      if (ended && ended[1] < localDate()) warn(`지시 ${i + 1}번째 줄 끝난 날 지남(${ended[1]}) — 걷어 낸다`)
+    })
+    over('지시 칸', ctx.directives.length, DIRECTIVE_SECTION_LIMIT)
+  }
+  if (ctx.direction) {
+    linesOf(ctx.direction).forEach((line, i) => over(`방향 ${i + 1}번째 줄`, line.length, DIRECTION_LINE_LIMIT))
+    over('방향 칸', ctx.direction.length, DIRECTION_SECTION_LIMIT)
+  }
+  if (ctx.head.errors.length === 0) {
+    for (const message of ctx.head.warnings) warn(message)
+    if (ctx.head.format === 'old') for (const field of OLD_ONLY_FIELDS) over(field, ctx.head.head[field].length, HEAD_FIELD_LIMIT)
+    else if (!ctx.planParsed?.now) warn(`${PLAN_FILE} 에 '지금:' 줄이 없다`)
+    else over('지금 줄', ctx.planParsed.now.slice('지금:'.length).trim().length, HEAD_FIELD_LIMIT)
+    const { body } = ctx.head
+    if (ctx.plan.headFile === STATUS_FILE && body.lines > 0) warn(`${STATUS_FILE} 머리 밑에 본문 ${body.lines}줄(절 제목 ${body.headings} · 표 ${body.tableLines}줄) — 머리만 둔다`)
+  }
   const rows = ctx.planParsed ? ctx.planParsed.rows : []
   const long = rows.filter((row) => row.length > PLAN_ROW_LIMIT)
-  if (long.length > 0) warn('긴 plan 줄', long.length, `plan.md 과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
-  for (const gap of linkedDirectionGaps(ctx)) warn('빠진 방향', gap.missing.length, `이 폴더가 가리키는 ${gap.name} 의 방향 ${gap.missing.length}줄이 이 폴더 방향 칸에 없다 — ${namesOf(gap.missing.map((item) => item.line.slice(2, 40)))}. 옮기거나, 이 일에 걸리지 않으면 방향 칸에 "- ${gap.name}: 걸리지 않음 — <까닭>" 을 적는다`)
-  const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(dir, 'tasks', `${row.id}.md`)))
-  if (leftover.length > 0) warn('남은 카드', leftover.length, `plan.md 에서 끝남인 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
+  if (long.length > 0) warn(`과업 표 ${long.length}줄이 ${PLAN_ROW_LIMIT}자를 넘는다 — ${namesOf(long.map((row) => `${row.id} ${row.length}자`))}`)
+  for (const gap of linkedDirectionGaps(ctx)) warn(`이 폴더가 가리키는 ${gap.name} 의 방향 ${gap.missing.length}줄이 이 폴더 방향 칸에 없다 — ${namesOf(gap.missing.map((item) => item.line.slice(2, 40)))}. 옮기거나, 이 일에 걸리지 않으면 방향 칸에 "- ${gap.name}: 걸리지 않음 — <까닭>" 을 적는다`)
+  if (ctx.plan.headFile === STATUS_FILE) {
+    const leftover = rows.filter((row) => row.done && /^[\w.가-힣-]+$/.test(row.id) && fs.existsSync(path.join(ctx.plan.planAbs, 'tasks', `${row.id}.md`)))
+    if (leftover.length > 0) warn(`끝난 과업의 카드가 남아 있다 ${leftover.length}개 — ${namesOf(leftover.map((row) => `${row.id}.md`))}`)
+    return out
+  }
+  const done = rows.filter((row) => row.done)
+  if (done.length > 0) warn(`끝난 과업 ${done.length}줄이 표에 남아 있다 — ${namesOf(done.map((row) => row.id))}. 줄·반영된 결정·그 과업의 파일을 지우고 '끝난 과업:' 줄에 번호를 적는다`)
+  const written = PLAN_FILES.map((name) => ctx.files[name].text ?? '').join('\n')
+  const loose = filesUnder(ctx.plan.planAbs).filter((rel) => !PLAN_FILES.includes(rel) && !written.includes(path.posix.basename(rel)))
+  if (loose.length > 0) warn(`${PLAN_FILE}·${SPEC_FILE} 가 가리키지 않는 파일 ${loose.length}개 — ${namesOf(loose)}`)
   return out
 }
 
-// The shape warnings as one line, used only when the full text would not fit the host ceiling.
-function groupedShapeLine(shape) {
-  const total = shape.reduce((sum, item) => sum + item.count, 0)
-  return `WORK_CONTEXT_WARN: 계획 폴더 꼴 경고 ${total}건 — ${shape.map((item) => `${item.kind} ${item.count}`).join(' · ')} (render --mode full 로 전부 본다)`
-}
+// --- per-session records ------------------------------------------------------------
+// What each session has seen of the plan folder: a hash per plan file. A turn says once that a file changed
+// since then; a tool call that names the file (an edit, a read, a shell command) counts as having seen it.
+const hashOf = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
 
-function memoryTierWarn(ctx, tier) {
-  if (tier === 1) return 'WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절로 줄였다'
-  if (tier === 2) return 'WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 첫 절의 제목만으로 줄였다'
-  if (tier === 3) return `WORK_CONTEXT_WARN: 호스트 한도에 맞춰 메모리 인덱스를 가리킴 한 줄로 줄였다 — 매번 읽을 줄도 빠졌다. 일을 시작하거나 맡기기 전에 ${ctx.memory.indexRel} 를 연다`
-  return null
-}
-
-const WRITE_RULE_LINE = '적는 법: 사용자 말에 먼저 답한다(첫 도구 호출 전에 한두 줄). 확정·범위 바뀜은 spec, 이 일 동안 계속 지킬 지시(오늘 밤까지처럼 끝나는 날 포함)는 inject 지시 줄에 적는다. 반응·질문·한 번 하고 끝나는 명령은 적지 않는다 — work-context 스킬 4절'
-
-function assembleFull(ctx, { tier: memoryTier = 0, grouped: groupShape = false, splitMemory = false, foldRows = false } = {}) {
-  const columns = []
-  const head = []
-  const warns = []
-  if (ctx.plan.planRel) {
-    head.push(`WORK_CONTEXT full · 계획 폴더: ${ctx.plan.planRel} · checkout: ${ctx.root}`)
-    if (ctx.plan.others.length > 0) head.push(`같은 브랜치의 다른 계획 폴더: ${ctx.plan.others.join(', ')}`)
-    head.push(WRITE_RULE_LINE)
-    columns.push({ label: '목표', text: columnText('목표', planColumnLines(ctx, '목표')) })
-    const direction = directionLines(ctx)
-    if (direction.length > 0) columns.push({ label: DIRECTION_SECTION, text: columnText(DIRECTION_ASK, direction) })
-    columns.push({ label: '지금', text: columnText('지금', planColumnLines(ctx, '지금', { foldRows })) })
-    columns.push({ label: '지시', text: columnText('지시', planColumnLines(ctx, '지시')) })
-    columns.push({ label: '읽을 곳', text: columnText('읽을 곳', planColumnLines(ctx, '읽을 곳')) })
-    warns.push(...lengthWarnings(ctx).map((w) => w.text))
-    const shape = structureWarnings(ctx)
-    warns.push(...(groupShape && shape.length > 0 ? [groupedShapeLine(shape)] : shape.map((item) => item.text)))
-  } else {
-    head.push(`WORK_CONTEXT full · 계획 폴더: 없음 · checkout: ${ctx.root}`)
-    const missing = [`이 브랜치(${ctx.branch})에 맡은 계획 폴더가 없다. 일을 시작하면 work-context 스킬대로 계획 폴더를 만든다.`]
-    const resume = resumeCandidateLines(ctx.root, ctx.settings.plans.directory)
-    if (resume.length > 0) missing.push(...resume, RESUME_ATTACH_LINE)
-    missing.push(...brokenPlanLines(ctx.root, ctx.settings.plans.directory))
-    columns.push({ label: null, text: missing.join('\n') })
-  }
-  if (ctx.settings.intent) {
-    const intent = intentLines(ctx)
-    columns.push({ label: 'intent', text: columnText('운영 결정 인덱스', intent.lines) })
-    warns.push(...intent.warns)
-  }
-  if (ctx.settings.memory && !splitMemory) {
-    const lines = memoryLines(ctx, memoryTier)
-    if (lines === null) return null
-    columns.push({ label: '메모리', text: columnText('메모리 인덱스', lines) })
-    const narrowed = ctx.memoryError ? null : memoryTierWarn(ctx, memoryTier)
-    if (narrowed) warns.push(narrowed)
-  }
-  const bodyChars = columns.reduce((sum, col) => sum + col.text.length, 0)
-  if (bodyChars > MAX_FULL_CHARS) {
-    const sizes = columns.filter((col) => col.label).map((col) => `${col.label} ${col.text.length}`).join(' · ')
-    warns.push(`WORK_CONTEXT_WARN: 전체 ${bodyChars}자 — 상한 ${MAX_FULL_CHARS} · ${sizes}`)
-  }
-  const blocks = [[...head, ...warns].join('\n'), ...columns.map((col) => col.text)]
-  return { blocks, columns, text: blocks.join('\n\n') }
-}
-
-function cutFull(built, keep) {
-  let at = 0
-  const lost = []
-  built.blocks.forEach((block, i) => {
-    const end = at + block.length
-    if (end > keep && i > 0) { const label = built.columns[i - 1].label; if (label) lost.push(at < keep ? `${label}(일부)` : label) }
-    at = end + 2
-  })
-  return `${Array.from(built.text).slice(0, keep).join('')}\n잘림: ${lost.join(', ') || '끝부분'}`
-}
-
-// Every column is always injected, within the host ceiling. Past MAX_FULL_CHARS a WARN line gives each
-// column's size. Past the ceiling the shape warnings are first folded into one line (they are upkeep
-// notices, not what the work reads), then the memory index is narrowed (first section, then a pointer),
-// then the running plan rows become a count, and only then is the text cut, with a note naming what was
-// lost. The goal, the 지금 line and the directives come first, so a cut reaches them only when they alone
-// are over the ceiling.
-// With splitMemory the memory index is left out: the host runs a second hook that carries it as its own
-// string (buildMemoryText), so nothing here has to shrink to make room for it.
-function buildFullText(ctx, { maxChars = HARD_FULL_CHARS, maxEnvelopeBytes = null, splitMemory = false } = {}) {
-  const fits = (text) => text.length <= maxChars && (maxEnvelopeBytes === null || Buffer.byteLength(hookJson('UserPromptSubmit', text), 'utf8') <= maxEnvelopeBytes)
-  const foldable = Boolean(ctx.plan.planRel) && structureWarnings(ctx).length > 1
-  const withMemory = Boolean(ctx.settings.memory) && !splitMemory
-  const rows = ctx.planParsed ? ctx.planParsed.rows.some((row) => row.active) : false
-  const attempts = [{ tier: 0, grouped: false }]
-  if (foldable) attempts.push({ tier: 0, grouped: true })
-  if (withMemory) for (const tier of [1, 2, 3]) attempts.push({ tier, grouped: foldable })
-  if (rows) attempts.push({ tier: withMemory ? 3 : 0, grouped: foldable, foldRows: true })
-  ctx.shapeGrouped = false
-  let last = null
-  for (const attempt of attempts) {
-    const built = assembleFull(ctx, { ...attempt, splitMemory })
-    if (built === null) continue
-    if (fits(built.text)) { ctx.shapeGrouped = attempt.grouped; return built.text }
-    last = built
-    ctx.shapeGrouped = attempt.grouped
-  }
-  let keep = Math.min(maxChars - CUT_NOTE_RESERVE, last.text.length)
-  let cut = cutFull(last, keep)
-  while (!fits(cut) && keep > 0) { keep = Math.floor(keep * 0.97); cut = cutFull(last, keep) }
-  return cut
-}
-
-// The memory index alone, for the hosts that measure each hook's string apart (Claude Code). It narrows by
-// the same tiers as the shared text, but only when the index is too big for a ceiling of its own.
-function buildMemoryText(ctx, { maxChars = HARD_FULL_CHARS } = {}) {
-  const head = `WORK_CONTEXT memory · checkout: ${ctx.root}`
-  let text = ''
-  for (const tier of [0, 1, 2, 3]) {
-    const lines = memoryLines(ctx, tier)
-    if (lines === null) continue
-    const narrowed = ctx.memoryError ? null : memoryTierWarn(ctx, tier)
-    text = [[head, ...(narrowed ? [narrowed] : [])].join('\n'), columnText('메모리 인덱스', lines)].join('\n\n')
-    if (text.length <= maxChars) return text
-  }
-  return `${Array.from(text).slice(0, maxChars - CUT_NOTE_RESERVE).join('')}\n잘림: 메모리(일부)`
-}
-
-// The length and head-shape warnings, as text. A turn repeats them until the files are fixed; nothing
-// else is said on a turn but undelivered check findings.
-function warningText(ctx, skip = []) {
-  return lengthWarnings(ctx).map((w) => w.text).filter((text) => !skip.includes(text)).join('\n')
-}
-
-// --- fingerprint + per-session records -------------------------------------------
-// Per-column fingerprints record what this session was last shown, so post-edit
-// can re-inject only the columns that changed. The 점검 line is left out of the
-// 지금 fingerprint: rewriting it never re-injects the head.
-function hashOf(text) {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
-}
-
-function columnPrints(ctx) {
+function planPrints(ctx) {
   if (!ctx.plan.planRel) return {}
-  return Object.fromEntries(PLAN_COLUMNS.map((key) => [key, hashOf(planColumnLines(ctx, key, { withCheck: false }).join('\n'))]))
-}
-
-// The stage this session was last shown: plan.md's 지금 line for a new head, 지금 단계 for an old one.
-function headState(ctx) {
-  const parsed = ctx.statusParsed && ctx.statusParsed.errors.length === 0 ? ctx.statusParsed : null
-  if (!parsed) return { stage: null }
-  return { stage: parsed.format === 'old' ? (parsed.head['지금 단계'] ?? null) : (ctx.planParsed?.now ?? null) }
-}
-
-function fingerprintOf(ctx) {
-  const prints = columnPrints(ctx)
-  return hashOf(`${ctx.plan.planRel ?? ''}\n${PLAN_COLUMNS.map((key) => prints[key] ?? '').join('\n')}`)
+  return Object.fromEntries(PLAN_FILES.map((name) => [name, ctx.files[name].text === null ? null : hashOf(ctx.files[name].text)]))
 }
 
 function recordDirectory(env = process.env) {
@@ -1036,8 +767,7 @@ function recordPath(sessionId, root, env = process.env) {
 function readRecord(file) {
   try {
     const data = JSON.parse(fs.readFileSync(file, 'utf8'))
-    if (!data || data.version !== RECORD_VERSION || typeof data.fingerprint !== 'string') return null
-    return data
+    return data && data.version === RECORD_VERSION && data.files && typeof data.files === 'object' ? data : null
   } catch { return null }
 }
 
@@ -1051,24 +781,15 @@ function writeRecord(file, data) {
   } catch { /* records never block injection */ }
 }
 
-// A Claude subagent shares its parent's session_id; its own record keeps what it was shown apart
-// from what the parent was shown.
+// A Claude subagent shares its parent's session_id; its own record keeps what it has seen apart from what
+// the parent has.
 function sessionIdOf(input) {
   if (!input || typeof input.session_id !== 'string' || !input.session_id) return null
   return typeof input.agent_id === 'string' && input.agent_id ? `${input.session_id}:${input.agent_id}` : input.session_id
 }
 
-function writeFullRecord(file, input, ctx, extra = {}) {
-  writeRecord(file, { version: RECORD_VERSION, session_id: sessionIdOf(input), root: ctx.root, fingerprint: fingerprintOf(ctx), fields: columnPrints(ctx), head: headState(ctx), plan_folder: ctx.plan.planRel, updated_at: new Date().toISOString(), ...extra })
-}
-
-function sameFile(root, filePath, targetAbs) {
-  const abs = path.isAbsolute(filePath) ? filePath : path.join(root, filePath)
-  try {
-    return fs.realpathSync(abs) === fs.realpathSync(targetAbs)
-  } catch {
-    return path.normalize(abs) === path.normalize(targetAbs)
-  }
+function saveSeen(file, ctx, files) {
+  writeRecord(file, { version: RECORD_VERSION, root: ctx.root, plan_folder: ctx.plan.planRel, files, updated_at: new Date().toISOString() })
 }
 
 // --- hook modes -------------------------------------------------------------------
@@ -1087,9 +808,13 @@ function startDirFromInput(input) {
   return process.cwd()
 }
 
+function readJsonSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
+}
+
 // --- check session files ------------------------------------------------------------
 // A work session and its check session share <git-dir>/work-context/ (outside git, one per worktree):
-//  - session.json   written here at session start: {session_id, transcript_path, host, cwd, at}
+//  - session.json   the work session the check session follows, written here: {session_id, transcript_path, host, pid, cwd, at}
 //  - findings.jsonl appended by the check session, one finding per line: {id, at, kind, severity, plan_rev, text, review?}
 //  - delivered.json written here: {ids: [...], findings_size, findings_mtime_ms, at}. ids are the findings
 //    already injected; the size and time are those of findings.jsonl when every finding in it was injected,
@@ -1132,14 +857,54 @@ function gitDirByWalk(startDir) {
   }
 }
 
-function writeSessionFile(ctx, input, host, env) {
+const SESSION_IDLE_MS = 30 * 60 * 1000
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish', 'env'])
+
+// The process of the agent this hook runs for: the nearest ancestor that is no shell. null when ps cannot tell.
+function hostPid() {
+  let pid = process.ppid
+  for (let depth = 0; depth < 5 && pid > 1; depth++) {
+    let found
+    try {
+      found = /^(\d+)\s+(.+)$/.exec(execFileSync('ps', ['-o', 'ppid=,comm=', '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim())
+    } catch { return null }
+    if (!found) return null
+    if (!SHELLS.has(path.basename(found[2]).replace(/^-/, ''))) return pid
+    pid = Number(found[1])
+  }
+  return null
+}
+
+function isRunning(pid) {
+  try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' }
+}
+const hasEnded = (session) => Number.isInteger(session.pid) && !isRunning(session.pid)
+
+// A worker started in this worktree runs the same hooks as the work session that launched it. The recorded
+// session keeps the file while its process runs and its transcript was written in the last half hour (it was,
+// just now, by the launch); after that, or when /clear replaced it in the same process, a new session takes it.
+function keepsSessionFile(kept, input, pid) {
+  if (kept.session_id === input.session_id || hasEnded(kept)) return false
+  if (input.source === 'clear' && (!Number.isInteger(kept.pid) || kept.pid === pid)) return false
+  try { return Date.now() - fs.statSync(kept.transcript_path).mtimeMs <= SESSION_IDLE_MS } catch { return false }
+}
+
+// At session start; on a turn (ended: true) only when nothing is recorded or the recorded process has ended.
+function writeSessionFile(ctx, input, host, env, { ended = false } = {}) {
   // a subagent shares the session id of the session it serves; the work session's own line stays
   if (isChecker(env) || !input || typeof input.session_id !== 'string' || !input.session_id || input.agent_id) return
   try {
-    writeJsonFile(path.join(absoluteGitDir(ctx.root, { env }), STATE_DIR, SESSION_FILE), {
+    const file = path.join(absoluteGitDir(ctx.root, { env }), STATE_DIR, SESSION_FILE)
+    const read = readJsonSafe(file)
+    const kept = read && typeof read.session_id === 'string' ? read : null
+    if (ended && kept && (kept.session_id === input.session_id || !hasEnded(kept))) return
+    const pid = hostPid()
+    if (!ended && kept && keepsSessionFile(kept, input, pid)) return
+    writeJsonFile(file, {
       session_id: input.session_id,
       transcript_path: typeof input.transcript_path === 'string' && input.transcript_path ? input.transcript_path : null,
       host: host || 'unknown',
+      pid,
       cwd: startDirFromInput(input),
       at: new Date().toISOString(),
     })
@@ -1262,94 +1027,54 @@ function withFindings(parts, { dir, env, maxEnvelopeBytes = null, eventName, max
   return joined(cutOne ?? findingsBlock(chosen, dir))
 }
 
-// What this session has not been shown of the plan folder: all of it when its record knows nothing of this
-// folder; otherwise only the columns that changed, and one line when the 지금 line (지금 단계 in an old
-// head) moved. null when nothing changed.
-const STAGE_CHANGED_LINE = (ctx) => `${ctx.statusParsed?.format === 'old' ? '지금 단계가' : '지금 줄이'} 바뀌었다 — 지시 칸에 끝난 지시가 남았으면 걷어 낸다.`
-function planDelta(ctx, record, opts) {
-  if (!record || !record.fields || typeof record.fields !== 'object' || (record.plan_folder ?? null) !== (ctx.plan.planRel ?? null)) {
-    return { text: buildFullText(ctx, opts), full: true, warns: [] }
-  }
-  if (!ctx.plan.planRel) return null
-  const prints = columnPrints(ctx)
-  const changed = PLAN_COLUMNS.filter((key) => (record.fields[key] ?? (key === DIRECTION_SECTION ? hashOf('') : undefined)) !== prints[key])
-  if (changed.length === 0) return null
-  const now = headState(ctx).stage
-  const before = record.head ? record.head.stage ?? null : null
-  const warns = lengthWarnings(ctx).filter((w) => changed.includes(w.key)).map((w) => w.text)
-  const shown = (key) => {
-    const lines = planColumnLines(ctx, key)
-    if (key !== DIRECTION_SECTION) return columnText(key, lines)
-    return columnText(DIRECTION_ASK, lines.length > 0 ? lines : ['- 없음 (방향 칸을 지웠다)'])
-  }
-  const blocks = [[`WORK_CONTEXT update · 바뀐 칸: ${changed.join(', ')}`, ...warns].join('\n'), ...changed.map(shown)]
-  if (before !== null && now !== null && before !== now) blocks.push(STAGE_CHANGED_LINE(ctx))
-  return { text: blocks.join('\n\n'), full: false, warns }
-}
-
 function stateDirOf(ctx, env) {
   try { return path.join(absoluteGitDir(ctx.root, { env }), STATE_DIR) } catch { return null }
 }
 
-function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false, host = null } = {}) {
+function runSessionStart({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), host = null } = {}) {
   let root = null
   try {
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
     if (!ctx.enabled) return 0
     root = ctx.root
     const sessionId = sessionIdOf(input)
-    if (sessionId) writeFullRecord(recordPath(sessionId, ctx.root, env), input, ctx)
+    if (sessionId) saveSeen(recordPath(sessionId, ctx.root, env), ctx, planPrints(ctx))
     writeSessionFile(ctx, input, host, env)
-    writeStdout(hookJson('SessionStart', buildFullText(ctx, { maxEnvelopeBytes, splitMemory })))
+    writeStdout(hookJson('SessionStart', buildText(ctx)))
   } catch (error) { writeStdout(hookJson('SessionStart', failText(error, root))) }
   return 0
 }
 
-// The memory index as its own hook output. Session start (compact included) always carries it; a turn
-// carries it only for a session that has no record of being shown it. Without a session id a turn says
-// nothing: nothing is repeated every turn. Its record is a file of its own: this hook and the full-text
-// hook run side by side.
-function runMemory({ input, event, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
-  let root = null
-  try {
-    if (event === 'UserPromptSubmit' && isChecker(env)) return 0
-    const sessionId = sessionIdOf(input)
-    if (event === 'UserPromptSubmit' && !sessionId) return 0
-    const ctx = loadContext({ startDir: startDirFromInput(input), env })
-    if (!ctx.enabled || !ctx.settings.memory) return 0
-    root = ctx.root
-    const file = sessionId ? recordPath(`${sessionId}:memory`, ctx.root, env) : null
-    if (event === 'UserPromptSubmit' && file && fs.existsSync(file)) return 0
-    if (file) writeRecord(file, { version: RECORD_VERSION, session_id: sessionId, root: ctx.root, shown: 'memory', updated_at: new Date().toISOString() })
-    writeStdout(hookJson(event, buildMemoryText(ctx)))
-  } catch (error) { writeStdout(hookJson(event, failText(error, root))) }
-  return 0
+// What changed in the plan folder since this session last saw it, as one line, or null. A session with no
+// record only gets one written.
+function planChangeText(ctx, input, env) {
+  const sessionId = sessionIdOf(input)
+  if (!sessionId) return null
+  const file = recordPath(sessionId, ctx.root, env)
+  const before = readRecord(file)
+  const now = planPrints(ctx)
+  const moved = Boolean(before) && (before.plan_folder ?? null) !== ctx.plan.planRel
+  const changed = PLAN_FILES.filter((name) => (before?.files[name] ?? null) !== (now[name] ?? null))
+  if (before && !moved && changed.length === 0) return null
+  saveSeen(file, ctx, now)
+  if (!before || !ctx.plan.planRel) return null
+  if (moved) return [...planLines(ctx), readFirstLine(ctx)].filter(Boolean).join('\n')
+  const left = changed.filter((name) => now[name])
+  return left.length > 0 ? `WORK_CONTEXT · ${ctx.plan.planRel}/ 의 ${left.join(' · ')} 가 이 세션 밖에서 바뀌었다 — 이어 하기 전에 다시 읽는다` : null
 }
 
-// A turn carries no goal and no checklist. It says only what the session has not seen: plan columns
-// changed outside a hooked edit (the whole text for a session never shown this folder), the length and
-// head-shape warnings while they hold, and check findings not injected yet. Otherwise nothing.
-function runTurn({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
+// A turn says only what this session has not seen: a plan file changed from outside, once, and check
+// findings not injected yet. Otherwise nothing.
+function runTurn({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, host = null } = {}) {
   let root = null
   try {
     if (isChecker(env)) return 0
     const ctx = loadContext({ startDir: startDirFromInput(input), env })
     if (!ctx.enabled) return 0
     root = ctx.root
-    const parts = []
-    const sessionId = sessionIdOf(input)
-    let delta = null
-    if (sessionId) {
-      const file = recordPath(sessionId, ctx.root, env)
-      delta = planDelta(ctx, readRecord(file), { maxEnvelopeBytes, splitMemory })
-      if (delta) {
-        writeFullRecord(file, input, ctx)
-        parts.push(delta.text)
-      }
-    }
-    if (!delta || !delta.full) parts.push(warningText(ctx, delta ? delta.warns : []))
-    parts.push(checkerStaleText(stateDirOf(ctx, env)))
-    const text = withFindings(parts, { dir: stateDirOf(ctx, env), env, maxEnvelopeBytes, eventName: 'UserPromptSubmit' })
+    const dir = stateDirOf(ctx, env)
+    writeSessionFile(ctx, input, host, env, { ended: true })
+    const text = withFindings([planChangeText(ctx, input, env), checkerStaleText(dir)], { dir, env, maxEnvelopeBytes, eventName: 'UserPromptSubmit' })
     if (text) writeStdout(hookJson('UserPromptSubmit', text))
   } catch (error) { writeStdout(hookJson('UserPromptSubmit', failText(error, root))) }
   return 0
@@ -1383,11 +1108,10 @@ function collectEditCandidates(toolInput) {
   return candidates
 }
 
-// --- checkpoint commands ----------------------------------------------------------
-// A command is a checkpoint when its command word (not any text inside quotes, heredocs or
-// comments) is one of the listed commands, however it is wrapped: after ; && || | newline, in
-// ( ) { } $( ) `…`, behind if/then/do/time/sudo/env/timeout/nohup, VAR=value, bash|sh -c "…" or
-// bash <script>, and with git's or gh's global options in between (git -C dir push, gh -R o/r pr merge).
+// --- worker launch ----------------------------------------------------------------
+// A command is a launch when its command word (not any text inside quotes, heredocs or comments) is one of
+// the listed commands, however it is wrapped: after ; && || | newline, in ( ) { } $( ) `…`, behind
+// if/then/do/time/sudo/env/timeout/nohup, VAR=value, bash|sh -c "…" or bash <script>.
 function shellCommands(src) {
   const out = []
   let pos = 0
@@ -1533,15 +1257,15 @@ function shellCommandsOf(toolInput) {
   return typeof toolInput.command === 'string' ? shellCommands(toolInput.command) : null
 }
 
-// Only a repository that has opted in can list its own checkpoint commands; find its config by
-// walking up (no git) and read it only when the command is not already a default checkpoint.
-function configuredCheckpoints(startDir, key = 'checkpoints') {
+// Only a repository that has opted in can list its own launch commands; find its config by walking up
+// (no git) and read it only when the command is not already a default one.
+function configuredLaunches(startDir) {
   let dir = path.resolve(startDir)
   for (;;) {
     const file = path.join(dir, CONFIG_FILE)
     if (fs.existsSync(file)) {
       try {
-        const list = JSON.parse(fs.readFileSync(file, 'utf8'))?.[key]?.commands
+        const list = JSON.parse(fs.readFileSync(file, 'utf8'))?.dispatch?.commands
         return Array.isArray(list) && list.every((x) => typeof x === 'string' && x.trim()) ? list.map((x) => x.trim()) : null
       } catch { return null }
     }
@@ -1551,11 +1275,9 @@ function configuredCheckpoints(startDir, key = 'checkpoints') {
   }
 }
 
-// The reminder right after a checkpoint command, or null. Config trouble is already reported by
-// session-start and turn; a shell call stays silent about it.
-function mayMatch(commands, cwd, defaults, key) {
-  if (matchCommands(commands, defaults) !== null) return true
-  const custom = configuredCheckpoints(cwd, key)
+function mayLaunch(commands, cwd) {
+  if (matchCommands(commands, DEFAULT_DISPATCH_COMMANDS) !== null) return true
+  const custom = configuredLaunches(cwd)
   return custom !== null && matchCommands(commands, custom) !== null
 }
 
@@ -1579,95 +1301,67 @@ function briefText(command, commands, cwd) {
   return parts.join('\n')
 }
 
-function missingInBrief(ctx, input, commands, cwd) {
-  if (!ctx.injectParsed) return []
-  return missingDirections(directionItems(directionBody(ctx.injectParsed)), briefText(input?.tool_input?.command, commands, cwd))
-}
-
-function checkpointText({ input, env, commands }) {
+// The 방향 lines a worker launch leaves out of its brief: {ctx, missing}, or null when the command is no
+// launch here, the brief has them all, or anything fails.
+function launchGap({ input, env }) {
   try {
+    const commands = shellCommandsOf(input?.tool_input)
+    if (!commands) return null
     const cwd = startDirFromInput(input)
-    if (!mayMatch(commands, cwd, DEFAULT_CHECKPOINT_COMMANDS, 'checkpoints') && !mayMatch(commands, cwd, DEFAULT_DISPATCH_COMMANDS, 'dispatch')) return null
-    // a possible checkpoint: only now ask git
+    if (!mayLaunch(commands, cwd)) return null
     const settings = loadWorkContextConfig({ repoRoot: cwd, env })
-    if (!settings.enabled || !settings.plans) return null
-    const hit = matchCommands(commands, settings.checkpointCommands)
-    const launch = matchCommands(commands, settings.dispatchCommands)
-    if (!hit && !launch) return null
+    if (!settings.enabled || !settings.plans || !matchCommands(commands, settings.dispatchCommands)) return null
     const ctx = loadContext({ startDir: cwd, env })
-    if (!ctx.plan.planRel) return null
-    const out = []
-    if (hit) {
-      out.push(ctx.statusParsed && ctx.statusParsed.errors.length === 0 && ctx.statusParsed.format === 'new'
-        ? `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(PR 본문). plan.md 의 지금 줄이 지금과 맞는가`
-        : `WORK_CONTEXT checkpoint · ${hit} 직후 — 점검 질문에 한 줄로 답했는가(status.md 머리 점검 줄·PR 본문). status.md 머리의 지금 단계·다음 한 가지가 지금과 맞는가`)
-      out.push(checklistText())
-    }
-    if (launch) {
-      const missing = missingInBrief(ctx, input, commands, cwd)
-      if (missing.length > 0) out.push(`WORK_CONTEXT_WARN: 띄운 일꾼의 지시서에 방향 ${missing.length}줄이 없다 — ${missing.map((item) => item.line).join(' / ')}. 일꾼에게 방향을 메시지로 보내고 카드에도 옮긴다`)
-    }
-    const direction = directionLines(ctx)
-    if (direction.length > 0) out.push(columnText(DIRECTION_ASK, direction))
-    return out.length > 0 ? out.join('\n') : null
+    const missing = ctx.plan.planRel ? missingDirections(directionItems(ctx.direction), briefText(input.tool_input.command, commands, cwd)) : []
+    return missing.length > 0 ? { ctx, missing } : null
   } catch { return null }
 }
 
-// Before a worker launch (Claude Code): a brief that leaves out the plan folder's 방향 lines is denied.
-// No 방향 column, no plan folder, a launch this repository does not list, or any failure lets it through.
+const gapLines = (missing) => missing.map((item) => item.line).join(' / ')
+
+// Before a worker launch (Claude Code): a brief that leaves out a 방향 line is denied.
 function runPreDispatch({ input, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
-  try {
-    if (isChecker(env)) return 0
-    const commands = shellCommandsOf(input && input.tool_input)
-    if (!commands) return 0
-    const cwd = startDirFromInput(input)
-    if (!mayMatch(commands, cwd, DEFAULT_DISPATCH_COMMANDS, 'dispatch')) return 0
-    const settings = loadWorkContextConfig({ repoRoot: cwd, env })
-    if (!settings.enabled || !settings.plans || !matchCommands(commands, settings.dispatchCommands)) return 0
-    const ctx = loadContext({ startDir: cwd, env })
-    if (!ctx.enabled || !ctx.plan.planRel) return 0
-    const missing = missingInBrief(ctx, input, commands, cwd)
-    if (missing.length === 0) return 0
-    const reason = `일꾼 지시서에 계획 폴더(${ctx.plan.planRel})의 방향 ${missing.length}줄이 없다 — ${missing.map((item) => item.line).join(' / ')}. ${DIRECTION_HOW}. 지시서 파일은 명령에 경로로 넘긴다`
-    writeStdout(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`)
-  } catch { /* a hook failure never blocks a launch */ }
+  if (isChecker(env)) return 0
+  const gap = launchGap({ input, env })
+  if (!gap) return 0
+  const reason = `일꾼 지시서에 계획 폴더(${gap.ctx.plan.planRel})의 방향 ${gap.missing.length}줄이 없다 — ${gapLines(gap.missing)}. ${DIRECTION_HOW}. 지시서 파일은 명령에 경로로 넘긴다`
+  writeStdout(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } })}\n`)
   return 0
 }
 
-// An edit of the plan folder's own files: the columns this session has not been shown, or null.
-function planEditText({ input, candidates, env, maxEnvelopeBytes, splitMemory }) {
-  const ctx = loadContext({ startDir: startDirFromInput(input), env })
-  if (!ctx.enabled || !ctx.plan.planRel) return { ctx, text: null }
-  const touches = candidates.some((filePath) => [ctx.injectAbs, ctx.statusAbs, ctx.planMdAbs].some((target) => target && sameFile(ctx.root, filePath, target)))
-  if (!touches) return { ctx, text: null }
-  const sessionId = sessionIdOf(input)
-  const file = sessionId ? recordPath(sessionId, ctx.root, env) : null
-  const delta = planDelta(ctx, file ? readRecord(file) : null, { maxEnvelopeBytes, splitMemory })
-  if (delta && file) writeFullRecord(file, input, ctx)
-  return { ctx, text: delta ? delta.text : null }
+// After a launch, for the hosts that cannot deny one.
+function launchedWithoutDirectionText({ input, env }) {
+  const gap = launchGap({ input, env })
+  return gap ? `WORK_CONTEXT_WARN: 띄운 일꾼의 지시서에 방향 ${gap.missing.length}줄이 없다 — ${gapLines(gap.missing)}. 일꾼에게 방향을 메시지로 보내고 카드에도 옮긴다` : null
 }
 
-// After every tool call. A plan-file edit re-injects what changed, a checkpoint command reminds, and
-// findings not injected yet go out. A call that is none of these ends after two stats of the check files.
-function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null, splitMemory = false } = {}) {
+// A tool call that names a plan file has read or written it: this session has seen that file as it is now.
+function noteSeen({ input, env, names }) {
+  const sessionId = sessionIdOf(input)
+  if (!sessionId) return
+  const ctx = loadContext({ startDir: startDirFromInput(input), env })
+  if (!ctx.enabled) return
+  const file = recordPath(sessionId, ctx.root, env)
+  const before = readRecord(file)
+  const now = planPrints(ctx)
+  const same = Boolean(before) && (before.plan_folder ?? null) === ctx.plan.planRel
+  saveSeen(file, ctx, same ? { ...before.files, ...Object.fromEntries(names.map((name) => [name, now[name] ?? null])) } : now)
+}
+
+// After every tool call. Editing the plan folder, pushing or opening a PR says nothing. What can go out: a
+// warning where the host could not deny (a worker launched without the 방향 lines, a folder closed without a
+// review), a check session that stopped, and findings not injected yet. A call that is none of these ends
+// after two stats of the check files.
+function runPostEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value), maxEnvelopeBytes = null } = {}) {
   const parts = []
-  let root = null
   let dir = null
   try {
-    // A call that edits files (apply_patch text in any shape) is an edit, whatever else it looks like.
     const candidates = collectEditCandidates(input?.tool_input)
-    // Read, Grep and the like carry file paths too: only a path named like a plan file is worth a git call
-    const planNamed = candidates.some((candidate) => [STATUS_FILE, INJECT_FILE, PLAN_FILE].includes(path.basename(candidate)))
-    if (candidates.length === 0) {
-      const commands = shellCommandsOf(input?.tool_input)
-      if (commands) parts.push(checkpointText({ input, env, commands }))
-    } else if (planNamed) {
-      const { ctx, text } = planEditText({ input, candidates, env, maxEnvelopeBytes, splitMemory })
-      root = ctx.enabled ? ctx.root : null
-      parts.push(text)
-      if (!isChecker(env)) parts.push(closedWithoutReviewText(candidates, startDirFromInput(input)))
-    }
-  } catch (error) { parts.push(failText(error, root)) }
+    const said = JSON.stringify(input?.tool_input ?? null)
+    const names = PLAN_FILES.filter((name) => said.includes(name))
+    if (names.length > 0) noteSeen({ input, env, names })
+    if (!isChecker(env)) parts.push(candidates.length === 0 ? launchedWithoutDirectionText({ input, env }) : closedWithoutReviewText(candidates, startDirFromInput(input)))
+  } catch { /* the next session start or turn reports what is wrong with the config or the folder */ }
   try {
     if (!isChecker(env)) {
       const walked = gitDirByWalk(startDirFromInput(input))
@@ -1692,14 +1386,10 @@ const CHECKER_WARNED_FILE = 'checker-warned.json'
 const CHECKER_STALE_MS = 60 * 60 * 1000
 const DONE_LINE = /^상태:\s*끝남/m
 
-function readJsonSafe(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
-}
-
 const checkerAttached = (dir) => Boolean(dir) && (fs.existsSync(path.join(dir, CHECKER_FILE)) || fs.existsSync(path.join(dir, CHECKER_LOCK)))
 
-// The revision on plan.md beside status.md: a string, null when plan.md has no '개정:' line, undefined
-// when there is no plan.md (then the file is no plan folder's status).
+// The revision on the folder's plan.md: a string, null when plan.md has no '개정:' line, undefined when there
+// is no plan.md (then the file is no plan folder's head).
 function planRevisionBeside(statusFile) {
   let text
   try { text = fs.readFileSync(path.join(path.dirname(statusFile), PLAN_FILE), 'utf8') } catch { return undefined }
@@ -1741,20 +1431,28 @@ function editedText(toolInput, current) {
   return text
 }
 
+// Whether a file is a plan folder's head: its status.md, or in a folder without one its plan.md with a
+// `작업 id:` line.
+function isHeadFile(abs, text) {
+  const name = path.basename(abs)
+  return name === STATUS_FILE || (name === PLAN_FILE && headFileOf(path.dirname(abs)) === PLAN_FILE && /^작업 id:/m.test(text))
+}
+
 const CLOSE_HOW = '점검 세션에 그 개정의 완료 검토를 요청하고, watchdog 의 `check-session.mjs reviews --rev <개정>` 이 통과를 낼 때 끝남으로 바꾼다'
 
-// Before an Edit/Write/MultiEdit of a plan folder's status.md: an edit that turns 상태 into 끝남 without a
+// Before an Edit/Write/MultiEdit of a plan folder's head: an edit that turns 상태 into 끝남 without a
 // passing completion review is denied. Anything else, and any failure here, lets the edit through.
 function runPreEdit({ input, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
   try {
     if (isChecker(env)) return 0
     const toolInput = input && input.tool_input
     const target = toolInput && typeof toolInput.file_path === 'string' ? toolInput.file_path : null
-    if (!target || path.basename(target) !== STATUS_FILE) return 0
+    if (!target || ![STATUS_FILE, PLAN_FILE].includes(path.basename(target))) return 0
     const abs = path.resolve(startDirFromInput(input), target)
     let current = ''
     try { current = fs.readFileSync(abs, 'utf8') } catch { current = '' }
-    if (DONE_LINE.test(current) || !DONE_LINE.test(editedText(toolInput, current))) return 0
+    const edited = editedText(toolInput, current)
+    if (DONE_LINE.test(current) || !DONE_LINE.test(edited) || !isHeadFile(abs, edited)) return 0
     const walked = gitDirByWalk(path.dirname(abs))
     const reason = closeBlocker(walked ? path.join(walked, STATE_DIR) : null, abs)
     if (!reason) return 0
@@ -1763,14 +1461,14 @@ function runPreEdit({ input, env = process.env, writeStdout = (value) => process
   return 0
 }
 
-// After an edit (hosts that cannot deny one): the status file now says 끝남 without a passing review.
+// After an edit (hosts that cannot deny one): the head now says 끝남 without a passing review.
 function closedWithoutReviewText(candidates, startDir) {
   for (const candidate of candidates) {
-    if (path.basename(candidate) !== STATUS_FILE) continue
+    if (![STATUS_FILE, PLAN_FILE].includes(path.basename(candidate))) continue
     const abs = path.resolve(startDir, candidate)
     let text = ''
     try { text = fs.readFileSync(abs, 'utf8') } catch { continue }
-    if (!DONE_LINE.test(text)) continue
+    if (!DONE_LINE.test(text) || !isHeadFile(abs, text)) continue
     const walked = gitDirByWalk(path.dirname(abs))
     const reason = closeBlocker(walked ? path.join(walked, STATE_DIR) : null, abs)
     if (reason) return `WORK_CONTEXT_WARN: 완료 검토 통과 없이 상태를 끝남으로 바꿨다 — ${reason}. 상태를 되돌리고 ${CLOSE_HOW}.`
@@ -1794,20 +1492,18 @@ function checkerStaleText(dir, now = Date.now()) {
   return `WORK_CONTEXT_WARN: 점검 세션이 ${Math.round((now - at) / 60000)}분째 점검을 끝내지 않았다(마지막 ${checker.at}) — 점검 세션이 살아 있는지 보고, 닫혔으면 같은 worktree 에 WORK_CONTEXT_ROLE=checker 로 다시 띄운다.`
 }
 
-function runRender({ mode = 'full', cwd = null, env = process.env, writeStdout = (value) => process.stdout.write(value), writeStderr = (value) => process.stderr.write(value) } = {}) {
-  if (mode !== 'full' && mode !== 'short') { writeStderr('usage: work-context render --mode full|short --cwd <dir>\n'); return 0 }
+// `render` prints the session-start text; `check-plan` what is off about how the folder is written.
+function runPrint({ command, cwd = null, env = process.env, writeStdout = (value) => process.stdout.write(value) } = {}) {
   let root = null
   try {
     const ctx = loadContext({ startDir: cwd || process.cwd(), env })
     if (!ctx.enabled) return 0
     root = ctx.root
-    // short: what a turn repeats (the warnings), without findings or records
-    const text = mode === 'full' ? buildFullText(ctx) : warningText(ctx)
-    // the injected text may fold the shape warnings into one line; render lists them all
-    const all = mode === 'full' && ctx.shapeGrouped ? `\n\n꼴 경고 전부(주입에는 한 줄로 묶여 들어간다):\n${structureWarnings(ctx).map((item) => item.text).join('\n')}` : ''
-    writeStdout(`${text}${all}\n`)
-  } catch (error) { writeStdout(`${failText(error, root)}\n`) }
-  return 0
+    if (command === 'render') { writeStdout(`${buildText(ctx)}\n`); return 0 }
+    const problems = [...(ctx.head?.errors ?? []), ...shapeWarnings(ctx)]
+    writeStdout(`${problems.length > 0 ? problems.join('\n') : '계획 폴더 꼴 이상 없음'}\n`)
+    return problems.length > 0 ? 1 : 0
+  } catch (error) { writeStdout(`${failText(error, root)}\n`); return command === 'render' ? 0 : 1 }
 }
 
 function runCheckMemory({ project = null, env = process.env, writeStdout = (value) => process.stdout.write(value), writeStderr = (value) => process.stderr.write(value) } = {}) {
@@ -1830,68 +1526,43 @@ function readHookInput(input) {
   return JSON.parse(raw || '{}')
 }
 
+function optionOf(argv, name) {
+  for (let i = 1; i < argv.length; i++) {
+    if (argv[i] === `--${name}` && argv[i + 1]) return argv[i + 1]
+    if (argv[i].startsWith(`--${name}=`)) return argv[i].slice(name.length + 3)
+  }
+  return null
+}
+
+const USAGE = 'usage: work-context <session-start|turn|post-edit> [--host claude|codex|muse] | <pre-edit|pre-dispatch> | <render|check-plan> [--cwd <dir>] | check-memory [--project <dir>]\n'
+const HOOKS = Object.freeze({ 'session-start': ['SessionStart', runSessionStart], turn: ['UserPromptSubmit', runTurn], 'post-edit': ['PostToolUse', runPostEdit] })
+const PRINTS = Object.freeze({ render: 'cwd', 'check-plan': 'cwd', 'check-memory': 'project' })
+const GUARDS = Object.freeze({ 'pre-edit': runPreEdit, 'pre-dispatch': runPreDispatch })
+
 function runCli({ argv = process.argv.slice(2), env = process.env, input, writeStdout, writeStderr, maxEnvelopeBytes = null } = {}) {
   const out = writeStdout || ((value) => process.stdout.write(value))
   const err = writeStderr || ((value) => process.stderr.write(value))
   const command = argv[0]
-  const usage = 'usage: work-context <session-start|turn|post-edit|pre-edit|pre-dispatch|session-start-memory|turn-memory|render|check-memory> [--split-memory] [--host claude|codex|muse] [--mode full|short] [--cwd <dir>] [--project <dir>]\n'
-  const MEMORY_EVENTS = { 'session-start-memory': 'SessionStart', 'turn-memory': 'UserPromptSubmit' }
-  try {
-    if (command === 'render') {
-      let mode = 'full'
-      let cwd = null
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--mode' && argv[i + 1]) mode = argv[++i]
-        else if (argv[i] === '--cwd' && argv[i + 1]) cwd = argv[++i]
-        else if (argv[i].startsWith('--mode=')) mode = argv[i].slice('--mode='.length)
-        else if (argv[i].startsWith('--cwd=')) cwd = argv[i].slice('--cwd='.length)
-        else throw new Error(`invalid argument ${argv[i]}`)
-      }
-      return runRender({ mode, cwd, env, writeStdout: out, writeStderr: err })
-    }
-    if (command === 'check-memory') {
-      let project = null
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--project' && argv[i + 1]) project = argv[++i]
-        else if (argv[i].startsWith('--project=')) project = argv[i].slice('--project='.length)
-        else throw new Error(`invalid argument ${argv[i]}`)
-      }
-      return runCheckMemory({ project, env, writeStdout: out, writeStderr: err })
-    }
-    if (command === 'pre-dispatch') {
-      let payload = null
-      try { payload = readHookInput(input) } catch { return 0 }
-      return runPreDispatch({ input: payload, env, writeStdout: out })
-    }
-    if (command === 'pre-edit') {
-      let payload = null
-      try { payload = readHookInput(input) } catch { return 0 }
-      return runPreEdit({ input: payload, env, writeStdout: out })
-    }
-    if (command === 'session-start' || command === 'turn' || command === 'post-edit' || MEMORY_EVENTS[command]) {
+  if (PRINTS[command]) {
+    const value = optionOf(argv, PRINTS[command])
+    if (argv.length > 1 && value === null) { err(USAGE); return 2 }
+    return command === 'check-memory' ? runCheckMemory({ project: value, env, writeStdout: out, writeStderr: err }) : runPrint({ command, cwd: value, env, writeStdout: out })
+  }
+  if (GUARDS[command]) {
+    // a guard whose input cannot be read lets the call through
+    try { return GUARDS[command]({ input: readHookInput(input), env, writeStdout: out }) } catch { return 0 }
+  }
+  if (HOOKS[command]) {
+    const [eventName, run] = HOOKS[command]
+    try {
       const payload = readHookInput(input)
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('hook input must be an object')
-      if (MEMORY_EVENTS[command]) return runMemory({ input: payload, event: MEMORY_EVENTS[command], env, writeStdout: out })
-      const splitMemory = argv.slice(1).includes('--split-memory')
-      const hostAt = argv.indexOf('--host')
-      const host = hostAt > 0 && argv[hostAt + 1] ? argv[hostAt + 1] : null
-      if (command === 'session-start') return runSessionStart({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory, host })
-      if (command === 'turn') return runTurn({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
-      return runPostEdit({ input: payload, env, writeStdout: out, maxEnvelopeBytes, splitMemory })
-    }
-    err(usage)
-    return 0
-  } catch (error) {
-    if (command === 'render') { out(`${failText(error)}\n`); return 0 }
-    if (command === 'session-start') { out(hookJson('SessionStart', failText(error))); return 0 }
-    if (command === 'turn') { out(hookJson('UserPromptSubmit', failText(error))); return 0 }
-    if (command === 'post-edit') { out(hookJson('PostToolUse', failText(error))); return 0 }
-    if (MEMORY_EVENTS[command]) { out(hookJson(MEMORY_EVENTS[command], failText(error))); return 0 }
-    if (command === 'check-memory') { err(usage); return 2 }
-    err(usage)
-    return 0
+      return run({ input: payload, env, writeStdout: out, maxEnvelopeBytes, host: optionOf(argv, 'host') })
+    } catch (error) { out(hookJson(eventName, failText(error))); return 0 }
   }
+  err(USAGE)
+  return 0
 }
 
-module.exports = { MAX_FULL_CHARS, HARD_FULL_CHARS, DEFAULT_CHECKPOINT_COMMANDS, checklistText, STATUS_FIELDS, INJECT_SECTIONS, loadWorkContextConfig, parseStatusHead, parseInject, parseIntentFile, idLabel, loadIntentLedger, loadMemoryIndex, inspectMemoryIndex, resolveActivePlan, loadContext, buildFullText, buildMemoryText, warningText, parsePlan, gitDirByWalk, fingerprintOf, recordDirectory, recordPath, readRecord, runSessionStart, runMemory, runTurn, runPostEdit, runRender, runCheckMemory, runPreEdit, runPreDispatch, directionItems, missingDirections, DEFAULT_DISPATCH_COMMANDS, runCli }
+module.exports = { HARD_FULL_CHARS, STATUS_FIELDS, NEW_STATUS_FIELDS, DEFAULT_DISPATCH_COMMANDS, loadWorkContextConfig, parseStatusHead, parsePlan, parseIntentFile, loadIntentLedger, inspectMemoryIndex, resolveActivePlan, loadContext, buildText, shapeWarnings, gitDirByWalk, recordPath, readRecord, directionItems, missingDirections, runCli }
 if (require.main === module) process.exitCode = runCli()
