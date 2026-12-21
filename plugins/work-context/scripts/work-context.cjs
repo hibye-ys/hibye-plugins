@@ -511,6 +511,12 @@ const READ_NOTES = Object.freeze({
   two: [[PLAN_FILE, '지금·지시·과업'], [SPEC_FILE, '목표·방향·범위, 결정은 필요할 때']],
   four: [[INJECT_FILE, '목표·방향·지시'], [PLAN_FILE, '과업'], [SPEC_FILE, '결정이 필요할 때']],
 })
+// Without this line a session that never opens the skill obeys a standing directive but leaves it unwritten.
+function recordLine(ctx) {
+  if (!ctx.plan.planRel) return null
+  const directives = ctx.plan.headFile === STATUS_FILE ? INJECT_FILE : PLAN_FILE
+  return `사용자가 계속 지킬 지시(끝나는 날이 있는 것도)를 주면 그 턴에 ${directives} 지시 칸에, 결정은 ${SPEC_FILE} 에 적는다 — work-context 스킬 4절`
+}
 const WORKER_LINE = '지시서를 받은 일꾼이면 계획 폴더 대신 지시서를 읽고 그 일만 한다.'
 
 function readFirstLine(ctx) {
@@ -563,7 +569,7 @@ function readWhenLines(ctx) {
   ]
   const groups = new Map()
   for (const { when, file } of items) groups.set(when, [...(groups.get(when) ?? []), file])
-  return [...failed, ...(groups.size > 0 ? ['이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다', ...[...groups].map(([when, files]) => `- ${when}: ${files.join(' · ')}`)] : [])]
+  return [...failed, ...(groups.size > 0 ? ['이번 일에 맞는 줄의 파일을 시작하기 전에 읽고, 맞지 않는 줄의 파일은 열지 않는다', ...[...groups].map(([when, files]) => `- ${when}: ${files.join(' · ')}`)] : [])]
 }
 
 function openPlanLines(ctx) {
@@ -596,7 +602,7 @@ function planLines(ctx) {
 // The whole session-start text: paths and when to read them, never a body.
 function buildText(ctx) {
   const blocks = [
-    [...planLines(ctx), readFirstLine(ctx), ctx.plan.planRel ? WORKER_LINE : null].filter(Boolean).join('\n'),
+    [...planLines(ctx), readFirstLine(ctx), recordLine(ctx), ctx.plan.planRel ? WORKER_LINE : null].filter(Boolean).join('\n'),
     readWhenLines(ctx).join('\n'),
   ].filter(Boolean)
   const text = blocks.join('\n\n')

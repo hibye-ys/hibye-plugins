@@ -26,9 +26,10 @@ test('session start gives the task, the 지금 line and paths — no goal, direc
         `WORK_CONTEXT · 작업 FIX-1 · 진행 · ${PLAN_REL}/`,
         NOW,
         `먼저 읽는다(대화가 요약된 뒤에도 다시): ${first}, docs/memory/MEMORY.md(매번 지킬 것)`,
+        `사용자가 계속 지킬 지시(끝나는 날이 있는 것도)를 주면 그 턴에 ${shape === 'two' ? 'plan.md' : 'inject.md'} 지시 칸에, 결정은 spec.md 에 적는다 — work-context 스킬 4절`,
         '지시서를 받은 일꾼이면 계획 폴더 대신 지시서를 읽고 그 일만 한다.',
         '',
-        '이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다',
+        '이번 일에 맞는 줄의 파일을 시작하기 전에 읽고, 맞지 않는 줄의 파일은 열지 않는다',
         '- 코드를 고칠 때: intent/engineering.md',
         '- 작업 전에 읽는다: intent/work.md · docs/memory/index/testing.md',
       ].join('\n'), source)
@@ -50,7 +51,7 @@ test('an old six-line head gives its own stage; a long 지금 line is cut; a mis
 test('no plan folder: one line, the unfinished folders by name, the folders whose head does not parse, and the read list', (t) => {
   const repo = makeRepo(t, { plan: false })
   const bare = start(repo, sid('bare'))
-  assert.equal(bare, ['WORK_CONTEXT · 이 브랜치(fixture-branch)에 맡은 계획 폴더가 없다 — 여러 단계로 이어지는 일이면 work-context 스킬대로 만든다', '먼저 읽는다(대화가 요약된 뒤에도 다시): docs/memory/MEMORY.md(매번 지킬 것)', '', '이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다', '- 작업 전에 읽는다: intent/work.md'].join('\n'))
+  assert.equal(bare, ['WORK_CONTEXT · 이 브랜치(fixture-branch)에 맡은 계획 폴더가 없다 — 여러 단계로 이어지는 일이면 work-context 스킬대로 만든다', '먼저 읽는다(대화가 요약된 뒤에도 다시): docs/memory/MEMORY.md(매번 지킬 것)', '', '이번 일에 맞는 줄의 파일을 시작하기 전에 읽고, 맞지 않는 줄의 파일은 열지 않는다', '- 작업 전에 읽는다: intent/work.md'].join('\n'))
   writePlan(repo.root, '2026-11-24-100000-a', { branch: 'other', id: 'PLAN-A' })
   writePlan(repo.root, '2026-11-24-110000-b', { branch: 'other', id: 'PLAN-B', status: '끝남' })
   writePlan(repo.root, '2026-11-24-120000-typo', { branch: 'fixture-branch', id: 'PLAN-C', status: '모름' })
@@ -76,7 +77,7 @@ test('no config prints nothing on any hook; a broken config says so at session s
 
 test('operating decisions and memory are each optional, and an unreadable one is named', (t) => {
   const plans = makeRepo(t, { config: { schema_version: 1, plans: { directory: 'docs/plans' }, memory: false, intent: false } })
-  assert.equal(start(plans, sid('plans')).split('\n').length, 4)
+  assert.equal(start(plans, sid('plans')).split('\n').length, 5)
   const repo = makeRepo(t)
   fs.rmSync(path.join(repo.root, 'docs/memory/MEMORY.md'))
   assert.match(start(repo, sid('nomem')), /docs\/memory\/MEMORY\.md 를 읽을 수 없다/)

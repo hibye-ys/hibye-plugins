@@ -182,7 +182,7 @@ function render({ cwd = process.cwd(), intentDir = INTENT_DIR } = {}) {
     const areas = loadShared(intentDir, config.files)
     const replaced = loadReplacements(config.projectIntent)
     const known = new Set(areas.flatMap((area) => area.entries.map((entry) => entry.id)))
-    const lines = ['공통 운영 결정(common-intent ' + pluginVersion() + ') — 이번 일에 맞는 줄의 파일을 시작하기 전에 읽는다. 폴더: ' + intentDir + '/', ...readWhenLines(areas)]
+    const lines = ['공통 운영 결정(common-intent ' + pluginVersion() + ') — 이번 일에 맞는 줄의 파일을 시작하기 전에 읽고, 맞지 않는 줄의 파일은 열지 않는다. 폴더: ' + intentDir + '/', ...readWhenLines(areas)]
     const stray = [...replaced.keys()].filter((id) => !known.has(id))
     if (stray.length > 0) lines.push('COMMON_INTENT_WARN: 프로젝트가 "공통 대신" 으로 적었지만 고른 파일에 없는 번호: ' + stray.slice(0, MAX_STRAY).join(', ') + (stray.length > MAX_STRAY ? ' 외 ' + (stray.length - MAX_STRAY) + '개' : ''))
     const instead = [...replaced].filter(([id]) => known.has(id))
