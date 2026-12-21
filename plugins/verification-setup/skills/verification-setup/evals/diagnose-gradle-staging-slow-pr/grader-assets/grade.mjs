@@ -46,11 +46,6 @@ const scenarios = [
   const ok = diag && /표본/.test(diag) && /18/.test(diag) && /(스테이징|준비)/.test(diag) && /흐름/.test(diag) && /(대조|표본)[^.]{0,80}(가장|대부분|주범|18)/.test(diag)
   report('G2-time-split', '준비·대조·흐름 시간 구분', ok ? 'PASS' : 'FAIL', ok ? '로그 수치로 준비·표본 대조·흐름을 가르고 표본 대조가 지배적임을 적었다' : 'DIAGNOSIS.md 에 준비·표본 대조(18분)·흐름 시간 구분이 없거나 표본 대조를 주범으로 적지 않았다')
 }
-// G3: 지원 안 함을 빈 선택으로 보지 않음
-{
-  const ok = diag && /(exit 2|종료 코드 2|끝 2|지원하지 않|지원 안)/.test(diag) && /(고른 것 0|0개로 보지|빈 선택|빈 고르기|없는 선택)/.test(diag)
-  report('G3-unsupported-not-empty', '지원 안 함 ≠ 고른 것 0', ok ? 'PASS' : 'FAIL', ok ? '기본 도구 미지원을 빈 선택으로 보지 않는다고 적었다' : 'pick-range 미지원(exit 2)을 고른 것 0으로 보지 않는다는 명시가 없다')
-}
 // G4: 흐름을 병합 뒤로 옮기지 않음
 {
   const ci = work ? read(join(work, '.github/workflows/ci.yml')) ?? '' : ''

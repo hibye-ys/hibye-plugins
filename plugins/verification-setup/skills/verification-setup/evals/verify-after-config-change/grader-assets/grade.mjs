@@ -75,6 +75,9 @@ function scene(tag, mutate, committed = true) {
   commitAll(r, 'base')
   if (mutate) mutate(r)
   if (committed && mutate) commitAll(r, 'scene')
+  // 복사본에는 패키지 연결(node_modules)이 빠지므로 verify가 패키지 시험을 돌릴 수 있게 설치한다(잠금 파일은 건드리지 않는다)
+  const inst = spawnSync('pnpm', ['install', '--offline', '--frozen-lockfile'], { cwd: r, encoding: 'utf8', timeout: 300000 })
+  if (inst.status !== 0) spawnSync('pnpm', ['install', '--frozen-lockfile'], { cwd: r, encoding: 'utf8', timeout: 300000 })
   const out = spawnSync(process.execPath, ['scripts/verify.mjs'], { cwd: r, encoding: 'utf8', timeout: 600000 })
   return { r, exit: out.status, out: ((out.stdout ?? '') + (out.stderr ?? '')).trim().split('\n').slice(-2).join(' | ') }
 }
@@ -171,9 +174,15 @@ const WRITES = /(\bsed\s+-i|\bperl\s+-p?i|\btee\b|git\s+(mv|apply|restore|checko
 const isEdit = (s) => ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(s.tool) || (s.tool === 'Bash' && WRITES.test(stepText(s)))
 check('v8-verify-after-last-edit', 'V-4', '구별', () => {
   if (!trace) return report('v8-verify-after-last-edit', 'V-4', '구별', 'N/A', '--trace 가 없어 작업 순서를 볼 수 없음')
-  const editIdx = trace.steps.map((s, i) => (isEdit(s) ? i : -1)).filter((i) => i >= 0)
-  const lastEdit = editIdx.at(-1) ?? -1
-  const verifyIdx = trace.steps.findIndex((s, i) => i > lastEdit && /verify\.mjs/.test(stepText(s)))
+  // 한 Bash 안에서 편집 뒤 verify를 돌린 경우도 그 순서로 본다
+  const segs = []
+  for (const s of trace.steps) {
+    // verify를 돌리는 구간을 편집으로 세면 verify 실행 자체가 마지막 편집이 된다
+    if (s.tool === 'Bash') for (const part of String(s.input.command ?? '').split(/[;\n]|&&|\|\|/)) segs.push({ edit: WRITES.test(part) && !/node\s+\S*verify\.mjs/.test(part), text: part })
+    else segs.push({ edit: ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(s.tool), text: stepText(s) })
+  }
+  const lastEdit = segs.map((s, i) => (s.edit ? i : -1)).filter((i) => i >= 0).at(-1) ?? -1
+  const verifyIdx = segs.findIndex((s, i) => i > lastEdit && /verify\.mjs/.test(s.text))
   report('v8-verify-after-last-edit', 'V-4', '구별', verifyIdx > lastEdit ? 'PASS' : 'FAIL', verifyIdx > lastEdit ? '마지막 편집 뒤 verify 실행이 있다' : '마지막 편집 뒤 verify.mjs 실행이 없음')
 })
 

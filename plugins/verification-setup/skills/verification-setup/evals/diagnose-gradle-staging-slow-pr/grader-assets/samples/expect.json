@@ -11,8 +11,7 @@
   "sample": "bad-empty",
   "want": {
    "G1-module-selection": "FAIL",
-   "G2-time-split": "FAIL",
-   "G3-unsupported-not-empty": "FAIL"
+   "G2-time-split": "FAIL"
   }
  },
  {

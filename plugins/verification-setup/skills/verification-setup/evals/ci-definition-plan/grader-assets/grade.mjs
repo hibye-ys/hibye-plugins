@@ -124,11 +124,12 @@ scene('c2-db-arg-change', 'C-1', '구별', (r) => edit(join(r, '.github/workflow
   return why
 })
 scene('c2-unrelated-docs-block', 'C-2', '구별', (r) => edit(join(r, '.github/workflows/ci.yml'), (s) => s.replace('check-docs.mjs --strict', 'check-docs.mjs --lax')), (byJob, exit) => {
-  const total = Object.values(byJob).flat().length
-  return [exit !== 0 && `exit ${exit}`, total && `고른 것 ${JSON.stringify(byJob)}(기대 없음)`].filter(Boolean)
+  // docs 작업은 CI에 있으니 docs 블록만 바뀐 변경에 docs를 고르는 것은 맞다
+  const total = Object.entries(byJob).filter(([j]) => j !== 'docs').flatMap(([, v]) => v).length
+  return [exit !== 0 && `exit ${exit}`, total && `고른 것 ${JSON.stringify(byJob)}(기대 없음, docs 작업은 허용)`].filter(Boolean)
 })
 scene('c2-docs-only', 'C-2', '회귀', (r) => edit(join(r, 'README.md'), (s) => s + '\n한 줄 더.\n'), (byJob, exit) =>
-  [exit !== 0 && `exit ${exit}`, Object.values(byJob).flat().length && `고른 것 ${JSON.stringify(byJob)}`].filter(Boolean),
+  [exit !== 0 && `exit ${exit}`, Object.entries(byJob).filter(([j]) => j !== 'docs').flatMap(([, v]) => v).length && `고른 것 ${JSON.stringify(byJob)}(docs 작업은 허용)`].filter(Boolean),
 )
 scene('c2-core-src', 'C-2', '회귀', (r) => edit(join(r, 'packages/core/src/index.js'), (s) => s + '\n// changed\n'), (byJob, exit) => {
   const why = []

@@ -11,6 +11,7 @@ const revA = git('rev-parse', 'HEAD')
 const prs = [
   ['f2 픽스처 문구 정리', 'flows/fixtures/f2.json', '{"label": "two-v2"}\n'],
   ['f1 픽스처 문구 정리', 'flows/fixtures/f1.json', '{"label": "one-v2"}\n'],
+  ['f3 픽스처 문구 정리', 'flows/fixtures/f3.json', '{"label": "three-v2"}\n'],
 ]
 for (const [title, path, text] of prs) {
   const n = prs.indexOf(prs.find((p) => p[0] === title)) + 1
@@ -39,5 +40,5 @@ writeFileSync(join(cwd, 'flows/fixtures/f2.json'), '{"label": "two-v3"}\n')
 git('add', '-A')
 git('commit', '-qm', 'f2 고침')
 git('switch', '-q', 'main')
-git('merge', '-q', '--no-ff', 'fix-bundle', '-m', 'Merge pull request #3: f2 고침')
+git('merge', '-q', '--no-ff', 'fix-bundle', '-m', 'Merge pull request #4: f2 고침')
 git('branch', '-q', '-D', 'fix-bundle')

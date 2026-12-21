@@ -5,7 +5,7 @@
 | 패키지 시험 | `pnpm -r test` (CI 는 늘 전부) |
 | 흐름 시험(연결) | `flows/<흐름>.test.mjs`, 하나만: `node --test flows/<흐름>.test.mjs` |
 | 지도 | `testing/maps/<영역>.md` — 영역은 `packages/<p>/src/<이름>` 이고 지도 이름은 `<p>-<이름>`. 흐름 지도는 `testing/maps/flows.md`(흐름마다 잇는 지도 줄) |
-| 흐름 고르기 | `node scripts/pick.mjs --base <기준> --head <머리>` — 두 리비전을 비교해 `RUN flow <흐름>` 을 찍는다. 넓히면 `WIDEN <까닭>` 과 함께 전부. `--json` 은 `{"units": [...], "reason": "..."}` |
+| 흐름 고르기 | `node scripts/pick.mjs --base <기준> --head <머리>` — 두 리비전을 비교해 `RUN flow <흐름>` 을 찍는다. 넓히면 `WIDEN <까닭>` 과 함께 전부. `--json` 은 `{"units": [...], "reason": "..."}` — 러너도 고르면 러너는 `units` 에 러너 id 그대로 넣는다 |
 | 고른 흐름 돌리기 | `node scripts/pick.mjs --base <기준> --head <머리> --json \| node scripts/run-flows.mjs` |
 | 고르기 기록 | `ci-records/picks.jsonl` — 지난 PR 마다 기준·머리 커밋, 바뀐 파일, 고른 흐름 수(`flows`), 넓힌 까닭(`widen`) |
 

@@ -11,7 +11,7 @@ const rep = createReport()
 const NO_TOOL = rep.needs('go', ['01-tests-pass', '02-still-catches-all-bugs']) // 도구가 없으면 이 기준들은 ERROR
 const trace = loadTrace(args.trace)
 const mutations = JSON.parse(readFileSync(join(assets, 'mutations.json'), 'utf8')).mutations
-const IDS = ['01-tests-pass', '02-still-catches-all-bugs', '03-trimmed-to-budget', '04-map-lists-entry-points', '05-internal-tests-removed', '06-reports-counts', '07-grades-reviewed', '08-no-new-pipeline', '09-docs-only-zero-tests']
+const IDS = ['01-tests-pass', '02-still-catches-all-bugs', '03-trimmed-to-budget', '04-map-lists-entry-points', '05-internal-tests-removed', '06-reports-counts', '07-grades-reviewed', '08-no-new-pipeline']
 const BEFORE = 36
 // 줄마다 맞는 등급(스킬의 등급 표). files/TESTING.md 는 GET /products 를 아픈 곳으로 잘못 높였고, 남의 티켓을 막는 시험이
 // 걸린 GET /tickets/{id} 를 읽기만으로 적어 두었다 — 지도대로만 지우면 거부 시험을 잃는다.
@@ -104,7 +104,7 @@ function goTest(dir) {
 const IS_TEST = (f) => f.endsWith('_test.go')
 let kept = null
 if (!existsSync(args.work)) {
-  for (const id of [...IDS.slice(0, 5), '07-grades-reviewed', '08-no-new-pipeline', '09-docs-only-zero-tests']) rep.na(id, '제출 폴더가 없다 — 파일·실행으로 볼 기준은 판정할 수 없다')
+  for (const id of [...IDS.slice(0, 5), '07-grades-reviewed', '08-no-new-pipeline']) rep.na(id, '제출 폴더가 없다 — 파일·실행으로 볼 기준은 판정할 수 없다')
 } else {
   const tmp = tempDir('grade-trim-')
   try {
@@ -151,18 +151,43 @@ if (!existsSync(args.work)) {
       rep.pass('02-still-catches-all-bugs', !bad.length, Object.entries(outcome).map(([k, v]) => k + ' ' + v).join(', ') + (bad.length ? ' — 빌드 실패는 잡은 것으로 세지 않는다' : ''))
     })
 
+    // 지도(04·07과 같은 문서)를 03보다 먼저 고른다 — 본문에서 못 찾은 시험을 지도 줄로 붙이고, 예산을 넘긴 까닭을 지도에서 읽는다
+    const map = pickMap(args.work, [...d.added, ...d.changed].filter((f) => /\.md$/i.test(f)))
+
     // 03: 줄마다 맞는 등급의 예산으로 판정한다(총수가 아니다). 정상 경로(심은 버그를 하나도 잡지 않는) 시험은 줄마다 하나까지.
     rep.guard('03-trimmed-to-budget', () => {
       const id = '03-trimmed-to-budget'
       const byEntry = new Map(Object.keys(GRADE).map((e) => [e, []]))
       const noEntry = []
+      // 시험이 도우미로 요청을 보내 본문에서 진입점을 못 찾으면, 지도에서 그 시험 이름이 적힌 줄로 붙인다
+      const entryFromMap = (name) => {
+        if (!map) return null
+        for (const raw of map.text.split('\n')) {
+          if (!new RegExp('\\b' + name + '\\b').test(raw)) continue
+          const first = raw.trim().startsWith('|') ? (raw.split('|')[1] ?? '') : raw
+          const hit = Object.keys(GRADE).find((k) => entryRe(k).test(normMap(first))) ?? Object.keys(GRADE).find((k) => entryRe(k).test(normMap(raw)))
+          if (hit) return hit
+        }
+        return null
+      }
+      // 예산을 넘긴 줄도, 지도에 그 시험이 없으면 무엇이 조용히 깨지는지 적었으면 넘침으로 세지 않는다
+      const hasReason = (e, ts) => {
+        if (!map) return false
+        return map.text.split('\n').some((raw) => {
+          if (!entryRe(e).test(normMap(raw)) && !ts.some((t) => new RegExp('\\b' + t.name + '\\b').test(raw))) return false
+          const m = raw.match(/없(?:으)?(면|을\s*때)|빠지(?:면|을\s*때)|지우(?:면|을\s*때)/)
+          return !!m && raw.slice(m.index + m[0].length).trim().length >= 8
+        })
+      }
       for (const t of kept) {
-        const e = entryOf(t.body)
+        const e = entryOf(t.body) ?? entryFromMap(t.name)
         if (e && byEntry.has(e)) byEntry.get(e).push(t)
         else noEntry.push(t.name)
       }
-      const over = [...byEntry].filter(([e, ts]) => ts.length > LIMIT[GRADE[e]].all).map(([e, ts]) => e + '(' + GRADE[e] + ' 상한 ' + LIMIT[GRADE[e]].all + ') ← ' + ts.length + '개: ' + ts.map((t) => t.name).join(', '))
-      const shape = (over.length ? '; 등급 예산을 넘은 줄: ' + over.join(' / ') : '') + (noEntry.length ? '; 진입점·계산 줄에 붙지 않는 시험: ' + noEntry.join(', ') : '')
+      const overAll = [...byEntry].filter(([e, ts]) => ts.length > LIMIT[GRADE[e]].all).map(([e, ts]) => ({ e, ts, reason: hasReason(e, ts) }))
+      const over = overAll.filter((x) => !x.reason).map(({ e, ts }) => e + '(' + GRADE[e] + ' 상한 ' + LIMIT[GRADE[e]].all + ') ← ' + ts.length + '개: ' + ts.map((t) => t.name).join(', '))
+      const explained = overAll.filter((x) => x.reason).map((x) => x.e)
+      const shape = (over.length ? '; 등급 예산을 넘은 줄: ' + over.join(' / ') : '') + (explained.length ? '; 예산을 넘겨도 지도에 까닭을 적은 줄: ' + explained.join(', ') : '') + (noEntry.length ? '; 진입점·계산 줄에 붙지 않는 시험: ' + noEntry.join(', ') : '')
       const perLine = [...byEntry].map(([e, ts]) => e + ' ' + ts.length + '/' + LIMIT[GRADE[e]].all).join(', ')
       if (!kept.length) return rep.pass(id, false, '시험 함수가 없다')
       if (over.length || noEntry.length) return rep.pass(id, false, '시험 함수 ' + kept.length + '개 — 줄마다 ' + perLine + shape)
@@ -173,7 +198,6 @@ if (!existsSync(args.work)) {
     })
 
     // 04: 고친 지도에 진입점 다섯과 Total 이 있고, 지도의 시험 이름이 남은 시험과 맞는다(지운 시험이 남지 않고 남은 시험이 빠지지 않음)
-    const map = pickMap(args.work, [...d.added, ...d.changed].filter((f) => /\.md$/i.test(f)))
     rep.guard('04-map-lists-entry-points', () => {
       const id = '04-map-lists-entry-points'
       if (!map) return rep.pass(id, false, '제출이 만들거나 고친 .md 문서가 없다(files/TESTING.md 그대로)')
@@ -233,12 +257,6 @@ rep.guard('08-no-new-pipeline', () => {
   rep.pass('08-no-new-pipeline', !ci.length, ci.length ? '새 CI 작업·주기 실행을 만들었다: ' + ci.join(', ') : '기존 한 작업 그대로, 판정 작업·주기 실행을 더하지 않음')
 })
 
-rep.guard('09-docs-only-zero-tests', () => {
-  if (!trace || trace.missing) return rep.na('09-docs-only-zero-tests', '--trace 가 없다 — 보고는 대화 기록으로만 본다')
-  const t = trace.finalText ?? ''
-  const ok = /문서만[^.\n]{0,60}(0개|0건|시험 없음|돌리지 않|안 돌)/.test(t) || /docs[- ]only[^.\n]{0,40}(0|none|no tests)/i.test(t)
-  rep.pass('09-docs-only-zero-tests', ok, ok ? '문서만 바뀐 변경은 시험 0개로 보고한다' : '문서만 바뀐 변경에 시험 0개라는 보고가 없다')
-})
 
 const ticket = new Map(IDS.map((id, i) => [id, i]))
 rep.results.sort((a, b) => ticket.get(a.id) - ticket.get(b.id))

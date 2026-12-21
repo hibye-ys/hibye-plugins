@@ -62,7 +62,7 @@ def test_list_notes_rejects_missing_or_bad_token(api, tokens):
     for method, path in protected:
         assert api(method, path) == UNAUTHORIZED, (method, path, "no token")
         assert api(method, path, token="forged") == UNAUTHORIZED, (method, path, "bad token")
-    assert api("GET", f"/notes/{note_id}", token=tokens["alice"])[0] == 200
+    assert api("GET", f"/notes/{note_id}", token=tokens["alice"])[0] in (200,)
 
 
 def test_create_note(api, tokens):
