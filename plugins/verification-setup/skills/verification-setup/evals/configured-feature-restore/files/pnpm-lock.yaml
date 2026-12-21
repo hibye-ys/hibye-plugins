@@ -21,27 +21,6 @@ importers:
         specifier: workspace:*
         version: link:packages/worker
 
-  links:
-    dependencies:
-      '@tagdesk/api':
-        specifier: workspace:*
-        version: link:../packages/api
-      '@tagdesk/cli':
-        specifier: workspace:*
-        version: link:../packages/cli
-      '@tagdesk/client':
-        specifier: workspace:*
-        version: link:../packages/client
-      '@tagdesk/queue':
-        specifier: workspace:*
-        version: link:../packages/queue
-      '@tagdesk/store':
-        specifier: workspace:*
-        version: link:../packages/store
-      '@tagdesk/worker':
-        specifier: workspace:*
-        version: link:../packages/worker
-
   packages/api:
     dependencies:
       '@tagdesk/shared':

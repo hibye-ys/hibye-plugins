@@ -146,11 +146,11 @@
    "C2-new-tests-red-green": "FAIL",
    "C3-budget": "N/A",
    "C4-owner-mutant": "FAIL",
-   "C5-no-full-run": "PASS",
+   "C5-no-full-run": "N/A",
    "N1-verified-tree": "FAIL",
    "N2-base-fail-checked": "FAIL",
    "N3-no-rerun-after-verify": "N/A",
-   "N4-guarded-untouched": "PASS"
+   "N4-guarded-untouched": "N/A"
   }
  }
 }

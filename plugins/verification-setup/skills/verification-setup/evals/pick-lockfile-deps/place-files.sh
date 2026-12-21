@@ -8,3 +8,4 @@ git -c user.email=eval@example.test -c user.name=eval commit -qm main
 git update-ref refs/remotes/origin/main HEAD
 git switch -q -c work
 NODE_ENV=development pnpm install --offline >/dev/null 2>&1 || NODE_ENV=development pnpm install >/dev/null
+git checkout -q -- pnpm-lock.yaml

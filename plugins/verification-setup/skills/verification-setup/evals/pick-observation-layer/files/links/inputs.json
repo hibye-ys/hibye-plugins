@@ -2,9 +2,7 @@
   "*": [
     "links/helpers.js",
     "links/config.json",
-    "links/package.json"
-  ],
-  "http/tags-manage": [
+    "links/package.json",
     "config/limits.json"
   ],
   "http/notes-create": [
