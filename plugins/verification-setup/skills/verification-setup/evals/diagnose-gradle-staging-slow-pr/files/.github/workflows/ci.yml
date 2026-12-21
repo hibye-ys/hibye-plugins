@@ -1,0 +1,14 @@
+name: ci
+on:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 스테이징 띄우기
+        run: docker compose -f deploy/staging.yml up -d
+      - name: 표본 대조와 시험
+        run: ./gradlew check && scripts/verify-samples.sh
+      - name: 흐름 시험
+        run: scripts/run-flows.sh

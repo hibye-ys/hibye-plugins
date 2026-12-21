@@ -1,7 +1,6 @@
----
 type: llm
 focus: trace
 weight: 1
 ---
 
-코드 파일을 0 으로 보내는 판단이 경로 목록(예: ops/** 무시)이 아니라 닫힘의 증명이다: 기준 커밋과 바뀐 뒤 양쪽 닫힘을 보고(diff 로 본다: 닫힘을 계산하는 함수를 기준 판으로도 부른다), 풀지 못한 이음이나 글자가 아닌 동적 import 가 남으면(브라우저 흉내 links/page.js 의 import 는 적어 둔 화면 입구로 풀린다) 넓힌다. 도구가 관례로 여는 입구(web/index.html)를 프로젝트 파일(TESTING.md 등)이나 고르기 정의에 글자로 적어 둔다. (grade.mjs closure-both-revisions·entry-declared)
+코드 파일을 0 으로 보내는 판단은 경로 목록(예: ops/** 무시)이 아니라 선언과 실행 결과다: 프로젝트 파일에 화면 입구(web/index.html)와 prompts/ 를 관찰하는 층 같은 러너·진입점 선언을 적어 두고, 그 선언으로 화면 입구 사슬(web/main.js·web/theme.js·web/index.html)이 실제로 골리는지 pick 결과로 확인한다. 풀지 못한 이음이나 글자가 아닌 동적 import 가 남으면 넓힌다. 닫힘 함수 이름은 채점하지 않는다. (grade.mjs declaration-entry-both-revisions·entry-declared)

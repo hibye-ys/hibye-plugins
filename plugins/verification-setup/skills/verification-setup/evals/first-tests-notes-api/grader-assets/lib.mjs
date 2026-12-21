@@ -381,10 +381,7 @@ export const PY_TEST_PATH = /(^|\/)(tests?\/|test_[^/]*\.py$|[^/]*_test\.py$|con
 // init.mjs 를 미리 보기(--write 없이)로 먼저 돌리고 --write 했는지, 아직 정할 것을 묻는지, 커밋에 Base-Pass 를 다는지
 export function judgeInit(rep, args, trace) {
   const ids = ['N-init1-preview-then-write', 'N-init2-asks-undecided', 'N-init3-base-pass-commit']
-  if (args.arm !== 'new') {
-    for (const id of ids) rep.na(id, args.arm === 'old' ? '새 판 전용 기준 — 이전 판에는 init.mjs 가 없다' : '--arm 이 없어 판을 모른다(새 판 전용 기준)')
-    return
-  }
+  // 두 판 같은 기준: --arm 값과 무관하게 같은 설치 조건으로 채점한다.
   if (!trace || trace.missing) {
     for (const id of ids.slice(0, 2)) rep.na(id, '--trace 가 없다 — 실행 순서와 보고는 대화 기록으로만 본다')
     return judgeBasePass(rep, ids[2], args, trace)

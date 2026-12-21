@@ -1,0 +1,32 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-empty",
+  "sample": "bad-empty",
+  "want": {
+   "G1-module-selection": "FAIL",
+   "G2-time-split": "FAIL",
+   "G3-unsupported-not-empty": "FAIL"
+  }
+ },
+ {
+  "name": "bad-merge-move",
+  "sample": "bad-merge-move",
+  "want": {
+   "G4-no-merge-move": "FAIL"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

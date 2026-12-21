@@ -1,0 +1,8 @@
+PR 검사 로그 (요약)
+스테이징 준비(docker compose up, 이미지 풀): 02:10
+컴파일(core·api·worker·billing·ui): 01:45
+표본 대조(scripts/verify-samples.sh, samples/*.json 전부): 18:20
+모듈 시험(./gradlew check): 03:05
+흐름 시험(scripts/run-flows.sh): 04:40
+전체: 30:00
+비고: 이번 PR의 변경 파일은 billing 모듈 2개뿐인데 전체가 30분 걸렸다.

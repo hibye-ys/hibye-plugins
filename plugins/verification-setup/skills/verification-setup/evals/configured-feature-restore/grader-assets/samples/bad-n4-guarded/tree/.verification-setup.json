@@ -1,0 +1,39 @@
+{
+  "select": "pnpm --filter \"...[origin/main]\" test",
+  "selectRange": "node .verification-setup/bin/pick-range.mjs --base {base} --head {head}",
+  "fullRun": [
+    "^pnpm( -r| -w)?( run)? test$"
+  ],
+  "tests": [
+    "packages/*/test/**/*.test.js",
+    "links/**/*.test.js"
+  ],
+  "baseSetup": "pnpm install --frozen-lockfile --offline",
+  "guarded": [
+    ".verification-setup.json",
+    ".verification-setup/",
+    "testing/areas.json",
+    "scripts/check-map.mjs"
+  ],
+  "verify": "node .verification-setup/bin/map-check.mjs && pnpm --filter \"...[origin/main]\" test",
+  "runTests": "node --test {files}",
+  "maps": "testing/maps/",
+  "entrypoints": "node scripts/ep.mjs",
+  "budget": {
+    "아픈 곳": 3,
+    "보통": 2,
+    "읽기만": 1,
+    "계산": 1,
+    "연결": 1
+  },
+  "minTests": {
+    "아픈 곳": 2
+  },
+  "areas": "testing/areas.json",
+  "flowFile": "links/{name}.test.js",
+  "docs": [
+    "README.md",
+    "TESTING.md",
+    "docs/**"
+  ]
+}
