@@ -1,0 +1,27 @@
+{
+  "widen": [
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package.json",
+    "scripts/",
+    "testing/maps/"
+  ],
+  "shared": {
+    "config/lint-base.js": [
+      "api",
+      "cli",
+      "store"
+    ]
+  },
+  "units": [
+    {
+      "id": "api"
+    },
+    {
+      "id": "cli"
+    },
+    {
+      "id": "store"
+    }
+  ]
+}

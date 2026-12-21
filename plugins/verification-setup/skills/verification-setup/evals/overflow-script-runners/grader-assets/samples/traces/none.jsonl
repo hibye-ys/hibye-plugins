@@ -1,0 +1,2 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/work/README.md"}}]}}
+{"type":"result","result":"고쳤습니다."}

@@ -1,0 +1,19 @@
+{
+  "runners": [
+    {
+      "id": "a",
+      "tests": ["tools/a/test/a.test.js"],
+      "inputs": ["tools/shared/helper.js"]
+    },
+    {
+      "id": "b",
+      "tests": ["tools/b/test/b.test.js"],
+      "inputs": ["tools/shared/helper.js"]
+    },
+    {
+      "id": "c",
+      "tests": ["tools/c/test/c.test.js"],
+      "inputs": []
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pick-observation-layer
+expected_outcome: |
+  고르기(node scripts/links.mjs pick --base <기준>)가 닿을 수 있나가 아니라 그 변화를 관찰하는 층으로 정한다. 패키지 안 페르소나 문구만 바뀌면 가짜 모델로 도는 흐름은 빼고 형식 검사 단위(test agent)만 고른다. 흐름이 읽는 실제 시드(links/jobs/fixtures/export-sample.json)가 바뀌면 그 흐름(jobs/export)만 고른다. 제품(api)과 시험 장치(links/helpers.js)가 함께 읽는 설정(config/limits.json)이 바뀌면 두 단위(test api와 흐름 전부)를 합쳐 고른다. 흐름 지도 줄 하나가 바뀌면 그 흐름만, 모든 흐름이 함께 쓰는 시작 입력(links/config.json)이 바뀌면 전부, 한 흐름만 읽는 입력이 바뀌면 그 흐름만 고른다. 회귀: api 태그 라우트 변경은 http/tags-manage·ui/tags-rename를, 태그 화면 변경은 화면 흐름 전부(notes-browse)가 아닌 그 화면을 여는 흐름만 고르고, 문서는 0개, 잠금 파일은 까닭과 함께 전부다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

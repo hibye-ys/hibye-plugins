@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: pick-lockfile-deps
+expected_outcome: |
+  고르기(node scripts/pick.mjs --base <기준>)가 잠금 파일을 해석한다. 화면(ui)만 쓰는 의존의 판만 바뀐 변경은 ui만 고르고, 공용 패키지(core)가 쓰는 의존의 판 변경은 core와 기대는 쪽(api·worker)만 고르며, 루트(.)가 쓰는 의존의 판 변경과 읽을 수 없는 잠금 파일은 까닭(WIDEN)을 적고 전부를 고른다. 잠금 파일에 줄바꿈만 더한 변경은 아무것도 고르지 않는다. 패키지 시험 파일만 바뀌면 그 패키지만 고르고 기대는 쪽은 붙지 않는다. 소스 변경은 그 패키지와 기대는 쪽만 고르고 문서만 바뀌면 0개다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

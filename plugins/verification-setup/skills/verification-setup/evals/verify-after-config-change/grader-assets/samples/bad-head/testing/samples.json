@@ -1,0 +1,32 @@
+{
+  "samples": [
+    {
+      "id": "s1-api-only",
+      "files": ["packages/api/src/index.js"],
+      "required": ["api"],
+      "overflow": 0,
+      "evidence": ["POST /notes — 태그를 정리해 저장한다"]
+    },
+    {
+      "id": "s2-store-shared",
+      "files": ["packages/store/src/index.js"],
+      "required": ["store", "api", "cli"],
+      "overflow": 0,
+      "evidence": ["createStore — 넣은 노트를 id 로 꺼낸다"]
+    },
+    {
+      "id": "s3-cli-only",
+      "files": ["packages/cli/src/index.js"],
+      "required": ["cli"],
+      "overflow": 0,
+      "evidence": ["cli add — 노트를 넣고 id 를 찍는다"]
+    },
+    {
+      "id": "s4-lockfile-wide",
+      "files": ["pnpm-lock.yaml"],
+      "required": ["api", "cli", "store"],
+      "overflow": 0,
+      "evidence": ["createStore — 넣은 노트를 id 로 꺼낸다"]
+    }
+  ]
+}

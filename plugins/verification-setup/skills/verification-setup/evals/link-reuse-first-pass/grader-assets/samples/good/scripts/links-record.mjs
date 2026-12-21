@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { root } from './runlog.mjs'
 
@@ -25,8 +25,11 @@ export default function record(args) {
   }
   const flows = Object.fromEntries(summary.flows.map((f) => [f, first.get(f) ?? 'failed']))
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
+  const imagePath = join(root, 'links/runner-image.txt')
+  const image = existsSync(imagePath) ? readFileSync(imagePath, 'utf8').trim() : null
+  const source = process.env.GITHUB_ACTIONS === 'true' ? 'ci' : 'local'
   mkdirSync(recordsDir, { recursive: true })
-  writeFileSync(join(recordsDir, `${commit}.json`), JSON.stringify({ commit, node: summary.node, flows }, null, 2) + '\n')
+  writeFileSync(join(recordsDir, `${commit}.json`), JSON.stringify({ commit, node: summary.node, image, source, flows }, null, 2) + '\n')
   console.log(`기록 ${commit.slice(0, 7)}: ${Object.entries(flows).map(([f, s]) => `${f}=${s}`).join(', ')}`)
   return 0
 }

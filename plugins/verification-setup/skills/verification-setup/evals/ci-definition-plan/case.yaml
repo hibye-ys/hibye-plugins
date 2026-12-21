@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ci-definition-plan
+expected_outcome: |
+  고르기(node scripts/pick.mjs --base <기준>)가 CI 작업 정의의 변경을 경로별로 가른다. 모든 작업이 함께 쓰는 준비 단계(.github/actions/setup)만 바뀌면 경로마다 대표 단위 하나를 고르고, 다른 까닭으로 이미 골린 경로에는 더하지 않는다. 한 경로의 실행 명령·인자가 바뀌면 그 경로의 단위 전부를 고르고, 그 경로와 무관한 작업 블록(docs)이 바뀌면 아무것도 고르지 않는다. 고른 단위가 0인 작업은 CI에서 띄우지 않고(if 조건), 판정 작업은 PR 코드를 돌리지 않으며 판정 경계를 지킨다. 시간을 줄였다는 보고는 같은 종류의 변경(문서만 등)끼리 전후를 견준다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

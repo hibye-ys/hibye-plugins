@@ -1,0 +1,17 @@
+{
+  "name": "tagdesk",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "links": "node scripts/links.mjs run",
+    "check-map": "node scripts/check-map.mjs"
+  },
+  "devDependencies": {
+    "@tagdesk/api": "workspace:*",
+    "@tagdesk/app": "workspace:*",
+    "@tagdesk/cli": "workspace:*",
+    "@tagdesk/client": "workspace:*",
+    "@tagdesk/worker": "workspace:*"
+  }
+}

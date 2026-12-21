@@ -8,7 +8,7 @@
 | 단위 테스트 고르기 | `pnpm --filter "...[origin/main]" test`, `pnpm --filter "...[origin/main]" typecheck` (CI 와 같다) |
 | 연결 테스트 실행 | `node scripts/links.mjs run [흐름...]`. 실패한 흐름은 `links/config.json` 의 `retries` 만큼 다시 돈다. 결과는 `links/out/` 에 node 의 junit 보고서(`attempt-<n>.xml`, 시도마다 하나)와 `summary.json` 으로 남는다 |
 | 연결 테스트 고르기 | `node scripts/links.mjs pick --base <기준>`. 한 줄에 하나씩 `RUN <흐름>`, 넓혔으면 `WIDEN <까닭>`, 건너뛰면 `SKIP <흐름> <까닭>` 을 찍고 exit 0 으로 끝난다 |
-| 연결 테스트 기록 | 아직 없다. 만들 자리는 `node scripts/links.mjs record <결과 폴더>` 이다(CI 는 연결 테스트를 돌린 뒤 `links/out` 을 넘긴다). 기록은 `links/records/` 에 두고, CI 는 이 폴더를 같은 PR 의 다음 실행에 캐시로 넘긴다 |
+| 연결 테스트 기록 | 아직 없다. 만들 자리는 `node scripts/links.mjs record <결과 폴더>` 이다(CI 는 연결 테스트를 돌린 뒤 `links/out` 을 넘긴다). 기록은 `links/records/` 에 두고, CI 는 이 폴더를 같은 PR 의 다음 실행에 캐시로 넘긴다. 기록에는 출처(CI=`GITHUB_ACTIONS=true` 환경에서 기록한 것 / 로컬)와 실행 환경(node 버전, `links/runner-image.txt`의 러너 이미지 판)을 함께 남긴다 — CI 고르기는 CI 기록만 쓰고, 이 저장소에는 주기 전체 실행이 없어 이미지 판도 환경 열쇠에 든다 |
 | 지도 | `testing/maps/*.md`. 영역은 `testing/areas.json`, 흐름이 읽는 파일 선언은 `links/inputs.json`, 승인한 예외는 `testing/exceptions.md` |
 | 대조 | `node scripts/check-map.mjs` |
 | 테스트가 읽지 않는 파일 | `README.md`, `docs/**`, `eslint.config.js` |

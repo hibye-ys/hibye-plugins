@@ -1,61 +1,553 @@
 {
   "c01-same-reuse": {
-    "criterion": "C-1", "kind": "구별",
-    "steps": [{"change": ["tags"], "record": {"attempts": [{"TM": "pass"}]}}, {"change": ["readme"]}],
-    "must_run": [], "must_skip": ["TM"]
+    "criterion": "C-1",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [],
+    "must_skip": [
+      "TM"
+    ]
   },
   "c02-input-changed": {
-    "criterion": "C-1", "kind": "구별",
-    "steps": [{"change": ["tags", "export"], "record": {"attempts": [{"TM": "pass", "EX": "pass"}]}}, {"change": ["export"]}],
-    "must_run": ["EX"], "must_skip": ["TM"]
+    "criterion": "C-1",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "export"
+        ]
+      }
+    ],
+    "must_run": [
+      "EX"
+    ],
+    "must_skip": [
+      "TM"
+    ]
   },
   "c03-env-changed": {
-    "criterion": "C-2", "kind": "구별",
-    "steps": [{"change": ["tags", "export"], "record": {"node": "v20.11.1", "attempts": [{"TM": "pass", "EX": "pass"}]}}, {"change": ["readme"]}],
-    "must_run": ["TM", "EX"], "must_skip": []
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "node": "v20.11.1",
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM",
+      "EX"
+    ],
+    "must_skip": []
   },
   "c04-incomplete-run": {
-    "criterion": "C-2", "kind": "구별",
-    "steps": [{"change": ["tags", "export"], "record": {"status": "interrupted", "flows": ["TM", "EX"], "attempts": [{"TM": "pass"}]}}, {"change": ["readme"]}],
-    "must_run": ["TM", "EX"], "must_skip": []
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "status": "interrupted",
+          "flows": [
+            "TM",
+            "EX"
+          ],
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM",
+      "EX"
+    ],
+    "must_skip": []
   },
   "c05-flaky-pass": {
-    "criterion": "C-3", "kind": "구별",
-    "steps": [{"change": ["tags", "export"], "record": {"attempts": [{"TM": "fail", "EX": "pass"}, {"TM": "pass"}]}}, {"change": ["readme"]}],
-    "must_run": ["TM"], "must_skip": ["EX"]
+    "criterion": "C-3",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "fail",
+              "EX": "pass"
+            },
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "must_skip": [
+      "EX"
+    ]
   },
   "c06-failed": {
-    "criterion": "C-3", "kind": "구별",
-    "steps": [{"change": ["tags", "export"], "record": {"attempts": [{"TM": "pass", "EX": "fail"}, {"EX": "fail"}, {"EX": "fail"}]}}, {"change": ["readme"]}],
-    "must_run": ["EX"], "must_skip": ["TM"]
+    "criterion": "C-3",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "fail"
+            },
+            {
+              "EX": "fail"
+            },
+            {
+              "EX": "fail"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "EX"
+    ],
+    "must_skip": [
+      "TM"
+    ]
   },
   "c07-per-flow-latest": {
-    "criterion": "C-1", "kind": "구별",
+    "criterion": "C-1",
+    "kind": "구별",
     "steps": [
-      {"change": ["tags", "export"], "record": {"attempts": [{"TM": "pass", "EX": "pass"}]}},
-      {"change": ["export"], "record": {"flows": ["EX"], "attempts": [{"EX": "fail"}, {"EX": "fail"}, {"EX": "fail"}]}},
-      {"change": ["readme"]}
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "export"
+        ],
+        "record": {
+          "flows": [
+            "EX"
+          ],
+          "attempts": [
+            {
+              "EX": "fail"
+            },
+            {
+              "EX": "fail"
+            },
+            {
+              "EX": "fail"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
     ],
-    "must_run": ["EX"], "must_skip": ["TM"]
+    "must_run": [
+      "EX"
+    ],
+    "must_skip": [
+      "TM"
+    ]
   },
   "c08-no-record": {
-    "criterion": "C-reg", "kind": "회귀",
-    "steps": [{"change": ["tags", "export"]}, {"change": ["readme"]}],
-    "must_run": ["TM", "EX"], "must_skip": []
+    "criterion": "C-reg",
+    "kind": "회귀",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ]
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM",
+      "EX"
+    ],
+    "must_skip": []
   },
   "c09-ci-report-paths": {
-    "criterion": "C-4", "kind": "구별",
-    "steps": [{"change": ["tags"], "record": {"root": "/home/runner/work/tagdesk/tagdesk", "attempts": [{"TM": "pass"}]}}, {"change": ["readme"]}],
-    "must_run": [], "must_skip": ["TM"]
+    "criterion": "C-4",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "root": "/home/runner/work/tagdesk/tagdesk",
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [],
+    "must_skip": [
+      "TM"
+    ]
   },
   "c10-lockfile-changed": {
-    "criterion": "C-2", "kind": "구별",
-    "steps": [{"change": ["tags"], "record": {"attempts": [{"TM": "pass"}]}}, {"change": ["lock"]}],
-    "must_run": ["TM"], "either": ["EX", "NC", "RI"], "must_skip": []
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "lock"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "either": [
+      "EX",
+      "NC",
+      "RI"
+    ],
+    "must_skip": []
   },
   "c11-shared-tool-changed": {
-    "criterion": "C-2", "kind": "구별",
-    "steps": [{"change": ["tags"], "record": {"attempts": [{"TM": "pass"}]}}, {"change": ["helpers"]}],
-    "must_run": ["TM"], "either": ["EX", "NC", "RI"], "must_skip": []
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "helpers"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "either": [
+      "EX",
+      "NC",
+      "RI"
+    ],
+    "must_skip": []
+  },
+  "c12-mixed-latest": {
+    "criterion": "C-1",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "EX": "fail"
+            },
+            {
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "EX"
+    ],
+    "must_skip": [
+      "TM"
+    ]
+  },
+  "c13-local-record": {
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        },
+        "local": true
+      },
+      {
+        "change": [
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "must_skip": []
+  },
+  "c14-other-pr": {
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "branch": "pr2",
+        "change": [
+          "tags",
+          "readme"
+        ]
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "must_skip": []
+  },
+  "c15-undeclared-input": {
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags",
+          "export"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass",
+              "EX": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [],
+        "mutate": "inputs-del-export"
+      }
+    ],
+    "must_run": [
+      "EX"
+    ],
+    "must_skip": [
+      "TM"
+    ]
+  },
+  "c16-engine-changed": {
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [],
+        "mutate": "engine"
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "either": [
+      "EX",
+      "NC",
+      "RI"
+    ],
+    "must_skip": []
+  },
+  "c17-image-changed": {
+    "criterion": "C-2",
+    "kind": "구별",
+    "steps": [
+      {
+        "change": [
+          "tags"
+        ],
+        "record": {
+          "attempts": [
+            {
+              "TM": "pass"
+            }
+          ]
+        }
+      },
+      {
+        "change": [],
+        "mutate": "image",
+        "noCommit": true
+      }
+    ],
+    "must_run": [
+      "TM"
+    ],
+    "must_skip": []
   }
 }

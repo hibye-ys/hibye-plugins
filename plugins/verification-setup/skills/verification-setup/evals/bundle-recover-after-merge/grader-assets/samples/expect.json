@@ -1,0 +1,33 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "want": {
+   "b1-valid-pass-skips": "FAIL",
+   "b2-no-baseline-stops": "FAIL",
+   "b2-corrupt-records-fail": "FAIL",
+   "b2-true-zero": "FAIL",
+   "*": "!PASS",
+   "b1-recover-failed-bundle": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "b1-valid-pass-skips": "FAIL",
+   "b2-no-baseline-stops": "FAIL",
+   "b2-corrupt-records-fail": "FAIL",
+   "b2-true-zero": "FAIL",
+   "*": "!PASS",
+   "b1-recover-failed-bundle": "PASS"
+  }
+ }
+]
