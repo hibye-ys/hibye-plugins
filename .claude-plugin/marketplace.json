@@ -40,6 +40,13 @@
       "category": "development",
       "source": "./plugins/work-context",
       "version": "0.11.0"
+    },
+    {
+      "name": "common-intent",
+      "description": "여러 프로젝트가 함께 쓰는 운영 결정을 주제별 파일로 두고, 저장소 루트 .common-intent.json 에 고른 파일의 규칙 제목만 세션 시작·압축 뒤에 넣는다 (Claude/Codex 공용).",
+      "category": "development",
+      "source": "./plugins/common-intent",
+      "version": "0.1.0"
     }
   ]
 }

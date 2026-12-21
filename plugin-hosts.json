@@ -1,5 +1,6 @@
 {
   "work-context": ["claude", "codex", "muse"],
+  "common-intent": ["claude", "codex"],
   "verification-setup": ["claude", "codex"],
   "skill-feedback": ["claude", "codex"],
   "watchdog": ["claude"],
