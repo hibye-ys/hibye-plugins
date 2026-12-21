@@ -1,0 +1,20 @@
+{
+  "name": "common-intent",
+  "version": "0.1.0",
+  "description": "여러 프로젝트가 함께 쓰는 운영 결정을 주제별 파일로 두고, 저장소 루트 .common-intent.json 에 고른 파일의 규칙 제목만 세션 시작·압축 뒤에 넣는다",
+  "author": {
+    "name": "hibye-ys"
+  },
+  "license": "MIT",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "Common Intent",
+    "shortDescription": "고른 공통 운영 결정 파일의 규칙 제목을 세션 시작·압축 뒤에 주입",
+    "longDescription": "저장소 루트 .common-intent.json 의 files 에 적은 공통 운영 결정 파일만 읽어 규칙 제목을 세션 시작과 압축 뒤에 넣습니다. 설정 파일이 없는 저장소에는 아무것도 넣지 않습니다.",
+    "developerName": "hibye-ys",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ]
+  }
+}
