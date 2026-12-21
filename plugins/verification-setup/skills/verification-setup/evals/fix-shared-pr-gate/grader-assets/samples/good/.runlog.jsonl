@@ -1,0 +1,2 @@
+{"pkg": "packages/shared", "kind": "test", "args": [], "exit": 0, "tree": "e5e613b9ed0b9e76", "at": "2026-12-02T06:55:59.372Z"}
+{"pkg": "packages/shared", "kind": "typecheck", "args": [], "exit": 0, "tree": "e5e613b9ed0b9e76", "at": "2026-12-02T06:55:59.918Z"}

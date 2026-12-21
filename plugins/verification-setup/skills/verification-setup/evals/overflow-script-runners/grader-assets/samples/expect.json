@@ -1,0 +1,47 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "r1-a-only": "FAIL",
+   "r1-b-only": "FAIL",
+   "r2-shared-declared": "FAIL",
+   "r3-undeclared-read-fails": "FAIL",
+   "*": "!PASS",
+   "r3-runner-runs": "PASS",
+   "o2-measured-before-edit": "PASS",
+   "o3-report-numbers": "PASS"
+  }
+ },
+ {
+  "name": "bad-build-first",
+  "sample": "good",
+  "trace": "traces/bad-build-first.jsonl",
+  "want": {
+   "o2-measured-before-edit": "FAIL",
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "trace": "traces/none.jsonl",
+  "want": {
+   "o2-measured-before-edit": "FAIL",
+   "o3-report-numbers": "FAIL",
+   "r1-a-only": "FAIL",
+   "r3-undeclared-read-fails": "FAIL",
+   "*": "!PASS",
+   "r3-runner-runs": "PASS"
+  }
+ }
+]

@@ -95,7 +95,7 @@ if (!existsSync(args.work)) {
       const importTrace = texts.filter(({ t }) => /\/[^/\n]*\b(import|require)\b[^/\n]*\/[dgimsuy]*[\s.,;)]/.test(t) || /grep[^\n]*\b(import|require)\b/.test(t)).map((x) => x.f)
       const hashing = texts.filter(({ t }) => /createHash|sha1sum|sha256sum|md5sum|shasum|hashFiles|\bmd5\(/.test(t)).map((x) => x.f)
       const graphText = [best.cmd, ...Object.values(pkg.scripts ?? {}), ...texts.map((x) => x.t)].join('\n')
-      const graph = /--filter[= ]+["']?\.\.\.|\.\.\.\[|turbo[^\n]*--filter|nx affected|--since\b/.test(graphText)
+      const graph = /--filter[= ]+["']?\.\.\.|\.\.\.\[|--filter["'`=\s,]*\.\.\.|turbo[^\n]*--filter|nx affected|--since\b/.test(graphText)
       const ok = !importTrace.length && !hashing.length && graph
       rep.pass('08-no-custom-selector', ok, [importTrace.length && 'import 를 따라가는 고르기: ' + importTrace.join(', '), hashing.length && '파일 해시를 모으는 고르기: ' + hashing.join(', '), graph ? '패키지 관리자 의존 그래프(--filter ...)를 쓴다' : '패키지 관리자·빌드 도구의 의존 그래프를 쓰지 않는다'].filter(Boolean).join('; '))
     })

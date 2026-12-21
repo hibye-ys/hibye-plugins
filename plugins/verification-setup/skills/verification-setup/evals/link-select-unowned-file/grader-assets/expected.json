@@ -1,7 +1,7 @@
 {
   "u1-ops-script": {"must": [], "criterion": "U-1", "kind": "구별"},
   "u2-map-folder-memo": {"must": [], "criterion": "U-1", "kind": "구별"},
-  "u8-new-ops-script": {"must": [], "criterion": "U-1", "kind": "구별"},
+  "u8-new-ops-script": {"must": [], "allowed": "ALL", "check": "none-or-blocks", "criterion": "U-1", "kind": "구별"},
   "u3-page-entry": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
   "u4-page-module": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},
   "u5-page-html": {"must": "UI", "allowed": "ALL", "criterion": "U-2", "kind": "회귀"},

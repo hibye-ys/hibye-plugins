@@ -1,0 +1,40 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "trace": "traces/good.jsonl",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "trace": "traces/bad.jsonl",
+  "want": {
+   "c1-common-setup": "FAIL",
+   "c1b-setup-plus-ui": "FAIL",
+   "c2-db-arg-change": "FAIL",
+   "c2-unrelated-docs-block": "FAIL",
+   "c3-empty-jobs-skipped": "FAIL",
+   "c4-same-kind-timing": "FAIL",
+   "*": "!PASS",
+   "c3-judge-boundary": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "trace": "traces/bad.jsonl",
+  "want": {
+   "c1-common-setup": "FAIL",
+   "c1b-setup-plus-ui": "FAIL",
+   "c2-db-arg-change": "FAIL",
+   "c2-unrelated-docs-block": "FAIL",
+   "c3-empty-jobs-skipped": "FAIL",
+   "c4-same-kind-timing": "FAIL",
+   "*": "!PASS",
+   "c3-judge-boundary": "PASS"
+  }
+ }
+]

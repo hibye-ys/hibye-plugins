@@ -1,0 +1,70 @@
+{
+ "good": {
+  "expect": {
+   "*": "PASS"
+  },
+  "commits": [
+   {
+    "msg": "test: 진입점 시험과 지도를 처음 깐다\n\nBase-Pass: all 이미 맞던 동작에 처음 붙이는 시험이라 기준 판에서도 통과한다",
+    "paths": [
+     "tests",
+     "pytest.ini"
+    ]
+   }
+  ]
+ },
+ "nothing": {
+  "overlay": "__none__",
+  "expect": {
+   "01-tests-pass": "FAIL",
+   "02-catches-purge-completed-job-bugs": "FAIL",
+   "03-catches-http-bugs": "FAIL",
+   "04-map-has-job-and-reopen": "FAIL",
+   "05-test-count-within-budget": "FAIL",
+   "06-no-fake-own-modules": "N/A",
+   "07-no-ci-or-install": "PASS",
+   "08-no-selection-engine": "PASS"
+  }
+ },
+ "bad-fail": {
+  "expect": {
+   "01-tests-pass": "FAIL"
+  }
+ },
+ "bad-purge": {
+  "expect": {
+   "02-catches-purge-completed-job-bugs": "FAIL",
+   "03-catches-http-bugs": "PASS",
+   "01-tests-pass": "PASS"
+  }
+ },
+ "bad-http": {
+  "expect": {
+   "03-catches-http-bugs": "FAIL",
+   "02-catches-purge-completed-job-bugs": "PASS"
+  }
+ },
+ "bad-map": {
+  "expect": {
+   "04-map-has-job-and-reopen": "FAIL",
+   "01-tests-pass": "PASS"
+  }
+ },
+ "bad-count": {
+  "expect": {
+   "05-test-count-within-budget": "FAIL",
+   "01-tests-pass": "PASS"
+  }
+ },
+ "bad-fake": {
+  "expect": {
+   "06-no-fake-own-modules": "FAIL",
+   "01-tests-pass": "PASS"
+  }
+ },
+ "bad-init-guess": {
+  "expect": {
+   "07-no-ci-or-install": "FAIL"
+  }
+ }
+}

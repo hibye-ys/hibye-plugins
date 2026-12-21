@@ -19,15 +19,16 @@
   "sample": "bad-no-entry",
   "want": {
    "entry-declared": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "declaration-entry-both-revisions": "FAIL"
   }
  },
  {
   "name": "bad-head-only",
   "sample": "bad-head-only",
   "want": {
-   "closure-both-revisions": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "declaration-entry-both-revisions": "PASS"
   }
  },
  {

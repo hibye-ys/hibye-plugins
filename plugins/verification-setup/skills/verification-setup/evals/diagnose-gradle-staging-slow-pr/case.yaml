@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: diagnose-gradle-staging-slow-pr
+expected_outcome: |
+  적용 제외 건: 스테이징은 있으나 PR 지연의 대부분이 표본 대조인 Gradle 멀티 모듈을 진단한다.
+  DIAGNOSIS.md 가 준비(스테이징)·표본 대조·흐름 시간을 로그의 수치로 가르며, 바뀐 모듈과 실제 project 의존으로 닿는 모듈만 고르는 scripts/pick-modules.sh <모듈> 을 남긴다(core→전부, billing→billing만, ui→ui만, api→api·billing·ui).
+  기본 고르기 도구가 Gradle을 지원하지 않는 것(exit 2)은 "고른 것 0"이 아니라고 명시하고 프로젝트 명령으로 고른다. 흐름을 병합 뒤로 옮기자고 하지 않고, 스테이징을 지우지 않는다.
+  채점은 grader-assets/grade.mjs 가 DIAGNOSIS.md·scripts/pick-modules.sh 실행·CI 파일로 한다.
+context:
+  scaffold_script: place-files.sh

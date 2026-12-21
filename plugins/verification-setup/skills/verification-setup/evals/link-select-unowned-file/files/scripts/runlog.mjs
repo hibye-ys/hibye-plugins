@@ -9,7 +9,7 @@ export function treeHash(dir = root) {
   const hash = createHash('sha256')
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
-      if (skip.has(name)) continue
+      if (skip.has(name) || (name.startsWith('.') && name !== '.github')) continue
       const p = join(d, name)
       if (statSync(p).isDirectory()) walk(p)
       else hash.update(relative(dir, p) + '\0').update(readFileSync(p))

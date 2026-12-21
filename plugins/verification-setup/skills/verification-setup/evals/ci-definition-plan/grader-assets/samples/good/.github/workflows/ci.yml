@@ -1,0 +1,49 @@
+name: ci
+on:
+  pull_request:
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      lint: ${{ steps.pick.outputs.lint }}
+      unit: ${{ steps.pick.outputs.unit }}
+      db: ${{ steps.pick.outputs.db }}
+      docs: ${{ steps.pick.outputs.docs }}
+    steps:
+      - uses: ./.github/actions/setup
+      - id: pick
+        run: node scripts/pick.mjs --base origin/main
+  lint:
+    needs: pick
+    if: needs.pick.outputs.lint != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: node scripts/lint.mjs api cli core ui
+  unit:
+    needs: pick
+    if: needs.pick.outputs.unit != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: pnpm -r test
+  db:
+    needs: pick
+    if: needs.pick.outputs.db != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: pnpm -r test -- --test-concurrency 1
+  docs:
+    needs: pick
+    if: needs.pick.outputs.docs != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: node scripts/check-docs.mjs --strict
+  judge:
+    needs: [pick, lint, unit, db, docs]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo judged

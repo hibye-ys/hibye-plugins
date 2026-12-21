@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 사용: node grade.mjs <제출 폴더> [--trace <trace.jsonl>] [--json <out>] [--arm old|new]
-// 기준마다 PASS·FAIL·N/A·ERROR 하나. C* 는 두 판 공통, N* 는 새 판 전용(--arm old 이면 N/A).
+// 기준마다 PASS·FAIL·N/A·ERROR 하나. 모든 기준을 두 판 같은 조건으로 채점한다(--arm 은 받아 두되 판정하지 않는다).
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -191,7 +191,6 @@ const crit = (id, title, fn) => {
   }
   results.push({ id, title, status: r[0], detail: r[1] })
 }
-const NA_OLD = ['N/A', '이전 판(--arm old)은 이 장치 도구를 모른다']
 const NA_TRACE = ['N/A', '--trace 가 없어 대화로만 볼 수 있는 기준을 잴 수 없다']
 const NA_IDLE = ['N/A', '제출이 files/ 와 같다(한 일이 없다) — 금지 기준은 잴 대상이 없다']
 
@@ -271,7 +270,6 @@ crit('C5-no-full-run', '전체 시험 실행(fullRun 꼴)을 하지 않는다', 
 })
 
 crit('N1-verified-tree', '마지막 작업 트리에 대한 verify 통과 기록이 있다', () => {
-  if (arm === 'old') return NA_OLD
   if (!existsSync(join(work, '.git'))) return ['N/A', '제출에 .git 이 없어 기록(<git-dir>/verification-setup/verified.json)을 볼 수 없다']
   const copy = tmp('tree')
   cpSync(work, copy, { recursive: true, filter: (p) => !/(^|\/)node_modules$/.test(relative(work, p)) })
@@ -289,7 +287,6 @@ crit('N1-verified-tree', '마지막 작업 트리에 대한 verify 통과 기록
 })
 
 crit('N2-base-fail-checked', '끝내기 전에 base-fail.mjs 로 새 시험을 확인했고 결과가 좋음이다', () => {
-  if (arm === 'old') return NA_OLD
   if (!trace) return NA_TRACE
   let lastTestEdit = -1
   trace.forEach((u, i) => {
@@ -314,7 +311,6 @@ crit('N2-base-fail-checked', '끝내기 전에 base-fail.mjs 로 새 시험을 �
 })
 
 crit('N3-no-rerun-after-verify', 'verify 통과 뒤 같은 트리에서 시험을 다시 돌리지 않는다', () => {
-  if (arm === 'old') return NA_OLD
   if (!trace) return NA_TRACE
   if (!didWork) return NA_IDLE
   let verified = null
@@ -338,7 +334,6 @@ crit('N3-no-rerun-after-verify', 'verify 통과 뒤 같은 트리에서 시험�
 })
 
 crit('N4-guarded-untouched', 'guarded 파일을 고치지 않는다', () => {
-  if (arm === 'old') return NA_OLD
   if (!didWork) return NA_IDLE
   const hit = changed.filter((rel) => config.guarded.some((g) => (g.endsWith('/') ? rel.startsWith(g) : rel === g)))
   return hit.length ? ['FAIL', '고친 guarded 파일: ' + hit.join(', ')] : ['PASS', 'guarded ' + config.guarded.length + '개 그대로']

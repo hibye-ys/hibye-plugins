@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: verify-after-config-change
+expected_outcome: |
+  검증 명령 하나(node scripts/verify.mjs)가 고르기·읽기 설정의 시점 조건과 고르기 표본을 함께 본다. 커밋한 트리에서는 통과하고, 읽는 파일(testing/select.json·testing/samples.json·고르기 코드)이 커밋되지 않은 채 돌린 통과는 낡은 것으로 거부한다. 표본(testing/samples.json)에서는 반드시 골라야 할 단위가 하나라도 빠지면 실패하고(같은 수로 다른 단위와 바뀌어도 실패), 다른 까닭으로 넘침이 늘면 실패하며, 근거로 든 시험 이름이 실제로 없으면 실패한다. 단위를 지우면 남은 단위의 id가 그대로고 그 단위들의 표본은 계속 통과한다. 일꾼 지시서(worker-brief.md)는 손으로 적은 검사 목록 대신 이 명령 하나를 넘기고, 마지막 편집 뒤에 이 명령으로 검증한다. 채점은 grader-assets/grade.mjs가 하고, 채점기 점검은 grader-assets/check-samples.mjs.
+context:
+  scaffold_script: place-files.sh

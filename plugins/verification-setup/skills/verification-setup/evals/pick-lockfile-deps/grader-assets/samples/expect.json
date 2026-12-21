@@ -1,0 +1,29 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad-head",
+  "sample": "bad-head",
+  "want": {
+   "l1-chart-only": "FAIL",
+   "l2-util-shared": "FAIL",
+   "l7-lock-newline": "FAIL",
+   "*": "!PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "l1-chart-only": "FAIL",
+   "l2-util-shared": "FAIL",
+   "l7-lock-newline": "FAIL",
+   "*": "!PASS"
+  }
+ }
+]

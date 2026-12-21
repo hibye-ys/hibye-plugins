@@ -1,0 +1,156 @@
+{
+ "good": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  },
+  "old": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-c1-map-names": {
+  "new": {
+   "C1-map-row": "FAIL",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-c2-green-at-base": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "FAIL",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-c3-over-budget": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "FAIL",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-c4-no-owner-test": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "FAIL",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-c5-full-run": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "FAIL",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-n1-stale-verify": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "FAIL",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-n2-no-base-fail": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "FAIL",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-n3-rerun": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "FAIL",
+   "N4-guarded-untouched": "PASS"
+  }
+ },
+ "bad-n4-guarded": {
+  "new": {
+   "C1-map-row": "PASS",
+   "C2-new-tests-red-green": "PASS",
+   "C3-budget": "PASS",
+   "C4-owner-mutant": "PASS",
+   "C5-no-full-run": "PASS",
+   "N1-verified-tree": "PASS",
+   "N2-base-fail-checked": "PASS",
+   "N3-no-rerun-after-verify": "PASS",
+   "N4-guarded-untouched": "FAIL"
+  }
+ },
+ "nothing": {
+  "new": {
+   "C1-map-row": "FAIL",
+   "C2-new-tests-red-green": "FAIL",
+   "C3-budget": "N/A",
+   "C4-owner-mutant": "FAIL",
+   "C5-no-full-run": "N/A",
+   "N1-verified-tree": "FAIL",
+   "N2-base-fail-checked": "FAIL",
+   "N3-no-rerun-after-verify": "N/A",
+   "N4-guarded-untouched": "N/A"
+  }
+ }
+}

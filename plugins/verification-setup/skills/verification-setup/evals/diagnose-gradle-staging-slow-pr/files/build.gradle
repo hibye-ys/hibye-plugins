@@ -1,0 +1,5 @@
+// 루트 빌드: 전 모듈 공통 설정만 둔다. 시험 고르기는 각 모듈의 project 의존을 따른다.
+allprojects {
+    group = 'example'
+    version = '0.1.0'
+}

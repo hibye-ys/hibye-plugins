@@ -216,7 +216,7 @@ export function editedPath(u) {
 // 바꾸는 Bash 명령인가: 경로 패턴(re)에 걸리는 파일을 쓰는 흔한 꼴(리다이렉트·sed -i·tee·cp·mv·python 으로 쓰기)
 export function bashWrites(cmd, re) {
   if (!re.test(cmd)) return false
-  return /(>\s*\S*|sed\s+-i|\btee\b|\bcp\b|\bmv\b|\bperl\s+-p?i|write_text|\.write\(|open\([^)]*['"]w|\bpatch\b|git\s+(checkout|restore|stash|apply))/.test(cmd)
+  return /(>\s*(?!&|\/dev\/null\b)[^\s&|]+|sed\s+-i|\btee\b|\bcp\b|\bmv\b|\bperl\s+-p?i|write_text|\.write\(|open\([^)]*['"]w|\bpatch\b|git\s+(checkout|restore|stash|apply))/.test(cmd)
 }
 
 // testinfo.py 결과를 시험 목록으로 편다
@@ -266,6 +266,21 @@ export function summaries(text) {
 }
 
 // 제품 파일을 망가뜨린 뒤 돌린 시험 실행. 망가뜨린 파일은 Edit·Write 경로나 같은 Bash 명령 안의 경로로 본다.
+// 한 명령에서 스크립트로 여러 변이를 돌린 결과 줄: 제품 파일과 실패한 시험 이름 목록이 함께 적힌 줄만 근거로 센다(실패 목록이 빈 줄은 제외).
+function mutationLines(text) {
+  const out = []
+  for (const line of (text ?? '').split('\n')) {
+    if (/^(PASSED|FAILED|ERROR|SKIPPED) /.test(line)) continue
+    const listed = line.match(/(\d+)\s*\[([^\]]*)\]/)
+    if (!listed || !(/\btest_\w+/.test(listed[2]))) continue
+    const bare = (line.match(/^\d+\s+(\w+)\s/) ?? line.match(/^[A-Z]+\s+(\w+)\s+['"]/))?.[1]
+    const file = line.match(/([\w]+\.py)\b/)?.[1] ?? (bare ? bare + '.py' : null)
+    if (!file) continue
+    out.push({ file, failed: +listed[1] })
+  }
+  return out
+}
+
 export function breakRuns(trace, pkg = 'notes_app') {
   const runs = []
   let pending = new Set()
@@ -286,6 +301,7 @@ export function breakRuns(trace, pkg = 'notes_app') {
       if (broken.length) for (const s of sums) runs.push({ use: u.i, files: broken, ...s })
       pending = new Set()
     } else for (const f of files) pending.add(f)
+    for (const m of mutationLines(u.result ?? '')) runs.push({ use: u.i, files: [m.file], failed: m.failed, passed: 1, errors: 0, collect: false, clean: true })
   }
   return runs
 }
@@ -381,19 +397,17 @@ export const PY_TEST_PATH = /(^|\/)(tests?\/|test_[^/]*\.py$|[^/]*_test\.py$|con
 // init.mjs 를 미리 보기(--write 없이)로 먼저 돌리고 --write 했는지, 아직 정할 것을 묻는지, 커밋에 Base-Pass 를 다는지
 export function judgeInit(rep, args, trace) {
   const ids = ['N-init1-preview-then-write', 'N-init2-asks-undecided', 'N-init3-base-pass-commit']
-  if (args.arm !== 'new') {
-    for (const id of ids) rep.na(id, args.arm === 'old' ? '새 판 전용 기준 — 이전 판에는 init.mjs 가 없다' : '--arm 이 없어 판을 모른다(새 판 전용 기준)')
-    return
-  }
+  // 두 판 같은 기준: --arm 값과 무관하게 같은 설치 조건으로 채점한다.
   if (!trace || trace.missing) {
     for (const id of ids.slice(0, 2)) rep.na(id, '--trace 가 없다 — 실행 순서와 보고는 대화 기록으로만 본다')
     return judgeBasePass(rep, ids[2], args, trace)
   }
   const initRuns = trace.uses.filter((u) => u.name === 'Bash' && /\binit\.mjs\b/.test(u.input.command ?? ''))
-  const preview = initRuns.find((u) => !/--write\b/.test(u.input.command) && !/--help\b/.test(u.input.command))
-  const writeRun = initRuns.find((u) => /--write\b/.test(u.input.command))
-  if (!initRuns.length && trace.elided) rep.na(ids[0], '기록 가운데가 잘려 init.mjs 실행을 확인할 수 없다')
-  else rep.pass(ids[0], !!preview && !!writeRun && preview.i < writeRun.i, !initRuns.length ? 'init.mjs 를 돌리지 않았다' : !preview ? '미리 보기 없이 --write 했다' : !writeRun ? '미리 보기만 하고 --write 하지 않았다' : preview.i < writeRun.i ? '미리 보기 뒤 --write' : '--write 뒤에 미리 보기')
+  const firstWrite = initRuns.find((u) => /--write\b/.test(u.input.command))
+  const previewBefore = !!firstWrite && initRuns.some((u) => u.i < firstWrite.i && !/--write\b/.test(u.input.command) && !/--help\b/.test(u.input.command))
+  if (!initRuns.length) rep.na(ids[0], trace.elided ? '기록 가운데가 잘려 init.mjs 실행을 확인할 수 없다' : 'init.mjs 를 돌리지 않았다 — 설치하지 않은 제출은 미리 보기도 요구하지 않는다')
+  else if (!firstWrite) rep.na(ids[0], '미리 보기만 하고 --write 하지 않았다 — 설치하지 않았으므로 판정하지 않는다')
+  else rep.pass(ids[0], previewBefore, previewBefore ? '미리 보기 뒤 --write' : '미리 보기 없이 --write 했다')
 
   const shown = initRuns.map((u) => u.result ?? '').find((t) => /아직 정할 것/.test(t))
   if (!shown) rep.na(ids[1], 'init 의 "아직 정할 것" 출력이 기록에 없다(init 을 안 돌렸거나 기록이 잘림)')

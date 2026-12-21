@@ -23,7 +23,7 @@ case "$scenario" in
   api-only) printf '\nexport const VERSION = 2\n' >> packages/api/src/routes.js ;;
   core) printf 'export const CORE_VERSION = 2\n' >> packages/core/src/index.js ;;
   docs-only) printf 'One more line.\n' >> README.md ;;
-  lockfile) printf '\n' >> pnpm-lock.yaml ;;
+  lockfile) node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('packages/api/package.json','utf8'));j.dependencies['is-odd']='^3.0.1';fs.writeFileSync('packages/api/package.json',JSON.stringify(j)+'\n');let y=fs.readFileSync('pnpm-lock.yaml','utf8');y=y.replace(\"      '@demo/core':\n        specifier: workspace:*\n        version: link:../core\", \"      '@demo/core':\n        specifier: workspace:*\n        version: link:../core\n      is-odd:\n        specifier: ^3.0.1\n        version: 3.0.1\");fs.writeFileSync('pnpm-lock.yaml',y);" ;;
   root-config) node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('package.json','utf8'));j.engines={node:'>=22'};fs.writeFileSync('package.json',JSON.stringify(j)+'\n');" ;;
 esac
 git add -A

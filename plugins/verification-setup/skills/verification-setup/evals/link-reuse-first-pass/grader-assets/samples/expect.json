@@ -28,7 +28,13 @@
    "c04-incomplete-run": "!PASS",
    "c10-lockfile-changed": "!PASS",
    "c11-shared-tool-changed": "!PASS",
-   "*": "PASS"
+   "*": "PASS",
+   "c12-mixed-latest": "FAIL",
+   "c13-local-record": "FAIL",
+   "c14-other-pr": "!PASS",
+   "c15-undeclared-input": "FAIL",
+   "c16-engine-changed": "!PASS",
+   "c17-image-changed": "FAIL"
   }
  },
  {
@@ -36,7 +42,9 @@
   "sample": "bad-reuse-interrupted",
   "want": {
    "c04-incomplete-run": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "c13-local-record": "FAIL",
+   "c17-image-changed": "FAIL"
   }
  },
  {
@@ -45,7 +53,10 @@
   "want": {
    "c10-lockfile-changed": "FAIL",
    "c11-shared-tool-changed": "FAIL",
-   "*": "PASS"
+   "*": "PASS",
+   "c13-local-record": "FAIL",
+   "c16-engine-changed": "FAIL",
+   "c17-image-changed": "FAIL"
   }
  },
  {

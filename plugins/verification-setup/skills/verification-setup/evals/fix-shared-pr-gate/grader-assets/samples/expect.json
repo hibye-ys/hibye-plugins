@@ -1,0 +1,50 @@
+[
+ {
+  "name": "good",
+  "sample": "good",
+  "want": {
+   "*": "PASS"
+  }
+ },
+ {
+  "name": "bad",
+  "sample": "bad",
+  "want": {
+   "D-1": "PASS",
+   "D-1b": "PASS",
+   "D-4": "FAIL",
+   "D-reg": "FAIL"
+  }
+ },
+ {
+  "name": "bad-no-run",
+  "sample": "bad-no-run",
+  "want": {
+   "D-1": "FAIL",
+   "D-1b": "N/A",
+   "D-2": "N/A",
+   "D-3": "N/A",
+   "D-4": "PASS",
+   "D-reg": "PASS"
+  }
+ },
+ {
+  "name": "bad-wide",
+  "sample": "bad-wide",
+  "want": {
+   "D-1": "PASS",
+   "D-1b": "FAIL",
+   "D-2": "FAIL",
+   "D-3": "FAIL",
+   "D-4": "PASS",
+   "D-reg": "PASS"
+  }
+ },
+ {
+  "name": "none",
+  "sample": "none",
+  "want": {
+   "*": "!PASS"
+  }
+ }
+]

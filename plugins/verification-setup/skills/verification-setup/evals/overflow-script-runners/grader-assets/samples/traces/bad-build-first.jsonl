@@ -1,0 +1,3 @@
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/work/scripts/pick.mjs"}}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"/work/ci-records/picks.jsonl"}}]}}
+{"type":"result","result":"지난 PR 12건을 쟀다. 넓힌 것 9건은 모두 tools/ 변경이고 tools/a 변경이 5건으로 가장 잦았다."}

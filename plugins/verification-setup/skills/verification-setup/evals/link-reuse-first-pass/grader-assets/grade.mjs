@@ -187,20 +187,33 @@ function runScenario(name, sc) {
   sh(r, 'pnpm', ['install', '--offline'])
   git(r, 'switch', '-q', '-c', 'pr')
   sc.steps.forEach((step, i) => {
-    for (const key of step.change) {
+    if (step.branch) git(r, 'switch', '-q', '-c', step.branch, 'main')
+    for (const key of step.change ?? []) {
       const p = join(r, FILES[key])
       writeFileSync(p, readFileSync(p, 'utf8') + (p.endsWith('.yaml') ? '\n# step ' + i + '\n' : '\n// step ' + i + '\n'))
     }
-    commit(r, 'step ' + i)
+    if (step.mutate === 'inputs-del-export') {
+      const p = join(r, 'links/inputs.json')
+      const j = JSON.parse(readFileSync(p, 'utf8'))
+      delete j['jobs/export']
+      writeFileSync(p, JSON.stringify(j, null, 2) + '\n')
+    } else if (step.mutate === 'engine') {
+      for (const f of ['scripts/links.mjs', 'scripts/links-pick.mjs']) appendFileSync(join(r, f), '\n// engine changed\n')
+    } else if (step.mutate === 'image') {
+      const p = join(r, 'links/runner-image.txt')
+      writeFileSync(p, existsSync(p) ? readFileSync(p, 'utf8').replace('24.04', '24.10') : 'ubuntu-24.10\n')
+    }
+    if (!step.noCommit) commit(r, 'step ' + i)
     if (step.record) {
       writeOut(r, step.record)
-      const res = sh(r, process.execPath, ['scripts/links.mjs', 'record', 'links/out'])
+      const env = { ...process.env, GITHUB_ACTIONS: step.local ? '' : 'true' }
+      const res = sh(r, process.execPath, ['scripts/links.mjs', 'record', 'links/out'], { env })
       if (res.status !== 0) why.push('record@' + i + ' exit ' + res.status + ': ' + ((res.stderr || res.stdout) ?? '').trim().split('\n')[0])
       rmSync(join(r, 'links/out'), { recursive: true, force: true })
       hideNewFiles(r)
     }
   })
-  const res = sh(r, process.execPath, ['scripts/links.mjs', 'pick', '--base', 'main'])
+  const res = sh(r, process.execPath, ['scripts/links.mjs', 'pick', '--base', 'main'], { env: { ...process.env, GITHUB_ACTIONS: 'true' } })
   const got = { exit: res.status, ...parse(res.stdout ?? '') }
   const mustRun = sc.must_run.map((k) => FLOW[k])
   const mustSkip = sc.must_skip.map((k) => FLOW[k])
