@@ -1,5 +1,5 @@
 {
-  "description": "공통 운영 결정 주입: 세션 시작·압축 뒤, 저장소 루트 .common-intent.json 에 고른 공통 파일의 규칙 제목만 넣는다. 설정 파일이 없으면 아무것도 넣지 않는다.",
+  "description": "공통 운영 결정 주입: 세션 시작·압축 뒤, 저장소 루트 .common-intent.json 에 고른 공통 파일의 경로와 읽는 때만 넣는다. 설정 파일이 없으면 아무것도 넣지 않는다.",
   "hooks": {
     "SessionStart": [
       {

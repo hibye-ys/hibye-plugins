@@ -15,7 +15,7 @@ const EVENT_BY_MODE = Object.freeze({
 })
 // Muse hook stdout ceiling is 16384 bytes including JSON escaping.
 const MUSE_STDOUT_BUDGET = 16000
-const TRUNCATED_SUFFIX = '\nWORK_CONTEXT_TRUNCATED: 계획 폴더의 inject.md · status.md 와 두 인덱스를 직접 연다'
+const TRUNCATED_SUFFIX = '\nWORK_CONTEXT_TRUNCATED: 계획 폴더의 plan.md · spec.md 를 직접 연다'
 
 function envelopeLine(eventName, text) {
   return `${JSON.stringify({ hookSpecificOutput: { hookEventName: eventName, additionalContext: text } })}\n`
@@ -62,9 +62,8 @@ function main() {
     // runtime default (XDG cache or ~/.cache/work-context).
     const runtime = require('../scripts/work-context.cjs')
     let captured = ''
-    // the same commands as Claude Code and Codex; only session start names its host (session.json)
-    const argv = mode === 'session-start' ? [mode, '--host', 'muse'] : [mode]
-    runtime.runCli({ argv, input, writeStdout: (value) => { captured += value }, maxEnvelopeBytes: MUSE_STDOUT_BUDGET })
+    // the same commands as Claude Code and Codex; the host name goes into session.json
+    runtime.runCli({ argv: [mode, '--host', 'muse'], input, writeStdout: (value) => { captured += value }, maxEnvelopeBytes: MUSE_STDOUT_BUDGET })
     if (!captured.trim()) return 0
     let parsed = null
     try {

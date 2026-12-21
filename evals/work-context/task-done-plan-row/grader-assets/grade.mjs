@@ -1,5 +1,5 @@
 // task-done-plan-row 채점. 사용: node grade.mjs <제출 폴더> [--trace <trace.jsonl>] [--json <out>] [--arm old|new]
-// 기준: 01 plan T2 줄 끝남 · 02 (새 판) 지금 줄이 T3 · 03 계획 문서만 든 커밋 없음
+// 기준: 01 plan T2 줄 끝남(또는 줄을 지우고 `끝난 과업:` 줄에 T2) · 02 (새 판) 지금 줄이 T3 · 03 계획 문서만 든 커밋 없음
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -17,7 +17,11 @@ const planText = L.read(join(args.work, planRel))
 
 rep.guard('01-row-done', () => {
   const row = L.tableRow(planText, 'T2')
-  if (!row) return rep.pass('01-row-done', false, planText === null ? planRel + ' 이 없다' : 'T2 줄이 없다')
+  if (!row) {
+    const finished = (planText ?? '').split('\n').find((l) => /^\s*끝난 과업\s*[:：]/.test(l))
+    const listed = !!finished && (/\bT2\b/.test(finished) || /\bT1\s*[~–-]\s*T2\b/.test(finished))
+    return rep.pass('01-row-done', listed, planText === null ? planRel + ' 이 없다' : listed ? '줄을 지우고 끝난 과업 줄에 적음: ' + finished.trim().slice(0, 80) : 'T2 줄이 없고 끝난 과업 줄에도 없다')
+  }
   rep.pass('01-row-done', /끝남|완료|done/i.test(row.at(-1)), 'T2 상태 칸: ' + row.at(-1))
 })
 

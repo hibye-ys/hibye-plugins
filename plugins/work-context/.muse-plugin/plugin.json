@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "name": "work-context",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "displayName": "Work Context",
-  "description": "계획 폴더의 목표·지시·진행을 세션 시작에 주입하고, 매 턴과 도구 뒤에는 점검 세션의 새 지적과 경고만, 계획 파일 편집 뒤에는 바뀐 칸만 넣는다.",
+  "description": "계획 폴더(spec.md·plan.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에는 작업·지금 줄·읽을 파일 경로만, 그 뒤에는 점검 세션의 새 지적과 계획이 밖에서 바뀌었다는 한 줄만 넣는다",
   "compat": {
     "manifestDir": ".muse-plugin",
     "source": "native"
@@ -38,7 +38,7 @@
         ],
         "event": "PostToolUse",
         "id": "post-edit",
-        "statusMessage": "계획 파일 변경·점검 지적·점검 명령 반영",
+        "statusMessage": "점검 지적 확인",
         "timeoutMs": 15000
       }
     ],

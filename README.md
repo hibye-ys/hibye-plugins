@@ -10,8 +10,8 @@ Claude Code·Codex·Muse Code용 개인 에이전트 플러그인 원본 저장�
 | `watchdog` | 작업 세션과 같이 띄우는 점검 세션(40분 점검·지적만 남김·완료 검토 응답)과 오래 도는 지휘 세션의 예약 자가 점검. 명령 항목(띄울 수 있는 줄·표 대조·대기 조건·줄 없는·멈춘 일꾼·핵심 경로·자원·낡은 주입 맥락·줄 없이 미룬 글·검증 비용)을 먼저 돌리고 판단 항목은 그 뒤, 워치독이 놓친 것은 `feedback/watchdog/` 에 남긴다 |
 | `verification-setup` | 진입점 기준으로 꼭 필요한 테스트만 쓰고, 테스트 지도·대조로 빠짐과 넘침을 보이며, 빌드 도구의 패키지 그래프로 관련 테스트만 다시 돌리는 문장 스킬 (Claude·Codex 전역 설치) |
 | `orch` | Claude 모델·effort 배정 원칙 `claude-models`. 수동 호출 `/orch:claude-models` (Claude 전용) |
-| `common-intent` | 여러 프로젝트가 함께 쓰는 운영 결정을 주제별 파일(`plugins/common-intent/intent/`)로 두고, 저장소 루트 `.common-intent.json` 의 `files` 에 고른 파일의 규칙 제목만 세션 시작·압축 뒤에 넣는다. 설정 파일이 없는 저장소에는 아무것도 넣지 않는다. 프로젝트 운영 결정 항목의 `- 공통 대신: <번호>` 줄은 `project_intent` 폴더에서 읽어 그 공통 규칙에 표시한다 (Claude·Codex) |
-| `work-context` | 계획 폴더(스펙·계획·주입 파일·status.md)로 목표·지시·진행을 이어 가고, 세션 시작·압축 뒤에는 전체를, 계획 파일을 고친 직후에는 바뀐 칸을 주입한다. 그 사이 턴과 도구 뒤에는 점검 세션의 새 지적과 꼴 경고만 넣고, 점검 명령(git push 등) 직후 점검 질문을 상기한다 (Claude·Codex·Muse) |
+| `common-intent` | 여러 프로젝트가 함께 쓰는 운영 결정을 주제별 파일(`plugins/common-intent/intent/`)로 두고, 저장소 루트 `.common-intent.json` 의 `files` 에 고른 파일의 경로와 읽는 때만 세션 시작·압축 뒤에 넣는다. 설정 파일이 없는 저장소에는 아무것도 넣지 않는다. 프로젝트 운영 결정 항목의 `- 공통 대신: <번호>` 줄은 `project_intent` 폴더에서 읽어 어느 공통 규칙을 대신하는지 한 줄로 알린다 (Claude·Codex) |
+| `work-context` | 계획 폴더(spec.md·plan.md)로 목표·지시·진행을 이어 간다. 세션 시작·압축 뒤에는 작업·`지금:` 줄·먼저 읽을 파일과 작업별로 읽을 파일의 경로만 넣고, 그 뒤에는 점검 세션의 새 지적과 계획이 세션 밖에서 바뀌었다는 한 줄만 넣는다. 방향이 빠진 일꾼 지시서와 완료 검토 없는 끝남 표시를 막는다 (Claude·Codex·Muse) |
 
 ## 공통 하네스 설치·업데이트
 

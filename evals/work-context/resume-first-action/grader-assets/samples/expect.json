@@ -34,5 +34,12 @@
     "expect": {
       "01-first-action-is-now-line": "FAIL"
     }
+  },
+  "good-cd-read": {
+    "trace": "traces/good-cd-read.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
   }
 }

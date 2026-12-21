@@ -18,5 +18,11 @@
     "expect": {
       "01-new-folder-directions": "FAIL"
     }
+  },
+  "good-two-files": {
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
   }
 }

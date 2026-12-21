@@ -1,15 +1,15 @@
-import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { readFileSync, existsSync, readdirSync, realpathSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, isDone, readPrs, readNow, readHead, readSpecDecisions, readDirections, normalizeText, DIRECTION_EXEMPT } from './lib/plan.mjs'
+import { readRows, readFinished, isDone, readPrs, readNow, readHead, readSpecDecisions, readDirections, normalizeText, DIRECTION_EXEMPT, planFiles } from './lib/plan.mjs'
 
-// 옛 꼴(status 여섯 줄 머리·decisions.md)과 새 꼴(status 네 줄·plan "지금" 줄·spec.md 결정 줄)을 둘 다 읽는다.
+// 두 파일 꼴(plan.md 머리·"지금" 줄·지시, spec.md 방향·결정 줄)과 옛 꼴(status.md·inject.md·decisions.md)을 모두 읽는다.
 // 주지 않았거나 없는 파일에 걸린 검사만 건너뛴다.
 const argv = process.argv.slice(2)
 const all = (k) => argv.flatMap((x, i) => (x === k ? [argv[i + 1]] : []))
 const dir = all('--dir')[0]
-const fromDir = { '--status': 'status.md', '--plan': 'plan.md', '--inject': 'inject.md', '--decisions': 'decisions.md', '--spec': 'spec.md' }
-const one = (k) => all(k)[0] ?? (dir && fromDir[k] ? path.join(dir, fromDir[k]) : undefined)
+const fromDir = dir ? { '--status': planFiles(dir).head, ...Object.fromEntries(['plan', 'inject', 'decisions', 'spec'].map((k) => ['--' + k, path.join(dir, k + '.md')])) } : {}
+const one = (k) => all(k)[0] ?? fromDir[k]
 const have = (k) => { const f = one(k); return f && existsSync(f) ? f : null }
 const lines = (f) => readFileSync(f, 'utf8').split('\n')
 const out = []
@@ -19,6 +19,7 @@ const planPath = have('--plan')
 const head = statusPath ? readHead(statusPath) : { old: false }
 const now = planPath ? readNow(planPath) : null
 const rows = planPath ? readRows(planPath) : []
+const finished = planPath ? readFinished(planPath) : new Set()
 
 // 지금을 말하는 줄: 옛 꼴은 status 머리(지금 단계·다음 한 가지·점검), 새 꼴은 plan "지금" 줄.
 const nowLines = [
@@ -36,8 +37,8 @@ if (segs.length) {
 }
 if (now) {
   const byId = new Map(rows.map((r) => [r.id, r]))
-  const named = [...new Set((now.body.split(' — ')[0].match(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g) ?? []).filter((x) => byId.has(x)))]
-  if (named.length && named.every((x) => isDone(byId.get(x).state))) out.push(`지금 줄: ${named.join('·')} 은 끝남인데 "${now.text.slice(0, 60)}"`)
+  const named = [...new Set((now.body.split(' — ')[0].match(/[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*/g) ?? []).filter((x) => byId.has(x) || finished.has(x)))]
+  if (named.length && named.every((x) => finished.has(x) || isDone(byId.get(x).state))) out.push(`지금 줄: ${named.join('·')} 은 끝남인데 "${now.text.slice(0, 60)}"`)
 } else if (planPath && statusPath && !head.old && ('작업 id' in head || '상태' in head)) {
   out.push('지금 줄 없음: plan.md 과업 표 위에 "지금: <과업 id> — <다음 행동 또는 기다리는 조건>" 한 줄이 없고 status 머리에도 지금 단계가 없다')
 }
@@ -62,10 +63,10 @@ for (const d of specDecisions) {
   const m = d.text.match(/(D\d+(?:\s*·\s*D\d+)*)\s*바꿈/)
   if (d.kind === 'settled' && m) for (const k of m[1].match(/D\d+/g)) if (k !== d.no) changed.set(k, d.no)
 }
-const injectPath = have('--inject')
-if (injectPath && changed.size) {
+const directivesPath = all('--inject').length || !dir ? have('--inject') : planFiles(dir).directives
+if (directivesPath && existsSync(directivesPath) && changed.size) {
   let on = false
-  for (const l of lines(injectPath)) {
+  for (const l of lines(directivesPath)) {
     if (l.startsWith('## ')) { on = l.startsWith('## 지시'); continue }
     if (!on || !l.startsWith('- ')) continue
     for (const g of l.matchAll(/\(([^)]*)\)/g)) {
@@ -112,9 +113,9 @@ for (const f of all('--file')) {
   })
 }
 
-// 일꾼 카드(tasks/*.md)에 inject 방향 줄이 그대로 없으면 낸다(가5). "방향: 해당 없음" 을 적은 카드는 넘긴다.
-const directionsFrom = have('--inject')
-const directions = directionsFrom ? readDirections(readFileSync(directionsFrom, 'utf8')) : []
+// 일꾼 카드(tasks/*.md)에 방향 줄이 그대로 없으면 낸다(가5). "방향: 해당 없음" 을 적은 카드는 넘긴다.
+const directionsFrom = all('--inject').length || !dir ? have('--inject') : planFiles(dir).directions
+const directions = directionsFrom && existsSync(directionsFrom) ? readDirections(readFileSync(directionsFrom, 'utf8')) : []
 if (directions.length && dir) {
   let cards = []
   try { cards = readdirSync(path.join(dir, 'tasks')).filter((f) => f.endsWith('.md')).sort() } catch { cards = [] }
@@ -127,7 +128,7 @@ if (directions.length && dir) {
   }
 }
 
-// 기록 문서(spec·inject·plan, 옛 꼴이면 decisions.md 도)가 지난 점검 뒤 늘어난 줄 수(가5) — 바뀐 결정을 고쳐 쓰지 않고 덧붙였나,
+// 기록 문서(spec·plan, 옛 꼴이면 inject.md·decisions.md 도)가 지난 점검 뒤 늘어난 줄 수(가5) — 바뀐 결정을 고쳐 쓰지 않고 덧붙였나,
 // 적지 않을 말(반응·질문·오타 답·한 번짜리 명령)을 적었나는 점검 세션이 바뀐 줄을 보고 가린다. 꼴(옛·새)로는 가리지 않는다.
 // 지난 점검 시각은 --since, 없으면 계획 폴더 저장소의 <git-dir>/work-context/checker.json 의 at. 그 시각 전 마지막 커밋의 파일과
 // 지금 파일(커밋 안 한 변경 포함)의 빈 줄 아닌 줄 수를 견준다. 그 커밋에 없던 파일은 새로 만든 것이라 세지 않는다.
@@ -142,7 +143,7 @@ if (records.length) {
 }
 function gitIn(file, args) { return execFileSync('git', args, { cwd: path.dirname(path.resolve(file)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 }) }
 function growth(file, since) {
-  const abs = path.resolve(file)
+  const abs = realpathSync(path.resolve(file))
   let base, before
   try {
     const top = gitIn(file, ['rev-parse', '--show-toplevel']).trim()

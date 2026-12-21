@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, openSync, closeSync, unlinkSync, statSync, realpathSync, renameSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import { readRows, readWaitChecks, openDeps, isDone, readHead, readNow, DEFER, readDirections } from './lib/plan.mjs'
+import { readRows, readWaitChecks, openDeps, isDone, readHead, readNow, DEFER, readDirections, planFiles } from './lib/plan.mjs'
 import { eachLine, locate, countLines } from './lib/transcript.mjs'
 
 const [cmd, ...argv] = process.argv.slice(2)
@@ -195,12 +195,15 @@ function reviewedClose(dir, plan) {
   return { ok: last?.review?.verdict === 'pass', rev }
 }
 
+// 계획 폴더 머리: --status, 없으면 plan.md 가 있는 폴더의 머리(두 파일 꼴은 plan.md 자신).
+const headOf = (plan) => arg('--status') ?? (plan ? planFiles(path.dirname(plan)).head : undefined)
+
 // 경과 시간 기준 점검 차례. 0 점검 · 1 기다림·겹침 · 3 멈춤·끝남. 끝남은 그 개정의 완료 검토 통과가 있을 때만 — 없으면 점검한다(나5).
 function due() {
   const dir = wcDir()
   const every = Number(arg('--every', '40')) * 60000
   const staleMs = Number(arg('--stale', '60')) * 60000
-  const status = arg('--status'), plan = arg('--plan')
+  const plan = arg('--plan'), status = headOf(plan)
   let note = ''
   const closeOr = (what) => {
     const c = reviewedClose(dir, plan)
@@ -210,8 +213,8 @@ function due() {
   }
   if (status && existsSync(status)) {
     const st = readHead(status)['상태']?.value ?? ''
-    if (/^끝남/.test(st)) { const r = closeOr('status 상태가 끝남'); if (r) return r }
-    if (/^멈춤/.test(st)) return { code: 3, text: '멈춤 — status 상태가 멈춤: 이번 차례는 건너뛴다' }
+    if (/^끝남/.test(st)) { const r = closeOr('계획 상태가 끝남'); if (r) return r }
+    if (/^멈춤/.test(st)) return { code: 3, text: '멈춤 — 계획 상태가 멈춤: 이번 차례는 건너뛴다' }
   }
   const checker = readJson(path.join(dir, 'checker.json'), {})
   if (plan && existsSync(plan)) {
@@ -269,9 +272,9 @@ function begin() {
   try { writeFileSync(lock, JSON.stringify({ at: iso(), pid: process.ppid }) + '\n', { flag: 'wx' }) } catch { return say('겹침 — 다른 점검이 방금 시작했다', 1) }
   const open = openFindings(dir)
   const plan = arg('--plan')
-  const inject = plan ? path.join(path.dirname(plan), 'inject.md') : null
-  const directions = inject && existsSync(inject) ? readDirections(readFileSync(inject, 'utf8')) : []
-  const stop = stopCandidate(plan, arg('--status'))
+  const from = plan ? planFiles(path.dirname(plan)).directions : null
+  const directions = from && existsSync(from) ? readDirections(readFileSync(from, 'utf8')) : []
+  const stop = stopCandidate(plan, headOf(plan))
   const stopText = stop ? `\n멈춤 후보 · 지금=${stop} — 사용자 원문과 대조(나6·가4): 이 말을 낳은 사용자 말을 read 로 찾는다. 상태 줄은 근거가 아니다` : ''
   const dirText = directions.length ? `\n방향 ${directions.length}줄 — 가2: 지난 점검 뒤 병합·커밋·설계·카드·결정 문장을 줄마다 "어기면" 모양과 대조한다. 방향을 뒤집는 권고를 사용자에게 따로 묻지 않고 반영했으면 위반이다\n${directions.map((x) => x.line).join('\n')}` : ''
   say('점검 시작 ' + iso() + (d.note ? ' · ' + d.note : '') + (open.length ? ` · 지난 지적 ${open.length}건(${open.map((f) => f.id).join(' ')}) — open 으로 보고 resolve 로 처리를 적는다` : '') + stopText + dirText)

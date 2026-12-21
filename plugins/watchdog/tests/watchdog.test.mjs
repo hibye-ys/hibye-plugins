@@ -524,12 +524,12 @@ test('check-session due: 사람만 기다리고 기록이 늘지 않으면 멈�
   const doneSt = put('done-status.md', '작업 id: p\n맡은 쪽: 지휘\n상태: 끝남\n브랜치: b\n')
   const early = cs(d, ['due', '--plan', finRev, '--status', doneSt, '--now', '2026-12-15T02:00:00Z'])
   assert.equal(early.status, 0)
-  assert.match(early.stdout, /^점검 · status 상태가 끝남인데 개정 3 완료 검토 통과가 없다/)
+  assert.match(early.stdout, /^점검 · 계획 상태가 끝남인데 개정 3 완료 검토 통과가 없다/)
   const began = cs(d, ['begin', '--plan', finRev, '--status', doneSt, '--now', '2026-12-15T02:00:00Z'])
-  assert.match(began.stdout, /^점검 시작 \S+ · status 상태가 끝남인데 개정 3/)
+  assert.match(began.stdout, /^점검 시작 \S+ · 계획 상태가 끝남인데 개정 3/)
   cs(d, ['end', '--close'])
   cs(d, ['review', '--rev', '3', '--criterion', 'A1=pass:시험 3/3'])
-  assert.match(cs(d, ['due', '--plan', finRev, '--status', doneSt, '--now', '2026-12-15T02:00:00Z']).stdout, /^끝남 — status 상태가 끝남/)
+  assert.match(cs(d, ['due', '--plan', finRev, '--status', doneSt, '--now', '2026-12-15T02:00:00Z']).stdout, /^끝남 — 계획 상태가 끝남/)
   const stopped = put('stop-status.md', '작업 id: p\n상태: 멈춤\n')
   assert.equal(cs(d, ['due', '--status', stopped]).status, 3)
 })
@@ -962,4 +962,56 @@ test('stale-context: 기록 문서가 지난 점검 뒤 늘어난 줄 수와 바
   assert.doesNotMatch(run('stale-context.mjs', ['--dir', pd]).stdout, /plan\.md/)
   rmSync(path.join(repo, '.git', 'work-context', 'checker.json'))
   assert.doesNotMatch(run('stale-context.mjs', ['--dir', pd]).stdout, /기록 문서 자람/)
+})
+
+// ── 두 파일 꼴: 머리·지시는 plan.md, 방향은 spec.md. 끝난 과업은 표에서 지우고 "끝난 과업:" 줄에 번호만 남는다 ──
+const TWO_HEAD = (state = '진행') => `# 일 — 계획\n\n작업 id: demo3\n맡은 쪽: 지휘\n상태: ${state}\n브랜치: feat/demo3\n\n개정: 2\n`
+const twoPlan = ({ now = 'T4 — 구현', state, done = '끝난 과업: T01~T03 · 내용은 `git log -F --grep "[id=demo3]"`', rows = ['| T4 | 가운데 | A1 | T03 | 진행 |', '| T5 | 뒤 | A2 | T4 | 대기 |'], order = '' } = {}) =>
+  `${TWO_HEAD(state)}지금: ${now}\n\n## 지시\n\n- 묻지 않는다 (D1)\n\n## 과업\n\n${done}\n\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n${rows.join('\n')}\n${order}`
+const twoFolder = (name, options) => folder(name, { 'plan.md': twoPlan(options), 'spec.md': ['# 일 — 스펙', '', '## 방향', '', ...DIRS, '', '## 결정', '', '- D1 settled: 처음', '- D2 settled: D1 바꿈 — 나중', ''].join('\n') })
+
+test('두 파일 꼴: 지운 과업을 끝난 것으로 읽는다', () => {
+  const p = path.join(twoFolder('two', { now: 'T02 — 병합 기다림', rows: ['| T4 | 가운데 → T01 | A1 | T03 | 대기 |', '| T5 | 뒤 | A2 | T4 | T02 뒤 |'], order: '\n순서: T02 → T4 → T5\n' }), 'plan.md')
+  const prs = json('two-prs.json', [])
+  assert.deepEqual(JSON.parse(run('ready-rows.mjs', [p]).stdout).map((r) => [r.id, r.ready]), [['T4', true], ['T5', false]])
+  const stale = run('stale-rows.mjs', [p, '--prs', prs]).stdout.trim().split('\n')
+  assert.deepEqual(stale, ['T4: 선행 T03 모두 끝남인데 "대기"', 'T5: "T02 뒤" 를 기다리는데 T02 는 이미 끝남'])
+  assert.match(run('order-rows.mjs', [p, '--prs', prs, '--cpu-idle', '10', '--mem-free', '10']).stdout, /순서 줄의 끝난 id 1개\(T02\)/)
+  assert.equal(run('worker-rows.mjs', [p, '--workers', json('two-w.json', [{ name: 't02-fix', state: 'running', lastActivityAt: new Date().toISOString() }])]).stdout.trim(), 't02-fix: 줄 T02 는 끝남인데 일꾼이 남음')
+  assert.deepEqual(JSON.parse(run('deferred-rows.mjs', ['text', '--plan', p, '--file', put('two-note.md', '- 캐시는 나중에 T02 에서\n- 로그는 나중에\n')]).stdout), ['- 로그는 나중에'])
+})
+
+test('두 파일 꼴 stale-context: 지금 줄·지시·방향을 plan.md 와 spec.md 에서 읽는다', () => {
+  const d = twoFolder('two-stale', { now: 'T02 — 병합 기다림' })
+  mkdirSync(path.join(d, 'tasks'))
+  writeFileSync(path.join(d, 'tasks', 'T4.md'), DIRS[0] + '\n')
+  const out = run('stale-context.mjs', ['--dir', d]).stdout
+  assert.match(out, /^지금 줄: T02 은 끝남인데/m)
+  assert.match(out, /^지시 줄 "묻지 않는다 \(D1\)" 의 D1 은 D2 이 바꿈/m)
+  assert.match(out, /^카드 T4\.md: 방향 1줄이 없다/m)
+  assert.equal(run('stale-context.mjs', ['--dir', twoFolder('two-clean', { now: 'T4 — 구현' }), '--file', d + '/none']).stdout.includes('지금 줄'), false)
+})
+
+test('두 파일 꼴 check-session: --status 없이 plan.md 머리의 상태와 spec.md 의 방향을 읽는다', () => {
+  const d = wc('two-check')
+  const t = path.join(d, 't.jsonl')
+  writeFileSync(t, tline('user', '일') + '\n')
+  session(d, t)
+  const at = (name, state) => path.join(twoFolder(name, { state }), 'plan.md')
+  const began = cs(d, ['begin', '--plan', at('two-go'), '--now', '2026-12-15T01:00:00Z'])
+  assert.match(began.stdout, /^점검 시작 \S+\n방향 2줄/)
+  cs(d, ['end', '--close'])
+  assert.match(cs(d, ['due', '--plan', at('two-stop', '멈춤'), '--now', '2026-12-15T02:00:00Z']).stdout, /^멈춤 — 계획 상태가 멈춤/)
+  assert.match(cs(d, ['due', '--plan', at('two-done', '끝남'), '--now', '2026-12-15T02:00:00Z']).stdout, /^점검 · 계획 상태가 끝남인데 개정 2 완료 검토 통과가 없다/)
+})
+
+test('두 파일 꼴 progress: 표에서 지운 과업을 닫은 줄로 센다', () => {
+  const repo = path.join(dir, 'two-progress')
+  mkdirSync(repo)
+  const g = (args, at) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, env: { ...process.env, ...(at ? { GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } : {}) } })
+  g(['init', '-q'])
+  writeFileSync(path.join(repo, 'plan.md'), twoPlan())
+  g(['add', '-A']); g(['commit', '-qm', 'a'], '2026-12-15T01:00:00Z')
+  writeFileSync(path.join(repo, 'plan.md'), twoPlan({ now: 'T5 — 구현', done: '끝난 과업: T01~T03 · T4', rows: ['| T5 | 뒤 | A2 | T4 | 진행 |', '| T6 | 더 | A2 | T5 | 대기 |', '| T02 | 다시 | A2 | T5 | 대기 |'] }))
+  assert.match(run('progress.mjs', [path.join(repo, 'plan.md'), '--base', 'HEAD']).stdout, /닫음 1\(T4\) · 새 줄 1\(T6\) · 다시 연 줄 1\(T02\) · 남은 줄 2 → 3/)
 })

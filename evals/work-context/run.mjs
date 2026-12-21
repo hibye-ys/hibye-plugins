@@ -1,27 +1,25 @@
 #!/usr/bin/env node
-// work-context 평가 실행기 — 건마다 작업 폴더를 놓고, 판의 스킬 폴더를 끼운 work-context 플러그인(훅 포함)을 --plugin-dir 로 켠
+// work-context 평가 실행기 — 건마다 작업 폴더를 놓고, 판의 work-context 플러그인 폴더(훅·스크립트·스킬)를 --plugin-dir 로 켠
 // 새 Claude Code 세션(구독 로그인)으로 prompt.md 를 돌린 뒤 채점한다.
-// node evals/work-context/run.mjs --arm old|new --skill <판의 skills/work-context 폴더> --out <결과 폴더> [--only 건,건] [--n 1] [--start 1] [--jobs 3] [--model sonnet]
+// node evals/work-context/run.mjs --arm old|new --plugin <판의 plugins/work-context 폴더> --out <결과 폴더> [--only 건,건] [--n 1] [--start 1] [--jobs 3] [--model sonnet]
 import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const a = Object.fromEntries(process.argv.slice(2).reduce((acc, v, i, arr) => (v.startsWith('--') ? acc.concat([[v.slice(2), arr[i + 1] && !arr[i + 1].startsWith('--') ? arr[i + 1] : true]]) : acc), []))
-const cases = import.meta.dirname, arm = a.arm, skill = resolve(String(a.skill ?? '')), out = resolve(String(a.out ?? ''))
+const cases = import.meta.dirname, arm = a.arm, source = resolve(String(a.plugin ?? '')), out = resolve(String(a.out ?? ''))
 const n = Number(a.n || 1), jobs = Number(a.jobs || 3), model = a.model || 'sonnet', start = Number(a.start || 1)
 const only = a.only ? String(a.only).split(',') : null
-if (!['old', 'new'].includes(arm) || !existsSync(join(skill, 'SKILL.md')) || !a.out) { console.error('--arm old|new · --skill <skills/work-context 폴더> · --out <결과 폴더> 가 필요하다'); process.exit(2) }
+if (!['old', 'new'].includes(arm) || !existsSync(join(source, 'skills/work-context/SKILL.md')) || !a.out) { console.error('--arm old|new · --plugin <plugins/work-context 폴더> · --out <결과 폴더> 가 필요하다'); process.exit(2) }
 if (/\/\.claude(\/|$)/.test(out)) { console.error('--out 이 .claude 폴더 아래다 — 그 아래 파일은 민감 파일로 쓰기가 거부된다. 다른 곳을 준다'); process.exit(2) }
 const envNoKey = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
 const auth = spawnSync('claude', ['auth', 'status'], { encoding: 'utf8', env: envNoKey() })
 if (!/"authMethod":\s*"claude\.ai"/.test(auth.stdout)) { console.error('구독 로그인이 아니다 — 멈춘다'); process.exit(2) }
 
-// 판의 플러그인: 이 저장소의 plugins/work-context(훅·스크립트)에 판의 스킬 폴더를 끼운다. 설치본 플러그인은 --setting-sources 로 뺀다
+// 판의 플러그인: 훅이 넣는 글도 견주는 대상이라 판의 폴더를 통째로 옮겨 쓴다. 설치본 플러그인은 --setting-sources 로 뺀다
 const plugin = join(out, 'plugin')
 rmSync(plugin, { recursive: true, force: true })
-cpSync(resolve(cases, '../../plugins/work-context'), plugin, { recursive: true })
-rmSync(join(plugin, 'skills/work-context'), { recursive: true, force: true })
-cpSync(skill, join(plugin, 'skills/work-context'), { recursive: true })
+cpSync(source, plugin, { recursive: true })
 
 const front = (md) => { const m = md.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/); const meta = {}; if (m) for (const l of m[1].split('\n')) { const k = l.match(/^(\w+):\s*(.*)$/); if (k) meta[k[1]] = k[2] } return { meta, body: (m ? m[2] : md).trim() } }
 const list = readdirSync(cases, { withFileTypes: true }).filter((d) => d.isDirectory() && existsSync(join(cases, d.name, 'prompt.md'))).map((d) => d.name).filter((c) => !only || only.includes(c))
