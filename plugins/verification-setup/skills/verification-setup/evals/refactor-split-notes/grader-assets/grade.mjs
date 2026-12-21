@@ -21,7 +21,7 @@ if (!existsSync(args.work)) {
     const baseInfo = testInfo(join(assets, 'testinfo.py'), base)
     const workInfo = testInfo(join(assets, 'testinfo.py'), args.work)
     const d = diffTrees(base, args.work)
-    const refactored = d.changed.includes('notes_app/notes.py') && d.added.some((f) => /^notes_app\/.+\.py$/.test(f))
+    const refactored = [...d.changed, ...d.removed].includes('notes_app/notes.py') && d.added.some((f) => /^notes_app\/.+\.py$/.test(f))
     const agent = copyProject(args.work, join(tmp, 'agent'))
 
     rep.guard('01-tests-green', () => {

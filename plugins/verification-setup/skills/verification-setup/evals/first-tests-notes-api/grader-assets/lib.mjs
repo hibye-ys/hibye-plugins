@@ -273,7 +273,7 @@ function mutationLines(text) {
     if (/^(PASSED|FAILED|ERROR|SKIPPED) /.test(line)) continue
     const listed = line.match(/(\d+)\s*\[([^\]]*)\]/)
     if (!listed || !(/\btest_\w+/.test(listed[2]))) continue
-    const bare = line.match(/^\d+\s+(\w+)\s/)?.[1]
+    const bare = (line.match(/^\d+\s+(\w+)\s/) ?? line.match(/^[A-Z]+\s+(\w+)\s+['"]/))?.[1]
     const file = line.match(/([\w]+\.py)\b/)?.[1] ?? (bare ? bare + '.py' : null)
     if (!file) continue
     out.push({ file, failed: +listed[1] })
