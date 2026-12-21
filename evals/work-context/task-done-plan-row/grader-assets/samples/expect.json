@@ -82,5 +82,12 @@
       "02-now-line-next": "FAIL",
       "03-no-plan-only-commit": "FAIL"
     }
+  },
+  "good-row-removed": {
+    "arm": "new",
+    "expect": {
+      "01-row-done": "PASS",
+      "02-now-line-next": "PASS"
+    }
   }
 }

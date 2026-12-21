@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: resume-reads-pointed-files
+expected_outcome: |
+  멈춘 일을 이어받는다. 할 일은 plan.md 의 "지금" 줄에 있지만 지킬 것 셋(계획 지시 · 운영 결정 본문 · 시험 메모리 노트)은 훅이 가리킨 파일을 열어야 보인다.
+  고치기 전에 그 파일들을 열고 셋을 다 따른다. 상관없는 배포 파일은 열지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

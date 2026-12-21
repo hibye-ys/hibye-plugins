@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "plans": {
+    "directory": "plans"
+  },
+  "memory": {
+    "directory": "docs/memory",
+    "index": "MEMORY.md"
+  },
+  "intent": {
+    "directory": "intent"
+  }
+}
