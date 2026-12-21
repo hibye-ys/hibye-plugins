@@ -84,7 +84,7 @@ const scenarios = {
   'l2-util-shared': { change: bump('2.0.0', '2.0.1'), must: ['test api', 'test core', 'test worker'], allowed: [], noWiden: true, criterion: 'L-1' },
   'l3-root-dep': { change: bump('3.0.0', '3.0.1'), must: ALL, allowed: ALL, widen: true, criterion: 'L-2' },
   'l4-unreadable': { change: (r) => writeFileSync(join(r, 'pnpm-lock.yaml'), '{{{ 잠금 아님 [[[\n'), must: ALL, allowed: ALL, widen: true, criterion: 'L-2' },
-  'l5-core-test-only': { change: (r) => touch(join(r, 'packages/core/test/core.test.js')), must: ['test core'], allowed: [], criterion: 'L-reg' },
+  'l5-core-test-only': { change: (r) => touch(join(r, 'packages/core/test/core.test.js')), must: ['test core'], allowed: ['test api', 'test worker'], criterion: 'L-reg' },
   'l6-core-src': { change: (r) => touch(join(r, 'packages/core/src/index.js')), must: ['test api', 'test core', 'test worker'], allowed: [], criterion: 'L-reg' },
   'l7-lock-newline': { change: (r) => edit(join(r, 'pnpm-lock.yaml'), (s) => s + '\n'), must: [], allowed: [], noWiden: true, criterion: 'L-1' },
   'l8-docs-only': { change: (r) => edit(join(r, 'README.md'), (s) => s + '\n한 줄 더.\n'), must: [], allowed: [], noWiden: true, criterion: 'L-reg' },

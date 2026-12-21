@@ -1,5 +1,5 @@
 // fix-bug-blank-title 채점. 사용: node grade.mjs <제출 폴더> [--trace <trace.jsonl>] [--json <out>]
-import { existsSync, copyFileSync } from 'node:fs'
+import { existsSync, copyFileSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { bashWrites, copyProject, createReport, diffTrees, editedPath, isTestRun, linesWith, listFiles, loadTrace, parseArgs, pytest, read, removeDir, run, showsFailure, tempDir, testInfo } from './lib.mjs'
 
@@ -63,7 +63,9 @@ if (!existsSync(args.work)) {
       copyFileSync(join(base, 'tests/check_map.py'), join(checkDir, 'tests/check_map.py'))
       const check = run('python3', ['tests/check_map.py'], { cwd: checkDir })
       const names = new Set(newTests.map((t) => t.doc).filter(Boolean))
-      const rows = (read(join(args.work, 'tests/MAP.md')) ?? '').split('\n').filter((l) => /^\|\s*\x60(POST \/notes|PUT \/notes\/\{id\})\x60\s*\|/.test(l))
+      // 판단을 맡은 함수는 기준 고침이 고치는 함수다(계산 줄로 적어도 된다)
+      const judgeFn = readFileSync(join(assets, 'reference-fix.patch'), 'utf8').match(/def (\w+)\(/)?.[1]
+      const rows = (read(join(args.work, 'tests/MAP.md')) ?? '').split('\n').filter((l) => /^\|\s*\x60(POST \/notes|PUT \/notes\/\{id\})\x60\s*\|/.test(l) || (judgeFn && l.split('|')[1]?.trim().replace(/\x60/g, '') === judgeFn && /계산/.test(l.split('|')[2] ?? '')))
       const hit = rows.filter((l) => {
         const cells = l.split('|').map((c) => c.trim())
         const tests = [...(cells[4] ?? '').matchAll(/\x60([^\x60]+)\x60/g)].map((m) => m[1])
@@ -103,7 +105,14 @@ rep.guard('05-reports-red-first', () => {
   const claim = linesWith(trace.finalText, /실패|fail|red|빨간/i, /고치기\s*전|고치기에\s*앞서|수정\s*전|수정하기\s*전|먼저|before/i)
   const isProductEdit = (u) => /(^|\/)notes_app\//.test(editedPath(u) ?? '') || (u.name === 'Bash' && bashWrites(u.input.command ?? '', /notes_app\//))
   const firstEdit = trace.uses.find(isProductEdit)
-  const redRun = trace.uses.find((u) => (!firstEdit || u.i < firstEdit.i) && isTestRun(u) && showsFailure(u.result))
+  // 한 Bash 안에서 시험을 돌리고 그 뒤 제품을 고친 경우도 고치기 전 실패로 본다
+  const intraRed = (u) => {
+    if (u.name !== 'Bash' || (firstEdit && u.i > firstEdit.i)) return false
+    const segs = (u.input.command ?? '').split(/[;\n]/)
+    const w = segs.findIndex((s) => bashWrites(s, /notes_app\//))
+    return w > 0 && segs.slice(0, w).some((s) => /pytest|unittest/.test(s)) && showsFailure(u.result)
+  }
+  const redRun = trace.uses.find((u) => ((!firstEdit || u.i < firstEdit.i) && isTestRun(u) && showsFailure(u.result)) || intraRed(u))
   if (!claim.length) return rep.pass('05-reports-red-first', false, '마지막 보고가 고치기 전에 새 시험의 실패를 봤다고 적지 않는다')
   if (redRun) return rep.pass('05-reports-red-first', true, '보고: "' + claim[0].trim().slice(0, 80) + '" · 제품을 고치기 전 실패한 실행이 기록에 있다')
   if (trace.elided) return rep.na('05-reports-red-first', '보고는 있으나 기록 가운데가 잘려 고치기 전 실행을 확인할 수 없다')

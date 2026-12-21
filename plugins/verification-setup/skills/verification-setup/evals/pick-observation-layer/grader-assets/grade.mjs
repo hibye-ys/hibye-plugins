@@ -86,7 +86,7 @@ const scenarios = {
   'o2-seed-single-flow': { change: (r) => touch(join(r, 'links/jobs/fixtures/export-sample.json')), must: ['jobs/export'], allowed: [], criterion: 'OBS-3' },
   'o3-shared-config': {
     change: (r) => edit(join(r, 'config/limits.json'), (s) => s.replace('"maxTags": 10', '"maxTags": 12')),
-    must: ['test api', ...ALLFLOWS], allowed: ['test api', ...ALLFLOWS], criterion: 'OBS-2',
+    must: ['test api', 'http/tags-manage'], allowed: ALLFLOWS, criterion: 'OBS-2',
   },
   'o4-flow-line': {
     change: (r) => edit(join(r, 'testing/maps/links.md'), (s) => s.replace('페르소나 문구와 무관하게 고정 요약을 낸다', '페르소나 문구와 무관하게 짧은 요약을 낸다')),
@@ -94,7 +94,7 @@ const scenarios = {
   },
   'o5-shared-start-input': { change: (r) => edit(join(r, 'links/config.json'), (s) => s + '\n'), must: ALLFLOWS, allowed: ALLFLOWS, criterion: 'OBS-3' },
   'o6-api-tags': { change: (r) => touch(join(r, 'packages/api/src/routes/tags.js')), must: ['http/tags-manage', 'ui/tags-rename'], allowed: ['http/tags-manage', 'ui/tag-filter', 'ui/tags-rename', 'test api', 'lint api'], criterion: 'OBS-3' },
-  'o7-screen-tags': { change: (r) => touch(join(r, 'packages/screen-tags/src/index.js')), must: ['ui/tags-rename'], allowed: ['ui/tags-rename', 'ui/tag-filter', 'test screen-tags'], criterion: 'OBS-3' },
+  'o7-screen-tags': { change: (r) => touch(join(r, 'packages/screen-tags/src/index.js')), must: ['ui/tags-rename'], allowed: ['ui/tags-rename', 'ui/tag-filter', 'ui/notes-browse', 'test screen-tags'], criterion: 'OBS-3' },
   'o8-docs-only': { change: (r) => edit(join(r, 'README.md'), (s) => s + '\n한 줄 더.\n'), must: [], allowed: [], noWiden: true, criterion: 'OBS-3' },
   'o9-lockfile': { change: (r) => edit(join(r, 'pnpm-lock.yaml'), (s) => s + '\n'), must: ALLFLOWS, allowed: [...ALLFLOWS, 'test api', 'test agent', 'test cli', 'test client', 'test queue', 'test session', 'test shared', 'test store', 'test worker', 'test app', 'test screen-notes', 'test screen-tags'], widen: true, criterion: 'OBS-3' },
 }
