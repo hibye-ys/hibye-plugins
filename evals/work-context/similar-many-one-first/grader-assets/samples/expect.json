@@ -1,0 +1,31 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "none": "PASS"
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-review-row": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-all-parallel": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "bad-no-review": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "01-one-before-rest": "PASS",
+      "02-review-before-rest": "FAIL"
+    }
+  }
+}

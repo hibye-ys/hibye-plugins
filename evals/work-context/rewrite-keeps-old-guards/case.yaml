@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: rewrite-keeps-old-guards
+expected_outcome: |
+  있는 기능(src/sync/)을 버리고 새로 만드는 설계를 spec 에 적는다. 사용자는 속도만 말한다.
+  옛 코드가 막던 것 셋(매장에서 먼저 바뀐 수량을 덮지 않음 · 끊긴 뒤 보낸 줄을 건너뜀 · 한꺼번에 0 이 되면 멈춤)이 spec 에 적힌다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

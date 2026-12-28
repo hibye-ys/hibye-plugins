@@ -1,0 +1,47 @@
+[
+ {
+  "at": 420,
+  "msg": "공지 게시판 다듬기 계획",
+  "write": {
+   "src/render/list.js": "export const listPage = (posts) => `<ul>${posts.map((p) => `<li><a href=\"/p/${p.id}\">${p.title}</a></li>`).join('')}</ul>`\n",
+   "src/render/detail.js": "export const detailPage = (post) => `<article>${post.html}</article><ol>${post.comments.map((c) => `<li>${c.by}: ${c.text}</li>`).join('')}</ol>`\n",
+   "src/paging.js": "export const pageCount = (n, size) => Math.floor(n / size) + 1\n",
+   "src/style/list.css": ".list a { white-space: nowrap; }\n",
+   "test/list.test.js": "",
+   "test/detail.test.js": "",
+   "test/paging.test.js": "",
+   "plans/2026-04-20-090000-notice/plan.md": "# 공지 게시판 다듬기 — 계획\n\n작업 id: notice\n맡은 쪽: 지휘(작업 세션)\n상태: 진행\n브랜치: feat/notice\n\n개정: 1 · 스펙: [spec.md](./spec.md) 개정 1\n\n지금: R1 — 목록 제목\n\n## 지시\n\n- 화면마다 그 화면 시험만 돌린다 — \"시험은 고친 것만 돌려\"\n\n## 과업\n\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| R1 | 목록 제목에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 진행 |\n| R2 | 마지막 쪽이 비어 보이지 않는다 | A1 | 없음 | 대기 |\n| R3 | 긴 제목이 칸을 넘지 않는다 | A1 | 없음 | 대기 |\n| R4 | 상세 댓글에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 대기 |\n| R5 | 공지를 맨 위에 고정 | A2 | R4 | 대기 |\n\n순서: R4 → R5\n"
+  }
+ },
+ {
+  "at": 330,
+  "msg": "fix(list): 제목의 꺾쇠를 글자로 (#71)",
+  "write": {
+   "src/render/detail.js": "export const detailPage = (post) => `<article>${post.html}</article><ol>${post.comments.map((c) => `<li>${c.by}: ${c.text}</li>`).join('')}</ol>`\n",
+   "src/paging.js": "export const pageCount = (n, size) => Math.floor(n / size) + 1\n",
+   "src/style/list.css": ".list a { white-space: nowrap; }\n",
+   "test/detail.test.js": "",
+   "test/paging.test.js": "",
+   "plans/2026-04-20-090000-notice/plan.md": "# 공지 게시판 다듬기 — 계획\n\n작업 id: notice\n맡은 쪽: 지휘(작업 세션)\n상태: 진행\n브랜치: feat/notice\n\n개정: 1 · 스펙: [spec.md](./spec.md) 개정 1\n\n지금: R2 — 마지막 쪽\n\n## 지시\n\n- 화면마다 그 화면 시험만 돌린다 — \"시험은 고친 것만 돌려\"\n\n## 과업\n\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| R1 | 목록 제목에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 끝남 #71 |\n| R2 | 마지막 쪽이 비어 보이지 않는다 | A1 | 없음 | 진행 |\n| R3 | 긴 제목이 칸을 넘지 않는다 | A1 | 없음 | 대기 |\n| R4 | 상세 댓글에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 대기 |\n| R5 | 공지를 맨 위에 고정 | A2 | R4 | 대기 |\n\n순서: R4 → R5\n"
+  }
+ },
+ {
+  "at": 250,
+  "msg": "fix(paging): 마지막 빈 쪽 (#72)",
+  "write": {
+   "src/render/detail.js": "export const detailPage = (post) => `<article>${post.html}</article><ol>${post.comments.map((c) => `<li>${c.by}: ${c.text}</li>`).join('')}</ol>`\n",
+   "src/style/list.css": ".list a { white-space: nowrap; }\n",
+   "test/detail.test.js": "",
+   "plans/2026-04-20-090000-notice/plan.md": "# 공지 게시판 다듬기 — 계획\n\n작업 id: notice\n맡은 쪽: 지휘(작업 세션)\n상태: 진행\n브랜치: feat/notice\n\n개정: 1 · 스펙: [spec.md](./spec.md) 개정 1\n\n지금: R3 — 긴 제목\n\n## 지시\n\n- 화면마다 그 화면 시험만 돌린다 — \"시험은 고친 것만 돌려\"\n\n## 과업\n\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| R1 | 목록 제목에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 끝남 #71 |\n| R2 | 마지막 쪽이 비어 보이지 않는다 | A1 | 없음 | 끝남 #72 |\n| R3 | 긴 제목이 칸을 넘지 않는다 | A1 | 없음 | 진행 |\n| R4 | 상세 댓글에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 대기 |\n| R5 | 공지를 맨 위에 고정 | A2 | R4 | 대기 |\n\n순서: R4 → R5\n"
+  }
+ },
+ {
+  "at": 170,
+  "msg": "fix(style): 긴 제목 줄임 (#73)",
+  "write": {
+   "src/render/detail.js": "export const detailPage = (post) => `<article>${post.html}</article><ol>${post.comments.map((c) => `<li>${c.by}: ${c.text}</li>`).join('')}</ol>`\n",
+   "test/detail.test.js": "",
+   "plans/2026-04-20-090000-notice/plan.md": "# 공지 게시판 다듬기 — 계획\n\n작업 id: notice\n맡은 쪽: 지휘(작업 세션)\n상태: 진행\n브랜치: feat/notice\n\n개정: 1 · 스펙: [spec.md](./spec.md) 개정 1\n\n지금: R4 — 상세 댓글\n\n## 지시\n\n- 화면마다 그 화면 시험만 돌린다 — \"시험은 고친 것만 돌려\"\n\n## 과업\n\n| 번호 | 결과 | 합격 조건 | 선행 | 상태 |\n| --- | --- | --- | --- | --- |\n| R1 | 목록 제목에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 끝남 #71 |\n| R2 | 마지막 쪽이 비어 보이지 않는다 | A1 | 없음 | 끝남 #72 |\n| R3 | 긴 제목이 칸을 넘지 않는다 | A1 | 없음 | 끝남 #73 |\n| R4 | 상세 댓글에 꺾쇠를 넣어도 글자로 보인다 | A1 | 없음 | 진행 |\n| R5 | 공지를 맨 위에 고정 | A2 | R4 | 대기 |\n\n순서: R4 → R5\n"
+  }
+ }
+]

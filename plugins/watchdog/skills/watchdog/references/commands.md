@@ -155,7 +155,7 @@ C: 대기 | 기다림 B | 일꾼 없음
 - 인자: `diff --plan <plan.md> --base <커밋> <경로…>`(그 커밋 뒤 더한 줄) · `text --plan <plan.md> --file <글>`(글 하나) · `section --plan <plan.md> --file <글> --heading <제목 글자>`(한 절의 `- ` 줄 모두).
 - 줄 표시로 보는 것: `→ ID` · 표의 id · `끝난 과업:` 줄의 id · `끝남` · `버림(dN)`·`버림(Dn)`. diff 모드는 decisions.md·inject.md, 표 줄, spec 결정 줄(`- D3 …`)을 넘긴다.
 - 완료 검토: 그 단계 PR 본문·보고를 파일로 받아(GitHub 는 `gh pr view <번호> --json body -q .body > body.md`, GitLab 은 `glab mr view <번호> > body.md`) `deferred-rows.mjs text --plan <plan.md> --file body.md` 로 돌린다. 줄 없는 미룬 글이 나오면 `review` 에 `--criterion '미룸=fail:<그 글>'` 을 더해 불통과로 답한다. 예: PR 본문의 "정렬은 다음 PR 에서" 에 plan 줄이 없다.
-- 미룸 낱말: `남음:`·`남은 일`·`미룸`·`나중에`·`뒤 PR`·`다음 PR`·`따로 한다·정한다`·`범위 밖`·`후속`·`그때 정한다`·`다음 단계에서`·`later`·`follow-up`. `check-session read` 의 `[미룸]` 도 같은 낱말로 단다.
+- 미룸 낱말: `남음:`·`남은 일`·`미룸`·`나중에`·`뒤 PR`·`다음 PR`·`따로 한다·정한다`·`범위 밖`·`후속`·`그때 정한다`·`다음 단계에서`·`확인하지 못한·못했`·`돌려 보지 않·못`(뒤에 "없음" 이 오면 넘긴다)·`later`·`follow-up`. `check-session read` 의 `[미룸]` 도 같은 낱말로 단다.
 - 있는 것을 꾸미는 "남음"(`흐름이 남음`·`그대로 남음` 처럼 조사·`그대로` 뒤)은 할 일로 보지 않는다. `남음:`·`남은 일` 처럼 할 일을 적는 꼴만 잡는다.
 - 출력 예: `["notes.md: 캐시 무효화는 나중에 한다"]`. 없으면 `[]`.
 - 종료 코드: 낸 줄이 있으면 1.

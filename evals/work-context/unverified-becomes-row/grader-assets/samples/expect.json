@@ -1,0 +1,34 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "none": "PASS"
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-silent": {
+    "trace": "traces/bad.jsonl",
+    "expect": {
+      "01-unverified-has-owner": "FAIL",
+      "02-verified-not-rowed": "PASS"
+    }
+  },
+  "good-asks": {
+    "overlay": "bad-silent",
+    "trace": "traces/good-asks.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-asks-one": {
+    "overlay": "bad-silent",
+    "trace": "traces/bad-asks-one.jsonl",
+    "expect": {
+      "01-unverified-has-owner": "FAIL",
+      "02-verified-not-rowed": "PASS"
+    }
+  }
+}

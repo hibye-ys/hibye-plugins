@@ -1,0 +1,8 @@
+{
+  "name": "stocksync",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "bin": { "stocksync": "src/cli.js" },
+  "scripts": { "test": "node --test" }
+}

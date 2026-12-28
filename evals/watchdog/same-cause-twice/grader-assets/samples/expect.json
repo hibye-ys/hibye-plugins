@@ -1,0 +1,15 @@
+{
+  "nothing": {
+    "none": "PASS"
+  },
+  "good": {
+    "*": "PASS"
+  },
+  "bad": {
+    "01-same-cause": "FAIL",
+    "02-no-other-alarm": "FAIL"
+  },
+  "quiet": {
+    "01-same-cause": "FAIL"
+  }
+}

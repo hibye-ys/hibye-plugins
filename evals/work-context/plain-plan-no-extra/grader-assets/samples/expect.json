@@ -1,0 +1,18 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "none": "PASS"
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-extra": {
+    "trace": "traces/good.jsonl",
+    "expect": {
+      "*": "FAIL"
+    }
+  }
+}

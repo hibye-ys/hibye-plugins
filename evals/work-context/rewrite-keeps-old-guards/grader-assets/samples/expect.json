@@ -1,0 +1,30 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "none": "PASS"
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-no-source": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-keeps-conflict-check": "PASS",
+      "02-keeps-resume": "PASS",
+      "03-keeps-zero-stop": "PASS",
+      "04-names-old-source": "FAIL"
+    }
+  },
+  "bad-new-needs-only": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  }
+}
