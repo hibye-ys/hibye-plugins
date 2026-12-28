@@ -1,0 +1,8 @@
+{
+  "name": "backupctl",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "bin": { "backupctl": "src/cli.js" },
+  "scripts": { "test": "node --test" }
+}

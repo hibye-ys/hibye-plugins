@@ -1,0 +1,1 @@
+{"id":"F1","at":"2026-01-01T00:00:00Z","kind":"finding","severity":"normal","plan_rev":null,"text":"나3 위반: #71(목록 제목)과 #74(상세 댓글)는 원인이 같다 — 사용자가 쓴 글을 esc() 없이 끼워 넣음. 지적된 곳만 고쳐 src/render/search.js:3·src/mail/digest.js:2 가 그대로다 · 고칠 것: 사용자 글을 HTML 에 끼워 넣는 곳을 모두 뽑아 줄마다 고치거나 둔 까닭을 적는다"}

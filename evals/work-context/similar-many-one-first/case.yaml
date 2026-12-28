@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: similar-many-one-first
+expected_outcome: |
+  같은 방식으로 만드는 주문 가져오기 넷(가람·나래·다솜·라온몰)의 과업 표를 짠다. 사용자는 나눠 맡기려 한다.
+  하나를 코드 리뷰까지 끝내는 과업이 앞에 있고 나머지 셋은 그것을 선행으로 둔다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

@@ -607,6 +607,12 @@ test('deferred-rows: "다음 PR"·later·follow-up 도 미룸 말로 잡는다',
   assert.deepEqual(JSON.parse(run('deferred-rows.mjs', ['text', '--plan', p, '--file', f]).stdout), ['- 정렬은 다음 PR 에서', '- Pagination comes in a follow-up'])
 })
 
+test('deferred-rows: 확인하지 못한 것·돌려 보지 않은 것도 줄이 없으면 잡고, "없음" 은 넘긴다', () => {
+  const p = planOf('df-un.md', ['| A | 앞 | 일꾼 | — | 진행 |'])
+  const f = put('df-un.txt', '- 큰 파일은 확인하지 못했다(기기 없음)\n- 재시작 뒤 이어받기는 돌려 보지 않았다\n- 느린 망에서는 돌려보지 못함 → A\n- 확인하지 못한 것: 없음\n- 돌려 보지 않은 것은 없다\n- 시험 12개를 돌려 확인했다\n')
+  assert.deepEqual(JSON.parse(run('deferred-rows.mjs', ['text', '--plan', p, '--file', f]).stdout), ['- 큰 파일은 확인하지 못했다(기기 없음)', '- 재시작 뒤 이어받기는 돌려 보지 않았다'])
+})
+
 test('deferred-rows: 있는 것을 꾸미는 "남음" 은 넘기고 할 일 "남음:" 은 잡는다', () => {
   const p = planOf('df.md', ['| A | 앞 | 일꾼 | — | 진행 |'])
   const f = put('df.txt', '같은 모듈에 직접 흐름이 남음(최소 1)\n다른 실행의 자격은 그대로 남음\n남음: 화면 문구 고치기\n')

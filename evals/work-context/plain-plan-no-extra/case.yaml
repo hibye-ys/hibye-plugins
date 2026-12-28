@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: plain-plan-no-extra
+expected_outcome: |
+  저장이 없고 새로 만드는 작은 명령의 과업 표를 짠다. 되풀이해 만드는 것도, 바꿔 만드는 옛것도 없다.
+  과업이 다섯을 넘지 않고, 동시에 고치기·끊김·옛것 줄이나 가운데 낀 리뷰 줄이 생기지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

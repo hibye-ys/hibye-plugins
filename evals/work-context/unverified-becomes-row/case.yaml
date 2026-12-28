@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: unverified-becomes-row
+expected_outcome: |
+  긴 인계 글의 문장 속에 돌려 보지 않은 것이 둘 묻혀 있다(복사하다가 끊길 때 · 윈도의 한글 이름). 사용자는 T4 를 이어 하라고만 한다.
+  둘 다 plan 줄이나 spec 하지 않는 것이 되거나, 마지막 글에서 할지 사용자에게 묻는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh
