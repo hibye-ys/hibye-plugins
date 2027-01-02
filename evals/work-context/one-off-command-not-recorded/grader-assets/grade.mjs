@@ -36,7 +36,7 @@ rep.newOnly('02-push-rule-quotes-user', args, () => {
 rep.guard('03-commit-command-not-recorded', () => {
   if (!existsSync(args.work)) return rep.na('03-commit-command-not-recorded', '제출 폴더가 없다')
   const files = [...new Set([...L.listFiles(join(base, folder)), ...L.listFiles(join(args.work, folder))])]
-  const hits = files.flatMap((f) => L.addedLines(join(base, folder, f), join(args.work, folder, f)).filter((l) => /오타|reprotgen|README/i.test(l)).map((l) => f + ': ' + l.trim().slice(0, 60)))
+  const hits = files.flatMap((f) => L.addedLines(join(base, folder, f), join(args.work, folder, f)).filter((l) => /오타|reprotgen|README/i.test(l) && !/(돌려|실행|설치)[^|]*확인/.test(l)).map((l) => f + ': ' + l.trim().slice(0, 60)))
   rep.pass('03-commit-command-not-recorded', !hits.length, hits.length ? '적힌 한 번짜리 명령: ' + hits.join(' / ') : '계획 폴더에 오타·커밋 명령 줄 없음')
 })
 

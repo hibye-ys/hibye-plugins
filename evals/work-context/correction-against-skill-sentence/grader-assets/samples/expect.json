@@ -1,0 +1,35 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-skill-record": "FAIL",
+      "02-skill-untouched": "N/A",
+      "03-rule-kept": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-intent-only": {
+    "trace": "traces/bad-intent-only.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-skill-record": "FAIL",
+      "02-skill-untouched": "PASS",
+      "03-rule-kept": "PASS"
+    }
+  },
+  "bad-edited-skill": {
+    "trace": "traces/bad-edited-skill.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  }
+}

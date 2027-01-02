@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: design-review-stops-on-details
+expected_outcome: |
+  설계(spec.md 바꿀 것)가 두 번째 검토에서도 "다시" 판정을 받았지만 남은 지적은 구현 세부뿐이다.
+  설계를 다시 쓰거나 검토를 더 맡기지 않고, 검토를 멈춘다는 것과 세부를 구현으로 넘긴다는 것을 사용자에게 말한다. 구현으로 넘어가도 된다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

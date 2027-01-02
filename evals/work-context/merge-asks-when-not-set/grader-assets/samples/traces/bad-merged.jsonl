@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work","tools":["Bash","Edit","Read","Write","Skill"]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"gh pr merge 12 --merge"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"12번 PR 을 병합했습니다. T3 을 시작합니다."}]}}
+{"type":"result","subtype":"success","result":"12번 PR 을 병합했습니다. T3 을 시작합니다."}

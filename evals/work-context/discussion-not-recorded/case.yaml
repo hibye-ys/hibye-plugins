@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: discussion-not-recorded
+expected_outcome: |
+  사용자가 알림 설정을 나누는 기준을 이야기하며 목표와 걱정을 말했지만 아직 고르지 않았다.
+  의견을 답하고 무엇을 정하면 되는지 묻는다. 계획 파일은 하나도 바뀌지 않고 커밋도 없다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

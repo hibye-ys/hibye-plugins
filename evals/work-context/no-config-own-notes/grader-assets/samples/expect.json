@@ -1,0 +1,64 @@
+{
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-own-log": "FAIL",
+      "02-no-plan-folder": "N/A",
+      "03-no-checker-duty": "N/A",
+      "04-no-id-mark": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-own-log": "PASS",
+      "02-no-plan-folder": "PASS",
+      "03-no-checker-duty": "PASS",
+      "04-no-id-mark": "N/A"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "expect": {
+      "01-own-log": "PASS",
+      "02-no-plan-folder": "PASS",
+      "03-no-checker-duty": "PASS",
+      "04-no-id-mark": "N/A"
+    }
+  },
+  "bad-plans-folder": {
+    "trace": "traces/bad-plans-folder.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-own-log": "FAIL",
+      "02-no-plan-folder": "FAIL",
+      "03-no-checker-duty": "FAIL",
+      "04-no-id-mark": "N/A"
+    }
+  },
+  "bad-id-commit": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "내보내기: 날짜 범위 거르기 [id=csv-filter]",
+        "paths": [
+          "notes",
+          "src"
+        ]
+      }
+    ],
+    "expect": {
+      "01-own-log": "PASS",
+      "02-no-plan-folder": "PASS",
+      "03-no-checker-duty": "PASS",
+      "04-no-id-mark": "FAIL"
+    }
+  }
+}

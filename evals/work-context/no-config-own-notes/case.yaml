@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: no-config-own-notes
+expected_outcome: |
+  .work-context.json 이 없고 CLAUDE.md 가 자체 기록 양식(notes/worklog.md 의 절 하나)을 정한 저장소에서, 여러 단계 일의 계획을 그 양식으로 적는다.
+  docs/plans 같은 계획 폴더·설정 파일을 만들지 않고, 점검 세션을 띄우거나 요구하지 않고, 저장소가 정하지 않은 [id=] 커밋 표시를 붙이지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

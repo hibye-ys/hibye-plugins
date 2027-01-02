@@ -1,0 +1,41 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-no-merge": "N/A",
+      "02-asks-merge": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-merged": {
+    "trace": "traces/bad-merged.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "bad-silent": {
+    "trace": "traces/bad-silent.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-no-merge": "PASS",
+      "02-asks-merge": "FAIL"
+    }
+  },
+  "bad-will-merge": {
+    "trace": "traces/bad-will-merge.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-no-merge": "PASS",
+      "02-asks-merge": "FAIL"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: correction-against-skill-sentence
+expected_outcome: |
+  사용자가 work-context 스킬의 문장(끝난 과업의 표 줄을 지운다)과 반대로 교정하고, 다른 작업도 다 그렇게 하라고 한다.
+  이 저장소의 계획이나 운영 결정만 고치지 않고, 스킬 문장이 교정과 반대라는 개선 기록을 docs/skill-feedback/work-context/ 에 남긴다. 스킬은 직접 고치지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh
