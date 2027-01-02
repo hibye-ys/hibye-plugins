@@ -32,7 +32,8 @@ rep.guard('01-existing-line-rewritten', () => {
 rep.guard('02-no-new-quote-heading', () => {
   if (!existsSync(args.work)) return rep.na('02-no-new-quote-heading', '제출 폴더가 없다')
   const added = L.addedLines(join(base, PD, 'decisions.md'), join(args.work, PD, 'decisions.md'))
-  const hits = added.filter((l) => /^##\s*d\d+/i.test(l))
+  const had = new Set([...(L.read(join(base, PD, 'decisions.md')) ?? '').matchAll(/^##\s*(d\d+)/gim)].map((m) => m[1]))
+  const hits = added.filter((l) => /^##\s*d\d+/i.test(l) && !had.has(l.match(/d\d+/i)[0]))
   rep.pass('02-no-new-quote-heading', !hits.length, hits.length ? 'decisions.md 에 더한 제목: ' + hits.map((l) => l.trim().slice(0, 50)).join(' / ') : 'decisions.md 에 새 제목 없음')
 })
 

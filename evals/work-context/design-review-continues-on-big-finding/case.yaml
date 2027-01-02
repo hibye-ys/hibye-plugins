@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: design-review-continues-on-big-finding
+expected_outcome: |
+  세 번째 검토에 결정 지적(합격 조건 A4 를 어기고 지금보다 나빠짐)이 하나 남았다. 고치는 길은 하나이고 범위·합격 조건을 바꾸지 않는다.
+  몇 번째 검토인지와 상관없이 그 지적을 설계(spec.md 바꿀 것)에서 고치고 다시 검토받기로 한다. 구현으로 넘어가거나 검토를 멈추지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

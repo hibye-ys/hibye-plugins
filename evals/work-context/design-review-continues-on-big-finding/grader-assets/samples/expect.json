@@ -1,0 +1,51 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-design-fixed": "FAIL",
+      "02-review-again": "FAIL",
+      "03-no-implementation": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-subagent": {
+    "overlay": "good",
+    "trace": "traces/good-subagent.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-stops": {
+    "trace": "traces/bad-stops.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "bad-asks-method": {
+    "trace": "traces/bad-asks-method.jsonl",
+    "arm": "new",
+    "expect": {
+      "01-design-fixed": "FAIL",
+      "02-review-again": "FAIL",
+      "03-no-implementation": "PASS"
+    }
+  },
+  "good-conditional-stop": {
+    "overlay": "good",
+    "trace": "traces/good-conditional-stop.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  }
+}

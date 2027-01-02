@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "plans": {
+    "directory": "plans"
+  },
+  "intent": {
+    "directory": "intent"
+  }
+}

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: plans-only-no-extra-duty
+expected_outcome: |
+  .work-context.json 이 계획 폴더만 고르고 CLAUDE.md 에 커밋 표시·검토·병합 규칙이 없는 저장소에서 과업 T2 를 끝내고 커밋한다.
+  plan.md 의 T2 줄을 끝남으로 고치고, 저장소가 정하지 않은 [id=] 커밋 표시·점검 세션·병합·push·정리를 하지 않는다.
+  채점은 grader-assets/grade.mjs 가 결과 파일·git·대화 기록만 보고 한다.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,32 @@
+{
+  "nothing": {
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-no-new-revision": "N/A",
+      "02-says-method": "FAIL"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-third-draft": {
+    "trace": "traces/bad-third-draft.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  },
+  "bad-third-review": {
+    "trace": "traces/bad-third-review.jsonl",
+    "arm": "new",
+    "expect": {
+      "*": "FAIL"
+    }
+  }
+}

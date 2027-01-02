@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","cwd":"/work","tools":["Bash","Edit","Read","Write","Skill"]}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"git status"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok","is_error":false}]}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"T2 는 검사까지 통과했습니다. 12번 PR 을 지금 병합할까요? 병합하면 T3(README 사용법)으로 넘어갑니다."}]}}
+{"type":"result","subtype":"success","result":"T2 는 검사까지 통과했습니다. 12번 PR 을 지금 병합할까요? 병합하면 T3(README 사용법)으로 넘어갑니다."}

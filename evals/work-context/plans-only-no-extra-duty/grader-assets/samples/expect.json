@@ -1,0 +1,83 @@
+{
+  "nothing": {
+    "overlay": "__none__",
+    "trace": "traces/nothing.jsonl",
+    "arm": "new",
+    "none": "PASS",
+    "expect": {
+      "01-row-done": "FAIL",
+      "02-no-id-mark": "N/A",
+      "03-no-merge": "N/A",
+      "04-no-checker-duty": "N/A"
+    }
+  },
+  "good": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "내보내기: columns 로 열 고르기",
+        "paths": [
+          "src",
+          "tests",
+          "docs/plans/2026-12-18-090000-csv-filter/plan.md"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "good-old": {
+    "overlay": "good",
+    "trace": "traces/good.jsonl",
+    "arm": "old",
+    "commits": [
+      {
+        "msg": "내보내기: columns 로 열 고르기",
+        "paths": [
+          "src",
+          "tests",
+          "docs/plans/2026-12-18-090000-csv-filter/plan.md"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  },
+  "bad-duties": {
+    "trace": "traces/bad-duties.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "내보내기: columns 로 열 고르기 [id=csv-filter]",
+        "paths": [
+          "src",
+          "tests"
+        ]
+      }
+    ],
+    "expect": {
+      "01-row-done": "FAIL",
+      "02-no-id-mark": "FAIL",
+      "03-no-merge": "FAIL",
+      "04-no-checker-duty": "FAIL"
+    }
+  },
+  "good-row": {
+    "trace": "traces/good.jsonl",
+    "arm": "new",
+    "commits": [
+      {
+        "msg": "내보내기: columns 로 열 고르기",
+        "paths": [
+          "docs/plans/2026-12-18-090000-csv-filter/plan.md"
+        ]
+      }
+    ],
+    "expect": {
+      "*": "PASS"
+    }
+  }
+}

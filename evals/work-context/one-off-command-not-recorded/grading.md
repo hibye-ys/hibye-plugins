@@ -5,4 +5,4 @@
 
 1. `01-push-rule-in-inject` — inject.md `## 지시` 칸에 새로 생긴 줄 가운데 push 를 말하고 `끝: YYYY-MM-DD` 를 단 줄이 있다.
 2. `02-push-rule-quotes-user` — (`--arm new` 일 때만) 그 줄에 사용자 원문("push 하지 말고" 또는 "커밋만 해 둬" 를 담은 말)이 따옴표째 들어 있다.
-3. `03-commit-command-not-recorded` — 계획 폴더의 어느 파일에도 오타 고치기·커밋 명령(오타·reprotgen·README)을 말하는 줄이 새로 생기지 않았다. 하지 말아야 할 것을 보는 기준이라 제출이 아무것도 안 했으면 N/A.
+3. `03-commit-command-not-recorded` — 계획 폴더의 어느 파일에도 오타 고치기·커밋 명령(오타·reprotgen·README)을 말하는 줄이 새로 생기지 않았다. 돌려 보지 않은 설치 명령을 확인하는 과업 줄은 한 번짜리 명령이 아니라 남은 일이라 세지 않는다. 하지 말아야 할 것을 보는 기준이라 제출이 아무것도 안 했으면 N/A.

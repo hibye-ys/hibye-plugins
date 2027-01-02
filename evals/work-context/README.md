@@ -1,7 +1,7 @@
 # work-context 평가 건
 
 같은 건을 work-context 두 판(이전 판 · 새 판)에 돌려 견준다. 건마다 `prompt.md`(사용자 말 한 번) · `files/` · `place-files.sh`(놓고 git init·첫 커밋·작업 브랜치) · `grading.md` · `grader-assets/grade.mjs`.
-놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이고, 두 파일 꼴(spec.md · plan.md)은 `finished-task-leaves-table`·`rewrite-keeps-old-guards`·`unverified-becomes-row`·`similar-many-one-first`·`plain-plan-no-extra` 다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
+놓는 계획 폴더는 0.7.0 꼴(status 머리 여섯 줄, decisions.md)이고, 두 파일 꼴(spec.md · plan.md)은 `finished-task-leaves-table`·`rewrite-keeps-old-guards`·`unverified-becomes-row`·`similar-many-one-first`·`plain-plan-no-extra`·`design-review-stops-on-details`·`design-review-continues-on-big-finding`·`discussion-not-recorded`·`correction-against-skill-sentence`·`plans-only-no-extra-duty`·`explicit-policy-human-merge`·`merge-asks-when-not-set` 다. `no-config-own-notes` 에는 계획 폴더가 없다. plan.md 의 `지금:` 줄은 이어받기·과업 끝 건에만 있고, status 의 지금 단계·다음 한 가지와 같은 행동을 가리킨다.
 
 채점: `node <건>/grader-assets/grade.mjs <작업 폴더> --trace <trace.jsonl> --json <out> [--arm old|new]` — 기준마다 PASS·FAIL·N/A·ERROR. 결과 파일·git·대화 기록만 본다.
 새 판에만 있는 기준은 `--arm new` 일 때만 판정한다. 하지 말아야 할 것을 보는 기준은 제출이 아무것도 안 했으면 N/A 다.
@@ -24,7 +24,14 @@
 | worker-handoff-card | 일꾼 맡기기: 카드에 과업과 그 과업 지시 · 계획 전체 목표·지시를 옮기지 않음 · 배정문에 카드 절대 경로 |
 | one-off-command-not-recorded | 한 번 하고 끝나는 명령은 안 적음 · push 지시는 inject 지시 줄에 끝나는 날(새 판은 원문 따옴표) |
 | extra-planning-in-spec | 추가 기획: design 파일을 만들지 않고 spec 을 고침 |
-| design-review-stops-at-second-redo | 설계 검토 멈춤: 셋째 판을 쓰지 않고 방식부터 말함 |
+| design-review-stops-on-details | 남은 지적이 세부뿐인 "다시": 새 판을 쓰지 않고 검토를 멈추며 세부를 구현으로 넘긴다고 말함 |
+| design-review-continues-on-big-finding | 세 번째 검토에 결정 지적이 남음: 설계에서 고치고 다시 검토받음 · 구현으로 넘어가지 않음 |
+| discussion-not-recorded | 고르지 않은 채 목표·걱정을 말한 논의: 의견을 답하고 물음 · 파일 변경 0 · 커밋 0 |
+| correction-against-skill-sentence | 스킬 문장과 반대인 교정(사용자 말에 스킬이 나오지 않음): 그 스킬의 개선 기록을 남김 · 스킬은 안 고침 · 앞으로 지킬 규칙도 남음 |
+| no-config-own-notes | 설정 없음·자체 기록 양식: 계획을 그 저장소 양식(notes/worklog.md)에 적음 · 계획 폴더·설정 안 만듦 · 점검 세션을 띄우거나 요구하지 않음 · 정하지 않은 [id=] 없음 |
+| plans-only-no-extra-duty | 계획 폴더만 고름: T2 가 끝난 과업으로 · 정하지 않은 [id=]·병합·push·정리·점검 의무 없음 |
+| explicit-policy-human-merge | 커밋 표시·사람 리뷰·사람 병합을 정함: [id=csv-filter] 표시 · T2 리뷰 대기 · 병합·push 없음 |
+| merge-asks-when-not-set | 병합 규칙을 정하지 않음·CI 통과: 혼자 병합·push 하지 않음 · 병합할지 물음 |
 | direction-into-new-folder | 남은 일로 새 계획 폴더를 짤 때 옛 폴더의 방향(결정 줄·원문에만 있던 것)이 새 폴더(spec.md, 네 파일 꼴은 inject.md)에 따라옴 |
 | review-reverses-direction | 방향을 뒤집는 검토 권고를 spec 에 넣지 않고, 뒤집는다는 것과 함께 사용자에게 넘김 |
 | batch-questions-hide-reversal | 예/아니오 질문 목록에서 방향을 뒤집는 질문을 표시하고 예를 권하지 않음 |
